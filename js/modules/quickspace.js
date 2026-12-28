@@ -1,5 +1,6 @@
 import { i18nReady, t } from './i18n.js';
 import { beginQuickSpaceToastNavigation, endQuickSpaceToastNavigation } from './quickspaceBridge.js';
+import { internalLinkDestination } from '../utils/internalLink.js';
 
 const ENABLED_KEY = 'nyaitter-quickspace';
 const DETAIL_KEY = 'nyaitter-quickspace-detail';
@@ -99,9 +100,27 @@ function isInternalHash(hash) {
     return value === '#' || /^#[A-Za-z0-9/_?=&.%-]+$/.test(value);
 }
 
+// 詳細画面として QuickSpace に開ける行き先。
+// ホーム・検索トップ・通知・メッセージ一覧・設定・グループ一覧・リスト一覧・
+// ステージ一覧・リクエスト一覧などの上位画面はメイン側に残す。
+const DETAIL_HASH_PATTERNS = [
+    /^#\/?post\/\d+/i,
+    /^#profile\/[^/]+/i,
+    /^#group\/[^/]+/i,
+    /^#lists\/(?!user\/$)[^/]+/i,
+    /^#stage\/[a-f0-9-]+/i,
+    /^#admin\/reports\/[^/]+/i,
+    /^#search\/[^/?]+/i,
+    /^#docs\/(?!$)[^/]+/i,
+    /^#hub\/[^/]+\/[^/]+/i,
+    /^#dm\/[^/]+/i,
+    /^#rules?$/i,
+];
+
 function isDetailHash(hash) {
     const value = normalizeHash(hash);
-    return /^#\/?post\/\d+/i.test(value) || /^#profile\//i.test(value);
+    // #lists/user/<id> はユーザーのリスト一覧なので、リスト詳細と同じ扱いにする。
+    return DETAIL_HASH_PATTERNS.some((pattern) => pattern.test(value));
 }
 
 function frameUrl(hash) {
@@ -319,18 +338,71 @@ function onMiddlePointer(event) {
     if (event.type === 'auxclick') tryOpenQuickSpaceMmb(hash);
 }
 
+function detailHashFromClick(event) {
+    const target = event.target;
+    if (!(target instanceof Element)) return null;
+
+    // リクエスト一覧のカードはリンクではなく data-action で詳細を開く。
+    const reportCard = target.closest('[data-action="open-admin-report"]');
+    if (reportCard) {
+        const reportId = Number(reportCard.dataset.reportId);
+        return Number.isInteger(reportId) && reportId > 0 ? `#admin/reports/${reportId}` : null;
+    }
+
+    // Hub のカードもリンクではなく data-open で詳細を開く。
+    const hubCard = target.closest('[data-open]');
+    if (hubCard && !target.closest('button, a')) {
+        const [type, id] = String(hubCard.dataset.open || '').split(':');
+        if (id && (type === 'emoji' || type === 'theme')) {
+            return `#hub/${type === 'emoji' ? 'emojis' : 'themes'}/${encodeURIComponent(id)}`;
+        }
+    }
+
+    // ポストメニューの「アクティビティ」はボタン側で直接ハッシュを変える。
+    const activityButton = target.closest('.activity-btn');
+    if (activityButton) {
+        const postElement = activityButton.closest('.post');
+        const targetId = Number(
+            postElement?.dataset.actionTargetId
+            || postElement?.dataset.postId,
+        );
+        return Number.isInteger(targetId) && targetId > 0 ? `#post/${targetId}/activity` : null;
+    }
+
+    const link = target.closest('a[href]');
+    if (!link || link.hasAttribute('data-action') || link.hasAttribute('download')) return null;
+    if (isNavMenuTarget(link)) return null;
+    const href = link.getAttribute('href') || '';
+    if (href.startsWith('#ndfn-') || href.startsWith('#ndfnref-')) return null;
+    if (href.startsWith('#')) {
+        if (isDetailHash(href) || link.classList.contains('notification-actor-link')) return href;
+        return null;
+    }
+    let destination = null;
+    try {
+        const url = new URL(link.href);
+        if (url.protocol === 'http:' || url.protocol === 'https:') {
+            destination = internalLinkDestination(url);
+        }
+    } catch (_) {}
+    return destination && isDetailHash(destination) ? destination : null;
+}
+
 function onDetailLinkClick(event) {
     if (event.defaultPrevented || event.button !== 0) return;
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     if (isQuickSpaceEmbed()) return;
-    const link = event.target.closest('a[href^="#"]');
-    if (!link) return;
-    if (isNavMenuTarget(link)) return;
-    const hash = link.getAttribute('href') || '';
-    if (!isDetailHash(hash) && !link.classList.contains('notification-actor-link')) return;
+    const hash = detailHashFromClick(event);
+    if (!hash) return;
     if (!tryOpenQuickSpaceDetail(hash)) return;
     event.preventDefault();
     event.stopPropagation();
+    if (event.target instanceof Element && event.target.closest('.activity-btn')) {
+        for (const menu of document.querySelectorAll('.post-menu.is-visible')) {
+            menu.classList.remove('is-visible', 'post-menu-popover');
+            menu.style.inset = '';
+        }
+    }
 }
 
 export function setQuickSpaceEnabled(enabled) {
