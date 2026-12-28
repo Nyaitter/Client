@@ -90,9 +90,18 @@ async function refreshPullToRefreshContext(context) {
 // 行き先で画面の動きを分ける。戻る・進むは back、詳細への潜り込みは
 // ズーム、ドック等の並列の行き先はフェードで入る。詳細からの戻りは
 // screenManager が起点を覚えていればズームの逆にする。
-// 設定の項目の切替は、設定画面が開いていて左右に分かれる幅のときだけ
-// 画面の動きなし。右の表示だけが切り替わる。
+// 設定の項目の切替と、左右に分かれて表示しているメッセージ画面での
+// スレッド切替は画面の動きなし。右の表示だけが切り替わる。
 function transitionForHash(hash) {
+    // メッセージ画面を左右に分けて表示しているときは、スレッドを
+    // 切り替えても画面全体（左の一覧を含む）は動かさない。
+    if (
+        document.body.dataset.activeScreen === 'dm-screen' &&
+        (hash === '#dm' || hash.startsWith('#dm/')) &&
+        !window.matchMedia('(max-width: 900px)').matches
+    ) {
+        return 'settings-group';
+    }
     if (isHistoryTraversalNavigation()) return 'back';
     if (/^#(post|dm)\//.test(hash)) return 'zoom';
     if (/^#settings\//.test(hash)) {

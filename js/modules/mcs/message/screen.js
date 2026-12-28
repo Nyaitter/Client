@@ -55,14 +55,10 @@ function applyUnreadFromPayload(payload) {
 
 }
 
-function destroyActiveApp() {
-    activeScreenCleanup?.();
-    activeScreenCleanup = null;
+function disposeActiveApp() {
     closeCreateDmModal();
     clearTimeout(listRefreshTimer);
     listRefresh = null;
-    activeUnsubscribe?.();
-    activeUnsubscribe = null;
     activeKeyboard?.abort();
     activeKeyboard = null;
     activeUnread?.abort();
@@ -71,6 +67,14 @@ function destroyActiveApp() {
         activeApp.destroy();
         activeApp = null;
     }
+}
+
+function destroyActiveApp() {
+    activeScreenCleanup?.();
+    activeScreenCleanup = null;
+    activeUnsubscribe?.();
+    activeUnsubscribe = null;
+    disposeActiveApp();
 }
 
 export function clearMessageCaches() {
@@ -93,18 +97,19 @@ export async function showMessageScreen(dmId = null, showScreenFn = null) {
     showScreenCompat('dm-screen', showScreenFn);
     const content = DOM.dmContent;
     const header = DOM.pageHeaderMain;
-    destroyActiveApp();
     const hash = window.location.hash;
     const isCurrent = () => epoch === screenEpoch && getCurrentUser()?.id === ownerId && window.location.hash === hash;
     const bootEvents = [];
+    let mounted = false;
     activeScreenCleanup = onScreenCleanup(() => {
         if (epoch !== screenEpoch) return;
         screenEpoch += 1;
         destroyActiveApp();
     });
+    activeUnsubscribe?.();
     activeUnsubscribe = subscribeDmEvents((event) => {
         if (!isCurrent()) return;
-        if (activeApp) handleRealtimeEvent(event);
+        if (mounted && activeApp) handleRealtimeEvent(event);
         else bootEvents.push(event);
     });
 
@@ -116,6 +121,9 @@ export async function showMessageScreen(dmId = null, showScreenFn = null) {
     }
     // 連続で別スレッドへ切り替えたとき、古い呼び出しの結果では描画しない。
     if (!isCurrent()) return;
+    // 鍵の確認を待つあいだは今の一覧と会話を出したままにし、待ち終えてから
+    // 入れ替える。切り替えのたびに一覧が消えて空白になるのを防ぐ。
+    disposeActiveApp();
     if (keyState === 'setup' || keyState === 'unlock' || keyState === 'locked') {
         renderListHeader(header, { showNew: false });
         renderDmKeyCode(content, {
@@ -205,6 +213,7 @@ export async function showMessageScreen(dmId = null, showScreenFn = null) {
         const thread = activeApp?.thread;
         if (thread) thread.setUnread(counts.get(thread.dmId) || 0);
     });
+    mounted = true;
     for (const event of bootEvents) handleRealtimeEvent(event);
 
     if (threaded) {
