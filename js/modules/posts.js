@@ -1,5 +1,6 @@
 import { lazyModule, lazyAction, dispatchLazy } from '../utils/lazyModule.js';
-import { splitUrlAttachmentMode } from '../utils/urlAttachment.js';
+import { splitUrlAttachmentMode, createUrlCardSkeletonElement } from '../utils/urlAttachment.js';
+import { preserveViewportAround } from './scrollAnchor.js';
 import { t, getLanguage } from './i18n.js';
 import { autoTranslateEnabled, whenVisible } from './translate.js';
 import { groupAvatarImage } from '../utils/groupAvatar.js';
@@ -840,14 +841,20 @@ export async function renderPost(post, author, options = {}) {
         if (contentHtml.includes('nd-animation-data')) connectPostAnimation(postContent);
         if (urlSlots.length) {
             postContent.classList.add('has-url-attachment');
+            const slots = [...postContent.querySelectorAll('.post-url-attachment[data-url-attachment]')];
+            for (const slot of slots) slot.appendChild(createUrlCardSkeletonElement());
             void import('./urlCard.js').then(({ appendUrlAttachment }) => {
-                for (const slot of postContent.querySelectorAll('.post-url-attachment[data-url-attachment]')) {
-                    const url = urlSlots[Number(slot.dataset.urlAttachment)];
-                    if (url) appendUrlAttachment(slot, url, {
-                        renderPost: quoteDepth < 2 ? renderPost : null,
-                        options: { ...options, quoteDepth: quoteDepth + 1 },
-                    });
-                }
+                preserveViewportAround(postBody, () => {
+                    for (const slot of slots) {
+                        if (!slot.isConnected) continue;
+                        const url = urlSlots[Number(slot.dataset.urlAttachment)];
+                        slot.replaceChildren();
+                        if (url) appendUrlAttachment(slot, url, {
+                            renderPost: quoteDepth < 2 ? renderPost : null,
+                            options: { ...options, quoteDepth: quoteDepth + 1 },
+                        });
+                    }
+                });
             });
         }
         if (!post.mask && !splitUrlAttachmentMode(post.content).explicit && !urlSlots.length) {

@@ -1,9 +1,115 @@
-import { postTextWithoutUrlAttachments } from '../utils/urlAttachment.js';
+import { createUrlCardSkeletonElement, postTextWithoutUrlAttachments } from '../utils/urlAttachment.js';
 import { getCurrentUser } from '../state.js';
 import { getSafeHttpUrl } from '../utils/helpers.js';
+import { preserveViewportAround } from './scrollAnchor.js';
 
 const urlCardCache = new Map();
+const resolvedUrlCards = new Map();
 const URL_CARD_CACHE_LIMIT = 200;
+const URL_CARD_STORAGE_KEY = 'nyaitter_url_card_cache_v1';
+const URL_CARD_STORAGE_LIMIT = 150;
+const URL_CARD_STORAGE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+let persistentUrlCards = null;
+let persistentFlushTimer = null;
+
+function normalizeUrlCard(data, fallbackUrl) {
+    if (!data?.card || typeof data.card !== 'object') return null;
+    const source = data.card;
+    const safeUrl = getSafeHttpUrl(source.url) || fallbackUrl;
+
+    if (source.type === 'nyaitter_post' && source.post) {
+        return {
+            type: 'nyaitter_post',
+            url: safeUrl,
+            postId: Number(source.post_id || source.post?.id),
+            post: source.post,
+        };
+    }
+
+    const title = String(source.title || '').trim().slice(0, 160);
+    if (!title) return null;
+    return {
+        type: 'link',
+        url: safeUrl,
+        hostname: String(source.hostname || '').trim().slice(0, 253),
+        title,
+        description: String(source.description || '').trim().slice(0, 280),
+        siteName: String(source.site_name || '').trim().slice(0, 100),
+    };
+}
+
+function loadPersistentUrlCards() {
+    if (persistentUrlCards) return persistentUrlCards;
+    persistentUrlCards = new Map();
+    try {
+        const parsed = JSON.parse(localStorage.getItem(URL_CARD_STORAGE_KEY) || '[]');
+        if (!Array.isArray(parsed)) return persistentUrlCards;
+        const now = Date.now();
+        for (const entry of parsed) {
+            if (!entry || typeof entry.url !== 'string' || typeof entry.at !== 'number') continue;
+            if (now - entry.at > URL_CARD_STORAGE_TTL_MS) continue;
+            const card = normalizeUrlCard({ card: { ...entry.card, type: 'link' } }, entry.url);
+            if (card) persistentUrlCards.set(entry.url, { card, at: entry.at });
+        }
+    } catch (_) {
+        // 保存領域が使えない場合はメモリ上のキャッシュだけで動かす。
+    }
+    return persistentUrlCards;
+}
+
+function schedulePersistentSave() {
+    if (persistentFlushTimer) return;
+    persistentFlushTimer = setTimeout(() => {
+        persistentFlushTimer = null;
+        if (!persistentUrlCards) return;
+        try {
+            const entries = [...persistentUrlCards.entries()].map(([url, entry]) => ({ url, ...entry }));
+            localStorage.setItem(URL_CARD_STORAGE_KEY, JSON.stringify(entries));
+        } catch (_) {
+            // 保存できなくても表示は続ける。
+        }
+    }, 250);
+}
+
+function rememberResolvedUrlCard(url, card) {
+    resolvedUrlCards.delete(url);
+    resolvedUrlCards.set(url, card);
+    while (resolvedUrlCards.size > URL_CARD_CACHE_LIMIT) {
+        resolvedUrlCards.delete(resolvedUrlCards.keys().next().value);
+    }
+    if (card?.type !== 'link') return;
+    const store = loadPersistentUrlCards();
+    store.delete(url);
+    store.set(url, {
+        card: {
+            url: card.url,
+            hostname: card.hostname,
+            title: card.title,
+            description: card.description,
+            site_name: card.siteName,
+        },
+        at: Date.now(),
+    });
+    while (store.size > URL_CARD_STORAGE_LIMIT) store.delete(store.keys().next().value);
+    schedulePersistentSave();
+}
+
+// 解決済みのカードは、非同期の差し込みを待たずに初回描画から出せる。
+export function peekUrlCard(url) {
+    if (resolvedUrlCards.has(url)) return { found: true, card: resolvedUrlCards.get(url) };
+    const store = loadPersistentUrlCards();
+    const stored = store.get(url);
+    if (!stored) return { found: false, card: null };
+    if (Date.now() - stored.at > URL_CARD_STORAGE_TTL_MS) {
+        store.delete(url);
+        return { found: false, card: null };
+    }
+    resolvedUrlCards.set(url, stored.card);
+    while (resolvedUrlCards.size > URL_CARD_CACHE_LIMIT) {
+        resolvedUrlCards.delete(resolvedUrlCards.keys().next().value);
+    }
+    return { found: true, card: stored.card };
+}
 
 function scanUrlCardOccurrences(content, maskCode) {
     if (!content || !String(content).includes('https://')) return [];
@@ -43,35 +149,19 @@ export function getUrlCardTargets(content) {
 }
 
 export function getUrlCard(url) {
+    if (resolvedUrlCards.has(url)) return Promise.resolve(resolvedUrlCards.get(url));
+    const known = peekUrlCard(url);
+    if (known.found) return Promise.resolve(known.card);
     if (urlCardCache.has(url)) return urlCardCache.get(url);
 
     const requestPromise = globalThis.NyaitterClientInstance.urlCards
         .get(url)
-        .then((data) => {
-            if (!data?.card || typeof data.card !== 'object') return null;
-            const safeUrl = getSafeHttpUrl(data.card.url) || url;
-
-            if (data.card.type === 'nyaitter_post' && data.card.post) {
-                return {
-                    type: 'nyaitter_post',
-                    url: safeUrl,
-                    postId: Number(data.card.post_id || data.card.post?.id),
-                    post: data.card.post,
-                };
-            }
-
-            const title = String(data.card.title || '').trim().slice(0, 160);
-            if (!title) return null;
-            return {
-                type: 'link',
-                url: safeUrl,
-                hostname: String(data.card.hostname || '').trim().slice(0, 253),
-                title,
-                description: String(data.card.description || '').trim().slice(0, 280),
-                siteName: String(data.card.site_name || '').trim().slice(0, 100),
-            };
-        })
-        .catch(() => null);
+        .then((data) => normalizeUrlCard(data, url))
+        .catch(() => null)
+        .then((card) => {
+            rememberResolvedUrlCard(url, card);
+            return card;
+        });
 
     urlCardCache.set(url, requestPromise);
     while (urlCardCache.size > URL_CARD_CACHE_LIMIT) {
@@ -227,6 +317,64 @@ export function appendUrlCard(container, content, contextOptions = {}) {
     for (const targetUrl of targets) appendUrlAttachment(container, targetUrl, contextOptions);
 }
 
+function buildLinkCardElement(card) {
+    const cardLink = document.createElement('a');
+    cardLink.className = 'url-card';
+    cardLink.href = card.url;
+    cardLink.target = '_blank';
+    cardLink.rel = 'noopener noreferrer';
+
+    const hostname = document.createElement('span');
+    hostname.className = 'url-card-hostname';
+    hostname.textContent = card.siteName || card.hostname || '';
+    const title = document.createElement('strong');
+    title.className = 'url-card-title';
+    title.textContent = card.title || '';
+    cardLink.append(hostname, title);
+
+    if (card.description) {
+        const description = document.createElement('span');
+        description.className = 'url-card-description';
+        description.textContent = card.description;
+        cardLink.appendChild(description);
+    }
+    return cardLink;
+}
+
+function asLinkCard(card) {
+    if (card.type !== 'nyaitter_post') return card;
+    let hostname = '';
+    try {
+        hostname = new URL(card.url).hostname;
+    } catch (_) {}
+    const post = card.post || {};
+    return {
+        type: 'link',
+        url: card.url,
+        hostname,
+        title: post.author?.name || post.user?.name || hostname,
+        description: postTextWithoutUrlAttachments(post.content || '').slice(0, 280),
+        siteName: '',
+    };
+}
+
+async function replaceWithNestedPost(placeholder, card, contextOptions) {
+    const nestedContainer = document.createElement('div');
+    nestedContainer.className = 'nested-repost-container';
+    const nestedPostEl = await contextOptions.renderPost(
+        card.post,
+        card.post.author || card.post.user,
+        { ...(contextOptions.options || {}), isNested: true, clampHeight: true },
+    );
+    if (!nestedPostEl || !placeholder.parentElement) {
+        if (placeholder.parentElement) preserveViewportAround(placeholder, () => placeholder.remove());
+        return;
+    }
+    nestedContainer.appendChild(nestedPostEl);
+    preserveViewportAround(placeholder, () => placeholder.replaceWith(nestedContainer));
+    remeasureUrlAttachment(nestedContainer);
+}
+
 export function appendUrlAttachment(container, targetUrl, contextOptions = {}) {
     const embed = !getCurrentUser()?.settings?.data_saver ? getMediaEmbed(targetUrl) : null;
     if (embed) {
@@ -235,54 +383,39 @@ export function appendUrlAttachment(container, targetUrl, contextOptions = {}) {
         remeasureUrlAttachment(embedElement);
         return;
     }
-    const placeholder = document.createElement('div');
-    placeholder.className = 'url-card-placeholder';
-    placeholder.setAttribute('aria-live', 'polite');
+
+    const known = peekUrlCard(targetUrl);
+    if (known.found) {
+        if (!known.card) return;
+        if (known.card.type === 'nyaitter_post' && known.card.post
+            && typeof contextOptions.renderPost === 'function') {
+            const placeholder = createUrlCardSkeletonElement();
+            container.appendChild(placeholder);
+            void replaceWithNestedPost(placeholder, known.card, contextOptions);
+            return;
+        }
+        const cardLink = buildLinkCardElement(asLinkCard(known.card));
+        container.appendChild(cardLink);
+        remeasureUrlAttachment(cardLink);
+        return;
+    }
+
+    const placeholder = createUrlCardSkeletonElement();
     container.appendChild(placeholder);
 
     void getUrlCard(targetUrl).then(async (card) => {
-        if (!card || !placeholder.parentElement) {
-            placeholder.remove();
+        if (!placeholder.parentElement) return;
+        if (!card) {
+            preserveViewportAround(placeholder, () => placeholder.remove());
             return;
         }
-
-        if (card.type === 'nyaitter_post' && card.post && typeof contextOptions.renderPost === 'function') {
-            const nestedContainer = document.createElement('div');
-            nestedContainer.className = 'nested-repost-container';
-            const nestedPostEl = await contextOptions.renderPost(
-                card.post,
-                card.post.author || card.post.user,
-                { ...(contextOptions.options || {}), isNested: true, clampHeight: true },
-            );
-            if (nestedPostEl) {
-                nestedContainer.appendChild(nestedPostEl);
-                placeholder.replaceWith(nestedContainer);
-                remeasureUrlAttachment(nestedContainer);
-                return;
-            }
+        if (card.type === 'nyaitter_post' && card.post
+            && typeof contextOptions.renderPost === 'function') {
+            await replaceWithNestedPost(placeholder, card, contextOptions);
+            return;
         }
-
-        const cardLink = document.createElement('a');
-        cardLink.className = 'url-card';
-        cardLink.href = card.url;
-        cardLink.target = '_blank';
-        cardLink.rel = 'noopener noreferrer';
-
-        const hostname = document.createElement('span');
-        hostname.className = 'url-card-hostname';
-        hostname.textContent = card.siteName || card.hostname;
-        const title = document.createElement('strong');
-        title.className = 'url-card-title';
-        title.textContent = card.title;
-        cardLink.append(hostname, title);
-
-        if (card.description) {
-            const description = document.createElement('span');
-            description.className = 'url-card-description';
-            description.textContent = card.description;
-            cardLink.appendChild(description);
-        }
-        placeholder.replaceWith(cardLink);
+        const cardLink = buildLinkCardElement(asLinkCard(card));
+        preserveViewportAround(placeholder, () => placeholder.replaceWith(cardLink));
         remeasureUrlAttachment(cardLink);
     });
 }

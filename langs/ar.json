@@ -373,6 +373,7 @@
   "settings.usage.today": "اليوم",
   "timeline.new_posts": "إظهار المنشورات الجديدة",
   "timeline.pull_to_refresh": "اسحب للتحديث",
+  "timeline.load_missing_posts": "تحميل المنشورات الفاصلة",
   "timeline.tab.all": "الكل",
   "timeline.tab.announce_info": "الإعلانات",
   "timeline.tab.announcements": "الإعلانات",

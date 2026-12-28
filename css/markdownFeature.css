@@ -1122,7 +1122,8 @@ html[data-ui-style='modern'] .community-note-card .community-note-submit:disable
 }
 
 .markdown-url-attachment .url-card,
-.post-url-attachment > :last-child {
+.post-url-attachment > :last-child,
+.post-url-attachment > .url-card-skeleton {
     margin-bottom: 0;
 }
 

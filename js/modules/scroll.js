@@ -1,14 +1,25 @@
 import { getCurrentUser, getCurrentTimelineTab } from '../state.js';
 import { scheduleNextFrame } from '../utils/helpers.js';
+import {
+    findScrollAnchor,
+    findPostAnchorElement,
+    getAnchorViewportTop,
+    getLayoutTop,
+    startScrollAnchorSession,
+    stopScrollAnchorSession,
+} from './scrollAnchor.js';
 
 export const MAX_SAVED_SCROLL_POSITIONS = 50;
 export const SCROLL_STORAGE_KEY = 'nyaitter_scroll_positions';
+export const SCROLL_ANCHOR_STORAGE_KEY = 'nyaitter_scroll_anchors';
 
 let activeScrollRouteKey = null;
 let pendingScrollSaveTimer = null;
 let savedScrollMemory = new Map();
+let savedAnchorMemory = new Map();
 let scrollRestoreInProgress = false;
 let lastObservedScrollY = null;
+let lastObservedAnchor = null;
 let activeScrollHash = null;
 let navigationIsTraversal = false;
 let currentEntrySeq = null;
@@ -192,6 +203,75 @@ function writeSavedScrollPositions(positions) {
     } catch (_) {}
 }
 
+export function getSavedScrollAnchors() {
+    try {
+        const raw = sessionStorage.getItem(SCROLL_ANCHOR_STORAGE_KEY);
+        if (!raw) return new Map(savedAnchorMemory);
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object') return new Map(savedAnchorMemory);
+        return new Map(Object.entries(parsed));
+    } catch (_) {
+        return new Map(savedAnchorMemory);
+    }
+}
+
+function writeSavedScrollAnchors(anchors) {
+    while (anchors.size > MAX_SAVED_SCROLL_POSITIONS) {
+        const oldest = anchors.keys().next().value;
+        if (oldest === undefined) break;
+        anchors.delete(oldest);
+        savedAnchorMemory.delete(oldest);
+    }
+    try {
+        sessionStorage.setItem(SCROLL_ANCHOR_STORAGE_KEY, JSON.stringify(Object.fromEntries(anchors)));
+    } catch (_) {}
+}
+
+export function getSavedScrollAnchor(routeKey = getScrollRouteKey()) {
+    const value = getSavedScrollAnchors().get(routeKey);
+    if (!value || typeof value !== 'object') return null;
+    if (value.id === null || value.id === undefined || value.id === '') return null;
+    const top = Number(value.top);
+    if (!Number.isFinite(top)) return null;
+    return { id: String(value.id), top };
+}
+
+function updateSavedScrollAnchor(routeKey, anchor) {
+    const anchors = getSavedScrollAnchors();
+    if (!anchor) {
+        anchors.delete(routeKey);
+        savedAnchorMemory.delete(routeKey);
+    } else {
+        anchors.delete(routeKey);
+        anchors.set(routeKey, anchor);
+        savedAnchorMemory.set(routeKey, anchor);
+    }
+    writeSavedScrollAnchors(anchors);
+}
+
+function captureMainScrollAnchor() {
+    if (document.body?.dataset.activeScreen !== 'main-screen') return null;
+    const timeline = document.getElementById('timeline');
+    if (!timeline) return null;
+    const anchor = findScrollAnchor(timeline);
+    if (!anchor || anchor.id === null) return null;
+    return { id: String(anchor.id), top: Math.round(anchor.top * 100) / 100 };
+}
+
+function startScrollIdleAnchorGuard() {
+    if (scrollRestoreInProgress) return;
+    if ((window.scrollY || 0) <= 0) return;
+    if (document.body?.dataset.activeScreen !== 'main-screen') return;
+    const timeline = document.getElementById('timeline');
+    if (!timeline) return;
+    const anchor = findScrollAnchor(timeline);
+    if (!anchor) return;
+    startScrollAnchorSession(anchor.element, anchor.top, {
+        watch: [timeline],
+        timeoutMs: 4000,
+    });
+}
+
 export function getSavedScrollTargetY(routeKey = getScrollRouteKey()) {
     const positions = getSavedScrollPositions();
     const value = Number(positions.get(routeKey));
@@ -204,6 +284,7 @@ export function updateSavedScrollPosition(routeKey, currentY) {
     if (currentY <= 0) {
         positions.delete(routeKey);
         savedScrollMemory.delete(routeKey);
+        updateSavedScrollAnchor(routeKey, null);
     } else {
         positions.set(routeKey, currentY);
         savedScrollMemory.set(routeKey, currentY);
@@ -217,6 +298,7 @@ export function clearSavedScrollPosition(routeKey = getScrollRouteKey()) {
     positions.delete(routeKey);
     savedScrollMemory.delete(routeKey);
     writeSavedScrollPositions(positions);
+    updateSavedScrollAnchor(routeKey, null);
 }
 
 export function saveScrollPosition(targetRouteKey = null) {
@@ -225,6 +307,13 @@ export function saveScrollPosition(targetRouteKey = null) {
     if (!routeKey) return;
     const currentY = Math.max(0, Math.floor(window.scrollY || 0));
     updateSavedScrollPosition(routeKey, currentY);
+    if (currentY > 0) {
+        const anchor = captureMainScrollAnchor();
+        if (anchor) {
+            updateSavedScrollAnchor(routeKey, anchor);
+            lastObservedAnchor = anchor;
+        }
+    }
 }
 
 export function scheduleScrollPositionSave() {
@@ -233,10 +322,12 @@ export function scheduleScrollPositionSave() {
     pendingScrollSaveTimer = setTimeout(() => {
         pendingScrollSaveTimer = null;
         saveScrollPosition();
+        startScrollIdleAnchorGuard();
     }, 100);
 }
 
 export function beginScrollRouteTransition() {
+    stopScrollAnchorSession();
     const wasRestoring = scrollRestoreInProgress;
     const isSameHashTraversal = isSameSearchHashHistoryTraversal();
     scrollRestoreVersion += 1;
@@ -258,10 +349,16 @@ export function beginScrollRouteTransition() {
                     saveScrollPosition(activeScrollRouteKey);
                 }
             }
-        } else if (currentY > 0 || (currentY === 0 && lastObservedScrollY === 0)) {
+        } else if (currentY > 0 || (currentY === 0 && (lastObservedScrollY === 0 || lastObservedScrollY === null))) {
             saveScrollPosition(activeScrollRouteKey);
+        } else if (lastObservedScrollY > 0) {
+            // ハッシュの移動でブラウザーが先に位置を 0 に戻した場合も、
+            // 最後に観測した位置とアンカーを残す。
+            updateSavedScrollPosition(activeScrollRouteKey, Math.floor(lastObservedScrollY));
+            updateSavedScrollAnchor(activeScrollRouteKey, lastObservedAnchor || null);
         }
     }
+    lastObservedAnchor = null;
     activeScrollRouteKey = null;
     activeScrollHash = null;
     if (pendingScrollSaveTimer) {
@@ -293,6 +390,7 @@ export function restoreScrollPosition(targetRouteKey = null) {
                 clearTimeout(pendingScrollSaveTimer);
                 pendingScrollSaveTimer = null;
             }
+            stopScrollAnchorSession();
             return;
         }
     }
@@ -300,8 +398,10 @@ export function restoreScrollPosition(targetRouteKey = null) {
     const positions = getSavedScrollPositions();
     const hasSavedValue = positions.has(routeKey);
     const targetY = getSavedScrollTargetY(routeKey);
+    const savedAnchor = getSavedScrollAnchor(routeKey);
     const version = ++scrollRestoreVersion;
     scrollRestoreInProgress = targetY > 0;
+    stopScrollAnchorSession();
     if (pendingScrollSaveTimer) {
         clearTimeout(pendingScrollSaveTimer);
         pendingScrollSaveTimer = null;
@@ -319,18 +419,30 @@ export function restoreScrollPosition(targetRouteKey = null) {
         return;
     }
 
+    const timelineRoot = document.getElementById('timeline');
+    const resolveAnchorElement = () => {
+        if (!savedAnchor) return null;
+        return findPostAnchorElement(savedAnchor.id, timelineRoot);
+    };
+    // 戻り先のポストが画面上端にあった位置を基準に、目標のスクロール位置を求める。
+    // 対象のポストがなければ保存した数値の位置を使う。
+    const desiredTarget = () => {
+        const anchorEl = resolveAnchorElement();
+        if (anchorEl) return { anchorEl, y: Math.max(0, getLayoutTop(anchorEl) - savedAnchor.top) };
+        return { anchorEl: null, y: targetY };
+    };
+
     // まず同期で即時適用を試行
     try {
-        scrollWindowTo(targetY);
+        scrollWindowTo(desiredTarget().y);
     } catch (error) {
         if (version === scrollRestoreVersion) scrollRestoreInProgress = false;
         throw error;
     }
 
-    // 描画遅延や画像の読み込み・高さ変動に備えて追従する。固定回数で打ち切ると、
-    // 高さが後から伸びた際にブラウザのスクロールアンカリングでずれた位置が
-    // そのまま保存されてしまうため、高さと位置が安定するまで適用し直す。
-    // 追従中は scrollRestoreInProgress が立ち、ずれた値の保存も抑止される。
+    // 描画遅延や画像の読み込み・高さ変動に備えて追従する。
+    // アンカーがある場合は画面の上端にあったポストの位置を基準に補正し、
+    // 位置が安定した後も遅れて届く高さの変化を見張る。
     const followDeadline = Date.now() + 3000;
     let lastHeight = -1;
     let stableChecks = 0;
@@ -338,13 +450,47 @@ export function restoreScrollPosition(targetRouteKey = null) {
     const markUserInterrupt = () => { userInterrupted = true; };
     window.addEventListener('wheel', markUserInterrupt, { passive: true });
     window.addEventListener('touchstart', markUserInterrupt, { passive: true });
+    window.addEventListener('keydown', markUserInterrupt);
     const removeInterruptListeners = () => {
         window.removeEventListener('wheel', markUserInterrupt);
         window.removeEventListener('touchstart', markUserInterrupt);
+        window.removeEventListener('keydown', markUserInterrupt);
     };
-    const finishFollowUp = () => {
+    const releaseRestore = () => {
+        if (version !== scrollRestoreVersion) return;
+        scrollRestoreInProgress = false;
+        saveScrollPosition(routeKey);
+    };
+    const finishPolling = () => {
         removeInterruptListeners();
-        if (version === scrollRestoreVersion) scrollRestoreInProgress = false;
+        if (version !== scrollRestoreVersion || activeScrollRouteKey !== routeKey) return;
+        if (userInterrupted) {
+            releaseRestore();
+            return;
+        }
+        const anchor = resolveAnchorElement()
+            || (document.body?.dataset.activeScreen === 'main-screen' && timelineRoot
+                ? findScrollAnchor(timelineRoot)?.element || null
+                : null);
+        if (anchor?.isConnected) {
+            const anchorTop = getAnchorViewportTop(anchor);
+            startScrollAnchorSession(anchor, anchorTop, {
+                watch: [timelineRoot, document.body].filter(Boolean),
+                timeoutMs: Math.max(0, followDeadline - Date.now()) + 3500,
+                onAdjust: () => {
+                    if (version === scrollRestoreVersion) {
+                        updateSavedScrollPosition(routeKey, Math.floor(window.scrollY || 0));
+                    }
+                },
+                onRelease: () => {
+                    if (version !== scrollRestoreVersion) return;
+                    scrollRestoreInProgress = false;
+                    saveScrollPosition(routeKey);
+                },
+            });
+        } else {
+            releaseRestore();
+        }
     };
     const tryScroll = () => {
         try {
@@ -355,15 +501,16 @@ export function restoreScrollPosition(targetRouteKey = null) {
                 }
                 try {
                     if (userInterrupted) {
-                        finishFollowUp();
+                        finishPolling();
                         return;
                     }
+                    const target = desiredTarget();
                     const currentY = window.scrollY || 0;
-                    if (Math.abs(currentY - targetY) > 2) {
-                        scrollWindowTo(targetY);
+                    if (Math.abs(currentY - target.y) > 2) {
+                        scrollWindowTo(target.y);
                     }
                     const height = document.documentElement.scrollHeight || 0;
-                    const settled = Math.abs((window.scrollY || 0) - targetY) <= 2;
+                    const settled = Math.abs((window.scrollY || 0) - target.y) <= 2;
                     if (settled && height === lastHeight) {
                         stableChecks += 1;
                     } else {
@@ -371,17 +518,17 @@ export function restoreScrollPosition(targetRouteKey = null) {
                         lastHeight = height;
                     }
                     if (stableChecks >= 3 || Date.now() >= followDeadline) {
-                        finishFollowUp();
+                        finishPolling();
                     } else {
                         setTimeout(tryScroll, 30);
                     }
                 } catch (error) {
-                    finishFollowUp();
+                    finishPolling();
                     throw error;
                 }
             });
         } catch (error) {
-            finishFollowUp();
+            finishPolling();
             throw error;
         }
     };

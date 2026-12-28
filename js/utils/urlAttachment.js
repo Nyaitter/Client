@@ -37,6 +37,19 @@ export function serializeUrlAttachments(content) {
     return content && !content.startsWith(URL_ATTACH_MODE) ? URL_ATTACH_MODE + content : content;
 }
 
+// リンクカードの取得を待つ間に、カードと同じ形の場所を確保しておく。
+export function createUrlCardSkeletonElement() {
+    const skeleton = document.createElement('div');
+    skeleton.className = 'url-card-skeleton';
+    skeleton.setAttribute('aria-hidden', 'true');
+    for (const variant of ['hostname', 'title', 'description', 'description-short']) {
+        const line = document.createElement('span');
+        line.className = `url-card-skeleton-line url-card-skeleton-${variant}`;
+        skeleton.appendChild(line);
+    }
+    return skeleton;
+}
+
 export function postTextWithoutUrlAttachments(value) {
     const { content } = splitUrlAttachmentMode(String(value ?? ''));
     const starts = new Set(getUrlAttachments(content).map(card => card.start));

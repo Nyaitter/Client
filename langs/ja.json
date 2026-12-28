@@ -381,6 +381,7 @@
   "settings.usage.today": "今日",
   "timeline.new_posts": "新しいポストを表示",
   "timeline.pull_to_refresh": "引いて更新",
+  "timeline.load_missing_posts": "間のポストを読み込む",
   "timeline.tab.all": "すべて",
   "timeline.tab.announce_info": "お知らせ",
   "timeline.tab.announcements": "アナウンス",

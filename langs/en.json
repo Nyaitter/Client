@@ -381,6 +381,7 @@
   "settings.usage.today": "Today",
   "timeline.new_posts": "Show new posts",
   "timeline.pull_to_refresh": "Pull to refresh",
+  "timeline.load_missing_posts": "Load posts in between",
   "timeline.tab.all": "All",
   "timeline.tab.announce_info": "Announcements",
   "timeline.tab.announcements": "Announcements",

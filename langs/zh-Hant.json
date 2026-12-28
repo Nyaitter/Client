@@ -373,6 +373,7 @@
   "settings.usage.today": "今天",
   "timeline.new_posts": "顯示新貼文",
   "timeline.pull_to_refresh": "下拉重新整理",
+  "timeline.load_missing_posts": "載入中間的貼文",
   "timeline.tab.all": "全部",
   "timeline.tab.announce_info": "公告",
   "timeline.tab.announcements": "公告",

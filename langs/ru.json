@@ -373,6 +373,7 @@
   "settings.usage.today": "Сегодня",
   "timeline.new_posts": "Показать новые посты",
   "timeline.pull_to_refresh": "Потяните, чтобы обновить",
+  "timeline.load_missing_posts": "Загрузить пропущенные публикации",
   "timeline.tab.all": "Все",
   "timeline.tab.announce_info": "Объявления",
   "timeline.tab.announcements": "Объявления",

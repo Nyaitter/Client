@@ -373,6 +373,7 @@
   "settings.usage.today": "Oggi",
   "timeline.new_posts": "Mostra nuovi post",
   "timeline.pull_to_refresh": "Tira per aggiornare",
+  "timeline.load_missing_posts": "Caricare i post intermedi",
   "timeline.tab.all": "Tutto",
   "timeline.tab.announce_info": "Annunci",
   "timeline.tab.announcements": "Annunci",

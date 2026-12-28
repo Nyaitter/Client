@@ -373,6 +373,7 @@
   "settings.usage.today": "오늘",
   "timeline.new_posts": "새 게시물 보기",
   "timeline.pull_to_refresh": "당겨서 새로고침",
+  "timeline.load_missing_posts": "사이의 포스트 불러오기",
   "timeline.tab.all": "전체",
   "timeline.tab.announce_info": "공지",
   "timeline.tab.announcements": "공지",

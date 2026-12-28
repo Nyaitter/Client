@@ -31,7 +31,13 @@ import {
     ensureMentionedUsersCached,
 } from '../modules/posts.js';
 import { setupTimelinePullToRefresh, getPostsPerPage, applyDataSaverButtonState } from '../modules/theme.js';
-import { loadPostsWithPagination } from '../modules/pagination.js';
+import { loadPostsWithPagination, fetchOptimizedPostPage } from '../modules/pagination.js';
+import {
+    findScrollAnchor,
+    startScrollAnchorSession,
+    stopScrollAnchorSession,
+    preserveViewportAround,
+} from '../modules/scrollAnchor.js';
 import { showLoading } from '../utils/helpers.js';
 
 import {
@@ -47,6 +53,7 @@ import { getSavedHomeTabs, getSavedHomeListTabs, getHomeLists } from './settings
 import { renderHeader, renderTabs } from './timeline/view.js';
 import { getActiveScreenContext, showScreenCompat } from '../screenManager.js';
 import { getJoinedGroups } from '../modules/joinedGroups.js';
+import { selectLeadingNewPosts } from '../utils/timelineMerge.js';
 import {
     getOfflineTimeline,
     getOfflineTimelineGroups,
@@ -618,54 +625,6 @@ export function scrollToTimelineTop() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
-// 差し込んだポストの高さが画像の読み込みなどで後から変わっても、
-// 見ていたポストの表示位置がずれないよう、アンカーの位置を基準に補正し続ける。
-let realtimeAnchorSession = null;
-const realtimeAnchorWatched = new Set();
-
-function stopRealtimeAnchorSession() {
-    if (!realtimeAnchorSession) return;
-    realtimeAnchorSession.observer.disconnect();
-    clearTimeout(realtimeAnchorSession.timeoutId);
-    realtimeAnchorSession = null;
-    realtimeAnchorWatched.clear();
-}
-
-function correctRealtimeAnchor(session) {
-    const anchor = session.anchor;
-    if (!anchor.isConnected) {
-        if (realtimeAnchorSession === session) stopRealtimeAnchorSession();
-        return;
-    }
-    const delta = anchor.getBoundingClientRect().top - session.anchorTop;
-    if (Math.abs(delta) < 0.5) {
-        session.expectedScrollY = window.scrollY;
-        return;
-    }
-    // 補正以外でスクロール位置が動いていたら、利用者の操作を優先して追随を終える。
-    if (session.expectedScrollY !== null && Math.abs(window.scrollY - session.expectedScrollY) > 1) {
-        if (realtimeAnchorSession === session) stopRealtimeAnchorSession();
-        return;
-    }
-    window.scrollBy(0, delta);
-    session.expectedScrollY = window.scrollY;
-}
-
-function startRealtimeAnchorSession(anchor, anchorTop, elements) {
-    const carried = [...realtimeAnchorWatched].filter((element) => element.isConnected);
-    stopRealtimeAnchorSession();
-    const session = { anchor, anchorTop, expectedScrollY: null, observer: null, timeoutId: null };
-    realtimeAnchorSession = session;
-    correctRealtimeAnchor(session);
-    session.observer = new ResizeObserver(() => correctRealtimeAnchor(session));
-    for (const element of [...carried, ...elements]) {
-        realtimeAnchorWatched.add(element);
-        session.observer.observe(element);
-    }
-    session.timeoutId = setTimeout(() => {
-        if (realtimeAnchorSession === session) stopRealtimeAnchorSession();
-    }, 10000);
-}
 
 // posts は表示したい順（先頭が一番上）。表示済みのポストは動かさず、
 // まだ表示されていないものだけを先頭側へ差し込む。
@@ -706,25 +665,15 @@ async function insertPostsAtTimelineTop(posts, { isCurrent = null } = {}) {
         element.style.animationDelay = `${Math.min(index, 5) * 45}ms`;
     });
 
-    const scrollYBefore = window.scrollY;
+    const scrollYBefore = window.scrollY || 0;
     // 差し込み前に、画面の上端にかかっているポストをアンカーとして記録する。
-    // 一覧の直下だけを見れば足りるため、子要素を1回だけ辿る。
-    let anchor = null;
-    let anchorTop = 0;
+    const anchor = scrollYBefore > 0 ? findScrollAnchor(container) : null;
     let firstPost = null;
     let trigger = null;
     for (const child of container.children) {
         if (!trigger && child.classList.contains('load-more-trigger')) trigger = child;
-        if (!child.classList.contains('post')) continue;
-        if (!firstPost) firstPost = child;
-        if (scrollYBefore > 0 && !anchor) {
-            const rect = child.getBoundingClientRect();
-            if (rect.bottom > 0) {
-                anchor = child;
-                anchorTop = rect.top;
-            }
-        }
-        if (firstPost && (scrollYBefore <= 0 || anchor)) break;
+        if (!firstPost && child.classList.contains('post')) firstPost = child;
+        if (firstPost && trigger) break;
     }
     const fragment = document.createDocumentFragment();
     // 逆順に先頭へ入れていくと、元の順序のまま先頭に並ぶ。
@@ -735,9 +684,12 @@ async function insertPostsAtTimelineTop(posts, { isCurrent = null } = {}) {
     finalizePostSizes(elements);
     freshPosts.forEach((post) => renderedIds.add(Number(post.id)));
     if (anchor) {
-        startRealtimeAnchorSession(anchor, anchorTop, elements);
+        startScrollAnchorSession(anchor.element, anchor.top, {
+            watch: [container, ...elements],
+            timeoutMs: 10000,
+        });
     } else {
-        stopRealtimeAnchorSession();
+        stopScrollAnchorSession();
     }
     return freshPosts.length;
 }
@@ -872,6 +824,167 @@ async function refreshForyouHead() {
         return true;
     } finally {
         foryouHeadInFlight = false;
+    }
+}
+
+let timelineInPlaceInFlight = false;
+
+function timelineFetchTarget(tab) {
+    const groupId = parseGroupTimelineTab(tab);
+    const listId = parseListTimelineTab(tab);
+    if (listId) return { type: 'list_posts', options: { listId } };
+    if (groupId) return { type: 'group_posts', options: { groupId, mode: getGroupTimelineMode(groupId) } };
+    return {
+        type: 'timeline',
+        options: {
+            tab,
+            followingMode: tab === 'following' ? getFollowingTimelineMode() : undefined,
+        },
+    };
+}
+
+function createTimelineGapElement({ cursor, tab, type, options, viewerId, container }) {
+    const gap = document.createElement('div');
+    gap.className = 'timeline-gap';
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'timeline-gap-button nui-button-secondary';
+    button.dataset.nui = 'button-secondary';
+    button.textContent = t('timeline.load_missing_posts');
+    gap.appendChild(button);
+    let nextCursor = cursor;
+    let loading = false;
+
+    const isCurrent = () => gap.isConnected
+        && viewerId === getCurrentUser()?.id
+        && getCurrentTimelineTab() === tab
+        && (window.location.hash || '#') === '#'
+        && document.body.dataset.activeScreen === 'main-screen';
+
+    button.addEventListener('click', async () => {
+        if (loading || !isCurrent()) return;
+        loading = true;
+        button.disabled = true;
+        button.textContent = t('common.loading');
+        try {
+            const page = await fetchOptimizedPostPage(
+                type,
+                { ...options, signal: getActiveScreenContext()?.signal },
+                1,
+                nextCursor,
+            );
+            if (!isCurrent()) return;
+            for (const user of page?.context?.users || []) cacheUser(user);
+            const fresh = filterBlockedPosts(page?.posts || []);
+            const displayedIds = new Set([...container.querySelectorAll('.post[data-post-id]')]
+                .map((element) => Number(element.dataset.postId)));
+            const { posts: unseen, connected: reached } = selectLeadingNewPosts(fresh, displayedIds);
+            if (unseen.length) {
+                await ensureMentionedUsersCached(unseen.map((post) => post.content));
+                const rendered = await Promise.all(unseen.map((post) => renderPost(post, post.author, {
+                    mentionsCached: true,
+                    userCache: getAllUsersCache(),
+                    clampHeight: true,
+                })));
+                if (!isCurrent()) return;
+                const elements = rendered.filter(Boolean);
+                preserveViewportAround(gap, () => {
+                    for (const element of elements) gap.before(element);
+                    finalizePostSizes(elements);
+                });
+                if (!container._renderedPostIds) container._renderedPostIds = new Set();
+                for (const element of elements) {
+                    container._renderedPostIds.add(Number(element.dataset.postId));
+                }
+                syncRealtimeTimelineCache(unseen, page?.context?.users || [], tab);
+            }
+            nextCursor = page?.nextCursor ?? null;
+            if (reached || !page?.hasMore || !nextCursor) {
+                preserveViewportAround(gap, () => gap.remove());
+                return;
+            }
+            loading = false;
+            button.disabled = false;
+            button.textContent = t('timeline.load_missing_posts');
+        } catch (_) {
+            if (gap.isConnected) {
+                loading = false;
+                button.disabled = false;
+                button.textContent = t('timeline.load_missing_posts');
+            }
+        }
+    });
+    return gap;
+}
+
+// 一覧を消さずに先頭の最新分だけ取得し、まだ表示していない新着を上に重ねる。
+// PTR やタブの再タップで使う。既存の一覧がなければ通常の読み直しに戻す。
+export async function refreshTimelineInPlace({ tab = getCurrentTimelineTab() } = {}) {
+    const container = DOM.timeline;
+    const onHome = document.body.dataset.activeScreen === 'main-screen'
+        && (window.location.hash || '#') === '#';
+    const hasExisting = Boolean(container?.querySelector(':scope > .post[data-post-id]'));
+    if (!container || !onHome || !hasExisting || isOffline() || tab !== getCurrentTimelineTab()) {
+        await switchTimelineTab(tab, { forceRefresh: true, resetScroll: false });
+        return false;
+    }
+    if (timelineInPlaceInFlight) return false;
+
+    const request = timelineRequest;
+    const viewerId = getCurrentUser()?.id;
+    const tabAtStart = tab;
+    const signal = getActiveScreenContext()?.signal;
+    const { type, options } = timelineFetchTarget(tabAtStart);
+    timelineInPlaceInFlight = true;
+    try {
+        let page;
+        try {
+            page = await fetchOptimizedPostPage(
+                type,
+                { ...options, signal },
+                0,
+                null,
+            );
+        } catch (_) {
+            return false;
+        }
+        if (request !== timelineRequest || viewerId !== getCurrentUser()?.id
+            || getCurrentTimelineTab() !== tabAtStart || (window.location.hash || '#') !== '#'
+            || document.body.dataset.activeScreen !== 'main-screen' || !container.isConnected) {
+            return false;
+        }
+        for (const user of page?.context?.users || []) cacheUser(user);
+        const fresh = filterBlockedPosts(page?.posts || []);
+        const displayedIds = new Set([...container.querySelectorAll('.post[data-post-id]')]
+            .map((element) => Number(element.dataset.postId)));
+        const { posts: newPosts, connected } = selectLeadingNewPosts(fresh, displayedIds);
+        if (newPosts.length === 0) return true;
+
+        const oldFirst = container.querySelector(':scope > .post[data-post-id]');
+        const inserted = await insertPostsAtTimelineTop(newPosts, {
+            isCurrent: () => viewerId === getCurrentUser()?.id
+                && getCurrentTimelineTab() === tabAtStart
+                && (window.location.hash || '#') === '#'
+                && document.body.dataset.activeScreen === 'main-screen',
+        });
+        if (inserted > 0) {
+            syncRealtimeTimelineCache(newPosts, page?.context?.users || [], tabAtStart);
+            clearRealtimeTimelineUpdate(tabAtStart);
+            if (!connected && page?.hasMore && page?.nextCursor && oldFirst?.parentElement === container) {
+                const gap = createTimelineGapElement({
+                    cursor: page.nextCursor,
+                    tab: tabAtStart,
+                    type,
+                    options,
+                    viewerId,
+                    container,
+                });
+                oldFirst.before(gap);
+            }
+        }
+        return true;
+    } finally {
+        timelineInPlaceInFlight = false;
     }
 }
 

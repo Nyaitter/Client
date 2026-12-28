@@ -17,7 +17,7 @@ import { getCurrentUser, getCurrentTimelineTab } from './state.js';
 import { router } from './router.js';
 import { tryOpenQuickSpaceDetail } from './modules/quickspaceBridge.js';
 import { clearRealtimeTimelineUpdate } from './modules/cache.js';
-import { switchTimelineTab, scrollToTimelineTop } from './screens/timelineScreen.js';
+import { switchTimelineTab, scrollToTimelineTop, refreshTimelineInPlace } from './screens/timelineScreen.js';
 import { animateTabContentSwitch } from './modules/tabSwipe.js';
 // DM/admin screens load on navigation (see screenRegistry.js); the modal
 // entry points used here follow the same on-demand loading.
@@ -742,10 +742,14 @@ function handleGlobalClick(e) {
     const timelineTab = target.closest('.timeline-tab-button');
     if (timelineTab) {
         const isCurrentActive = timelineTab.classList.contains('active') || timelineTab.dataset.tab === getCurrentTimelineTab();
+        if (isCurrentActive) {
+            // 表示中の一覧を消さず、新着分だけを上に重ねる。
+            void refreshTimelineInPlace({ tab: timelineTab.dataset.tab });
+            return;
+        }
         clearRealtimeTimelineUpdate();
         // タップでの切り替えも、スワイプと同じ向きにスクロールで動く。
         if (
-            !isCurrentActive &&
             document.documentElement.dataset.uiStyle === 'modern' &&
             !window.matchMedia('(prefers-reduced-motion: reduce)').matches
         ) {
@@ -757,16 +761,16 @@ function handleGlobalClick(e) {
                 const direction = nextIndex > prevIndex ? 1 : -1;
                 void animateTabContentSwitch(DOM.timeline, direction, () =>
                     switchTimelineTab(timelineTab.dataset.tab, {
-                        forceRefresh: isCurrentActive,
-                        resetScroll: isCurrentActive,
+                        forceRefresh: false,
+                        resetScroll: false,
                     }),
                 );
                 return;
             }
         }
         void switchTimelineTab(timelineTab.dataset.tab, {
-            forceRefresh: isCurrentActive,
-            resetScroll: isCurrentActive,
+            forceRefresh: false,
+            resetScroll: false,
         });
         return;
     }

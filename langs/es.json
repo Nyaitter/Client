@@ -373,6 +373,7 @@
   "settings.usage.today": "Hoy",
   "timeline.new_posts": "Mostrar publicaciones nuevas",
   "timeline.pull_to_refresh": "Tira para actualizar",
+  "timeline.load_missing_posts": "Cargar publicaciones intermedias",
   "timeline.tab.all": "Todo",
   "timeline.tab.announce_info": "Anuncios",
   "timeline.tab.announcements": "Anuncios",

@@ -373,6 +373,7 @@
   "settings.usage.today": "Heute",
   "timeline.new_posts": "Neue Beiträge anzeigen",
   "timeline.pull_to_refresh": "Ziehen zum Aktualisieren",
+  "timeline.load_missing_posts": "Zwischenliegende Beiträge laden",
   "timeline.tab.all": "Alle",
   "timeline.tab.announce_info": "Ankündigungen",
   "timeline.tab.announcements": "Ankündigungen",

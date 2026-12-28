@@ -1,4 +1,6 @@
 import { lazyModule } from './lazyModule.js';
+import { createUrlCardSkeletonElement } from './urlAttachment.js';
+import { preserveViewportAround } from '../modules/scrollAnchor.js';
 import { t, getLanguage } from '../modules/i18n.js';
 import { DOM } from '../dom.js';
 import { showConnectionErrorOverlay } from '../appShell.js';
@@ -395,17 +397,17 @@ export function appendUrlCard(container, content, contextOptions = {}) {
         loadUrlCard.current.appendUrlCard(container, content, contextOptions);
         return;
     }
-    const anchor = document.createElement('div');
-    anchor.style.display = 'none';
+    const anchor = createUrlCardSkeletonElement();
     container.appendChild(anchor);
     void loadUrlCard().then(
         (module) => {
+            if (!anchor.parentElement) return;
             const fragment = document.createDocumentFragment();
             module.appendUrlCard(fragment, content, contextOptions);
-            anchor.replaceWith(fragment);
+            preserveViewportAround(anchor, () => anchor.replaceWith(fragment));
         },
         (error) => {
-            anchor.remove();
+            preserveViewportAround(anchor, () => anchor.remove());
             console.error(error);
         },
     );
