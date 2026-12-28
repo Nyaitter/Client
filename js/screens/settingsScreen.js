@@ -802,6 +802,12 @@ export async function showSettingsScreen(hash, showScreenFn) {
                             <button type="button" id="settings-storage-refresh-btn" class="settings-bot-secondary-button nui-button-secondary">${t('common.update')}</button>
                         </div>
                         <div class="settings-storage-progress" aria-hidden="true"><div id="settings-storage-progress-value" class="settings-storage-progress-value"></div></div>
+                        <div id="settings-storage-tabs" class="settings-storage-tabs nui-tabs" role="tablist" aria-label="${t('settings.storage.tabs_label')}" data-nui="tabs" hidden></div>
+                        <section id="settings-storage-orphans" class="settings-storage-orphans" aria-labelledby="settings-storage-orphans-title" hidden>
+                            <h5 class="settings-storage-orphans-title" id="settings-storage-orphans-title">${t('settings.storage.orphans.title')}</h5>
+                            <p class="settings-storage-orphans-help nui-help-text">${t('settings.storage.orphans.description')}</p>
+                            <div id="settings-storage-orphan-files" class="settings-sessions-list nui-list nui-list--flush" aria-live="polite"></div>
+                        </section>
                         <div id="settings-storage-files" class="settings-sessions-list nui-list nui-list--flush" aria-live="polite"></div>
                     </section>
                 </section>
@@ -2162,119 +2168,325 @@ export async function showSettingsScreen(hash, showScreenFn) {
     };
 
     const STORAGE_PAGE_SIZE = 100;
-    const fetchStoragePage = (offset) => globalThis.NyaitterClientInstance.uploads.getStorage({ limit: STORAGE_PAGE_SIZE, offset });
+    const STORAGE_IMAGE_EXTENSIONS = new Set(['PNG', 'JPG', 'JPEG', 'GIF', 'WEBP', 'AVIF', 'BMP']);
+    const storageState = {
+        app: 'all',
+        apps: [],
+        files: [],
+        offset: 0,
+        hasMore: false,
+        loading: false,
+        requestId: 0,
+        usedBytes: 0,
+        limitBytes: 1,
+        percent: 0,
+    };
 
-    const loadUserStorage = async () => {
+    const storageUsageHref = (usage) => {
+        const id = usage && usage.id != null ? String(usage.id) : '';
+        if (!id) return null;
+        switch (usage.type) {
+            case 'post':
+                return /^\d+$/.test(id) ? `#post/${id}` : null;
+            case 'dm':
+                return `#dm/${encodeURIComponent(id)}`;
+            case 'profile':
+                return /^\d+$/.test(id) ? `#profile/${id}` : null;
+            case 'group':
+                return `#group/${encodeURIComponent(id)}`;
+            case 'hub_emoji':
+                return `#hub/emojis/${encodeURIComponent(id)}`;
+            default:
+                return null;
+        }
+    };
+
+    const storageUsageLabel = (type) => {
+        const key = `settings.storage.usage.${type}`;
+        const label = t(key);
+        return label === key ? String(type || '') : label;
+    };
+
+    const storageFileExtension = (name) => {
+        const match = /\.([A-Za-z0-9]{1,8})$/.exec(String(name || ''));
+        return match ? match[1].toUpperCase() : '';
+    };
+
+    const createStorageThumb = (file) => {
+        const thumb = document.createElement('span');
+        thumb.className = 'settings-storage-thumb';
+        thumb.setAttribute('aria-hidden', 'true');
+        const extension = storageFileExtension(file.name);
+        const showFallback = () => {
+            thumb.replaceChildren();
+            thumb.classList.add('settings-storage-thumb--file');
+            thumb.textContent = extension || '?';
+        };
+        const previewUrl = globalThis.NyaitterClientInstance?.uploads?.getPreviewUrl?.(file.id);
+        if (STORAGE_IMAGE_EXTENSIONS.has(extension) && previewUrl) {
+            const image = document.createElement('img');
+            image.loading = 'lazy';
+            image.decoding = 'async';
+            image.alt = '';
+            image.src = previewUrl;
+            image.addEventListener('error', showFallback, { once: true });
+            thumb.appendChild(image);
+        } else {
+            showFallback();
+        }
+        return thumb;
+    };
+
+    const createStorageDeleteButton = (file) => {
+        const deleteButton = document.createElement('button');
+        deleteButton.type = 'button';
+        deleteButton.className = 'settings-session-revoke-button nui-button-danger';
+        deleteButton.textContent = t('post.delete');
+        deleteButton.addEventListener('click', async (event) => {
+            event.stopPropagation();
+            if (!file.id || !(await showAppConfirm(t('settings.storage.delete_file_confirm', { name: file.name || file.id })))) return;
+            deleteButton.disabled = true;
+            const { error: deleteError } = await globalThis.NyaitterClientInstance.uploads.delete({ fileIds: [file.id] }).then(
+                () => ({ error: null }),
+                (error) => ({ error }),
+            );
+            if (deleteError) {
+                showAppAlert(t('settings.storage.delete_file_failed', { message: deleteError.message }));
+                deleteButton.disabled = false;
+                return;
+            }
+            await loadUserStorage();
+        });
+        return deleteButton;
+    };
+
+    const createStorageUsage = (file, { compact = false } = {}) => {
+        const usages = Array.isArray(file.usages) ? file.usages.filter((usage) => usage && typeof usage === 'object') : [];
+        if (usages.length === 0) {
+            if (compact || file.usage_count == null) return null;
+            const note = document.createElement('span');
+            note.className = 'settings-storage-usage-note';
+            note.textContent = t(file.usage_count === 0 ? 'settings.storage.unused' : 'settings.storage.in_use');
+            return note;
+        }
+        const wrapper = document.createElement('div');
+        wrapper.className = 'settings-storage-usages';
+        usages.forEach((usage) => {
+            const href = storageUsageHref(usage);
+            const element = document.createElement(href ? 'a' : 'span');
+            element.className = href ? 'settings-storage-usage-chip' : 'settings-storage-usage-chip is-static';
+            if (href) element.href = href;
+            element.textContent = storageUsageLabel(usage.type);
+            if (usage.name) element.title = String(usage.name);
+            wrapper.appendChild(element);
+        });
+        return wrapper;
+    };
+
+    const createStorageFileRow = (file, { inOrphanSection = false } = {}) => {
+        const item = document.createElement('article');
+        item.className = 'settings-session-item settings-storage-file nui-list-item';
+
+        const body = document.createElement('div');
+        body.className = 'settings-storage-file-body';
+
+        const usages = Array.isArray(file.usages) ? file.usages : [];
+        const primaryUsage = usages.find((usage) => storageUsageHref(usage));
+        const primaryHref = primaryUsage ? storageUsageHref(primaryUsage) : null;
+        const main = document.createElement(primaryHref ? 'a' : 'div');
+        main.className = primaryHref ? 'settings-storage-file-main settings-storage-file-link' : 'settings-storage-file-main';
+        if (primaryHref) main.href = primaryHref;
+
+        const details = document.createElement('div');
+        details.className = 'settings-session-details nui-list-copy settings-storage-file-details';
+        const title = document.createElement('div');
+        title.className = 'settings-session-title nui-list-title';
+        title.textContent = file.name || file.id || t('settings.storage.unnamed_file');
+        const meta = document.createElement('p');
+        meta.className = 'settings-storage-file-meta nui-list-meta';
+        const updatedAt = file.updatedAt ? formatSecurityTimestamp(file.updatedAt) : t('settings.common.unknown_date');
+        meta.textContent = t('settings.storage.file_meta', { size: formatStorageSize(file.size), updated: updatedAt });
+        details.append(title, meta);
+        main.append(createStorageThumb(file), details);
+        body.appendChild(main);
+
+        const usageElement = createStorageUsage(file, { compact: inOrphanSection });
+        if (usageElement) body.appendChild(usageElement);
+
+        const actions = document.createElement('div');
+        actions.className = 'settings-session-actions nui-actions';
+        actions.appendChild(createStorageDeleteButton(file));
+        item.append(body, actions);
+        return item;
+    };
+
+    const storageTabDefinitions = () => {
+        const tabs = [{ id: 'all', name: t('settings.storage.tab.all'), kind: 'all' }];
+        const apps = Array.isArray(storageState.apps) && storageState.apps.length > 0
+            ? storageState.apps
+            : [{ id: 'nyaitter', name: t('settings.storage.tab.nyaitter'), kind: 'nyaitter' }];
+        apps.forEach((app) => {
+            if (!app || typeof app.id !== 'string') return;
+            tabs.push(app);
+        });
+        return tabs;
+    };
+
+    const renderStorageTabs = () => {
+        const tabsContainer = document.getElementById('settings-storage-tabs');
+        if (!tabsContainer) return;
+        const tabs = storageTabDefinitions();
+        if (!tabs.some((tab) => tab.id === storageState.app)) storageState.app = 'all';
+        tabsContainer.replaceChildren();
+        tabs.forEach((tab) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'tab-button nui-tab settings-storage-tab';
+            button.setAttribute('role', 'tab');
+            const active = tab.id === storageState.app;
+            button.classList.toggle('active', active);
+            button.classList.toggle('is-active', active);
+            button.setAttribute('aria-selected', active ? 'true' : 'false');
+            if (tab.id === 'all') button.textContent = t('settings.storage.tab.all');
+            else if (tab.id === 'nyaitter') button.textContent = t('settings.storage.tab.nyaitter');
+            else button.textContent = tab.name || tab.id;
+            button.addEventListener('click', () => {
+                if (storageState.app === tab.id) return;
+                storageState.app = tab.id;
+                void loadUserStorage();
+            });
+            tabsContainer.appendChild(button);
+        });
+        tabsContainer.hidden = false;
+    };
+
+    const renderStorageState = () => {
+        renderStorageTabs();
         const summary = document.getElementById('settings-storage-summary');
         const progress = document.getElementById('settings-storage-progress-value');
         const fileList = document.getElementById('settings-storage-files');
+        const orphanSection = document.getElementById('settings-storage-orphans');
+        const orphanList = document.getElementById('settings-storage-orphan-files');
         if (!summary || !progress || !fileList) return;
 
-        summary.textContent = t('settings.storage.loading');
+        summary.textContent = `${formatStorageSize(storageState.usedBytes)} / ${formatStorageSize(storageState.limitBytes)}`;
+        progress.style.width = `${storageState.percent}%`;
         fileList.replaceChildren();
-        const { data, error } = await fetchStoragePage(0).then(
-            (data) => ({ data, error: null }),
-            (error) => ({ data: null, error }),
-        );
-        if (error) {
-            summary.textContent = t('settings.storage.load_failed');
-            progress.style.width = '0%';
-            return;
-        }
+        if (orphanList) orphanList.replaceChildren();
+        if (orphanSection) orphanSection.hidden = true;
 
-        const payload = data?.data || data || {};
-        const usedBytes = Math.max(0, Number(payload.used_bytes) || 0);
-        const limitBytes = Math.max(1, Number(payload.limit_bytes) || 1);
-        const percent = Math.min(100, Math.max(0, Number(payload.used_percent) || (usedBytes / limitBytes) * 100));
-        summary.textContent = `${formatStorageSize(usedBytes)} / ${formatStorageSize(limitBytes)}`;
-        progress.style.width = `${percent}%`;
-
-        const files = Array.isArray(payload.files) ? payload.files : [];
+        const files = Array.isArray(storageState.files) ? storageState.files : [];
         if (files.length === 0) {
             const empty = document.createElement('p');
             empty.className = 'settings-help-text nui-help-text';
-            empty.textContent = t('settings.storage.no_saved_files');
+            empty.textContent = t(storageState.app === 'all' ? 'settings.storage.no_saved_files' : 'settings.storage.empty_app_files');
             fileList.appendChild(empty);
             return;
         }
 
-        const appendStorageFiles = (pageFiles) => {
-            pageFiles.forEach((file) => {
-                const item = document.createElement('article');
-                item.className = 'settings-session-item settings-storage-file nui-list-item';
-                const details = document.createElement('div');
-                details.className = 'settings-session-details nui-list-copy';
-                const title = document.createElement('div');
-                title.className = 'settings-session-title nui-list-title';
-                title.textContent = file.name || file.id || t('settings.storage.unnamed_file');
-                const meta = document.createElement('p');
-                meta.className = 'settings-session-dates nui-list-meta';
-                const updatedAt = file.updatedAt ? formatSecurityTimestamp(file.updatedAt) : t('settings.common.unknown_date');
-                meta.textContent = t('settings.storage.file_meta', { size: formatStorageSize(file.size), updated: updatedAt });
-                details.append(title, meta);
+        const nyaitterTab = storageState.app === 'nyaitter';
+        const orphanFiles = nyaitterTab ? files.filter((file) => file && file.usage_count === 0) : [];
+        const usedFiles = nyaitterTab ? files.filter((file) => !file || file.usage_count !== 0) : files;
 
-                const actions = document.createElement('div');
-                actions.className = 'settings-session-actions nui-actions';
-                const deleteButton = document.createElement('button');
-                deleteButton.type = 'button';
-                deleteButton.className = 'settings-session-revoke-button nui-button-danger';
-                deleteButton.textContent = t('post.delete');
-                deleteButton.addEventListener('click', async () => {
-                    if (!file.id || !(await showAppConfirm(t('settings.storage.delete_file_confirm', { name: file.name || file.id })))) return;
-                    deleteButton.disabled = true;
-                    const { error: deleteError } = await globalThis.NyaitterClientInstance.uploads.delete({ fileIds: [file.id] }).then(
-                        () => ({ error: null }),
-                        (error) => ({ error }),
-                    );
-                    if (deleteError) {
-                        showAppAlert(t('settings.storage.delete_file_failed', { message: deleteError.message }));
-                        deleteButton.disabled = false;
-                        return;
-                    }
-                    await loadUserStorage();
-                });
-                actions.appendChild(deleteButton);
-                item.append(details, actions);
-                fileList.appendChild(item);
-            });
-        };
+        if (orphanSection && orphanList && orphanFiles.length > 0) {
+            orphanFiles.forEach((file) => orphanList.appendChild(createStorageFileRow(file, { inOrphanSection: true })));
+            orphanSection.hidden = false;
+        }
+        usedFiles.forEach((file) => fileList.appendChild(createStorageFileRow(file)));
 
-        appendStorageFiles(files);
-
-        if (files.length >= STORAGE_PAGE_SIZE) {
-            let storageOffset = files.length;
-            let storageLoading = false;
+        if (storageState.hasMore) {
             const moreWrap = document.createElement('div');
             moreWrap.className = 'settings-storage-more';
             const moreButton = document.createElement('button');
             moreButton.type = 'button';
             moreButton.className = 'settings-session-revoke-button nui-button-secondary';
             moreButton.textContent = t('stage.more_button');
+            moreButton.addEventListener('click', () => {
+                void loadMoreStorage();
+            });
             moreWrap.appendChild(moreButton);
             fileList.appendChild(moreWrap);
-            moreButton.addEventListener('click', async () => {
-                if (storageLoading) return;
-                storageLoading = true;
-                moreButton.disabled = true;
-                try {
-                    const moreData = await fetchStoragePage(storageOffset);
-                    const morePayload = moreData?.data || moreData || {};
-                    const moreFiles = Array.isArray(morePayload.files) ? morePayload.files : [];
-                    storageOffset += moreFiles.length;
-                    if (moreFiles.length > 0) {
-                        moreWrap.remove();
-                        appendStorageFiles(moreFiles);
-                        if (moreFiles.length >= STORAGE_PAGE_SIZE) fileList.appendChild(moreWrap);
-                    } else {
-                        moreWrap.remove();
-                    }
-                } catch (moreError) {
-                    showAppAlert(moreError.message || t('settings.storage.load_failed'));
-                } finally {
-                    storageLoading = false;
-                    moreButton.disabled = false;
-                }
-            });
+        }
+    };
+
+    const fetchStoragePage = async (offset, app) => {
+        const instance = globalThis.NyaitterClientInstance;
+        const query = { limit: STORAGE_PAGE_SIZE, offset };
+        if (app && app !== 'all') query.app = app;
+        if (typeof instance?.request === 'function') {
+            return instance.request('GET', '/uploads/storage', { query });
+        }
+        return instance.uploads.getStorage({ limit: STORAGE_PAGE_SIZE, offset });
+    };
+
+    const applyStoragePayload = (payload) => {
+        const data = payload?.data || payload || {};
+        storageState.usedBytes = Math.max(0, Number(data.used_bytes) || 0);
+        storageState.limitBytes = Math.max(1, Number(data.limit_bytes) || 1);
+        storageState.percent = Math.min(100, Math.max(0, Number(data.used_percent) || (storageState.usedBytes / storageState.limitBytes) * 100));
+        if (Array.isArray(data.apps)) storageState.apps = data.apps;
+        return data;
+    };
+
+    const loadUserStorage = async () => {
+        const summary = document.getElementById('settings-storage-summary');
+        const progress = document.getElementById('settings-storage-progress-value');
+        const fileList = document.getElementById('settings-storage-files');
+        const orphanSection = document.getElementById('settings-storage-orphans');
+        const orphanList = document.getElementById('settings-storage-orphan-files');
+        if (!summary || !progress || !fileList) return;
+
+        const requestId = ++storageState.requestId;
+        storageState.loading = true;
+        summary.textContent = t('settings.storage.loading');
+        fileList.replaceChildren();
+        if (orphanSection) orphanSection.hidden = true;
+        if (orphanList) orphanList.replaceChildren();
+
+        const { data, error } = await fetchStoragePage(0, storageState.app).then(
+            (data) => ({ data, error: null }),
+            (error) => ({ data: null, error }),
+        );
+        if (requestId !== storageState.requestId) return;
+        storageState.loading = false;
+        if (error) {
+            summary.textContent = t('settings.storage.load_failed');
+            progress.style.width = '0%';
+            return;
+        }
+
+        const payload = applyStoragePayload(data);
+        const files = Array.isArray(payload.files) ? payload.files : [];
+        storageState.files = files;
+        storageState.offset = files.length;
+        const totalFiles = Number(payload.total_files);
+        storageState.hasMore = Number.isFinite(totalFiles) ? storageState.offset < totalFiles : files.length >= STORAGE_PAGE_SIZE;
+        renderStorageState();
+    };
+
+    const loadMoreStorage = async () => {
+        if (storageState.loading || !storageState.hasMore) return;
+        const requestId = storageState.requestId;
+        const app = storageState.app;
+        storageState.loading = true;
+        try {
+            const moreData = await fetchStoragePage(storageState.offset, app);
+            if (requestId !== storageState.requestId) return;
+            const morePayload = applyStoragePayload(moreData);
+            const moreFiles = Array.isArray(morePayload.files) ? morePayload.files : [];
+            if (moreFiles.length > 0) {
+                storageState.files = storageState.files.concat(moreFiles);
+                storageState.offset += moreFiles.length;
+                const totalFiles = Number(morePayload.total_files);
+                storageState.hasMore = Number.isFinite(totalFiles) ? storageState.offset < totalFiles : moreFiles.length >= STORAGE_PAGE_SIZE;
+            } else {
+                storageState.hasMore = false;
+            }
+            renderStorageState();
+        } catch (moreError) {
+            if (requestId === storageState.requestId) showAppAlert(moreError.message || t('settings.storage.load_failed'));
+        } finally {
+            if (requestId === storageState.requestId) storageState.loading = false;
         }
     };
 
