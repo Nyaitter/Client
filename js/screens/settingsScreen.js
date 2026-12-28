@@ -2975,16 +2975,7 @@ export async function showSettingsScreen(hash, showScreenFn) {
         const settingsRootEl = document.getElementById('settings-screen');
         if (settingsRootEl) settingsRootEl.dataset.settingsGroup = activeGroup;
         const title = document.getElementById('settings-group-title');
-        if (title) {
-            title.textContent = details.title;
-            if (viewGroup === 'status' || viewGroup === 'client') {
-                const icon = document.createElement('span');
-                icon.className = 'settings-category-icon settings-heading-icon nui-icon';
-                icon.setAttribute('aria-hidden', 'true');
-                icon.innerHTML = ICONS[viewGroup];
-                title.prepend(icon);
-            }
-        }
+        if (title) title.textContent = details.title;
         const backButton = document.getElementById('settings-back-btn');
         if (backButton) backButton.hidden = activeGroup === 'overview';
         syncSettingsMenu(document, menuGroup);

@@ -2428,11 +2428,11 @@
   "callview.quality_auto": "自動",
   "callview.quality_super": "高品質",
   "datetime.local_placeholder": "年/月/日 --:--",
-  "status.rank.Trusted": "信頼",
-  "status.rank.Reliable": "安定",
-  "status.rank.Credible": "信用",
-  "status.rank.Neutral": "標準",
-  "status.rank.Nuisance": "要注意",
-  "status.rank.Banned": "制限中",
-  "status.rank.Unknown": "不明"
+  "status.rank.Trusted": "Trusted",
+  "status.rank.Reliable": "Reliable",
+  "status.rank.Credible": "Credible",
+  "status.rank.Neutral": "Neutral",
+  "status.rank.Nuisance": "Nuisance",
+  "status.rank.Banned": "Banned",
+  "status.rank.Unknown": "Unknown"
 }

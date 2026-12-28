@@ -1,5 +1,6 @@
 import { t } from '../../modules/i18n.js';
-import { createIconElement } from '../../icons.js';
+import { ICONS } from '../../icons.js';
+import '../../iconsExtra.js';
 
 export const TRUST_COLORS = {
     Trusted: '#6416ff',
@@ -70,11 +71,6 @@ export function bindSettingsStatus(root, context) {
         const hero = document.createElement('div');
         hero.className = 'settings-status-hero';
         hero.style.setProperty('--trust-rank-color', rankColor(status));
-        const icon = createIconElement('badge');
-        icon.setAttribute('aria-hidden', 'true');
-        const emblem = document.createElement('span');
-        emblem.className = 'settings-status-emblem';
-        emblem.append(icon);
         const headingGroup = document.createElement('div');
         headingGroup.className = 'settings-status-heading';
         const currentLabel = document.createElement('span');
@@ -90,10 +86,17 @@ export function bindSettingsStatus(root, context) {
             headingGroup.append(age);
         }
         const factorsLink = document.createElement('a');
-        factorsLink.className = 'settings-status-factors-link nui-button-secondary';
+        factorsLink.className = 'settings-status-factors-link settings-menu-row';
         factorsLink.href = '#settings/status/factors';
-        factorsLink.textContent = t('settings.trustfactors.entry');
-        hero.append(emblem, headingGroup, factorsLink);
+        const factorsTitle = document.createElement('span');
+        factorsTitle.className = 'settings-menu-row-title';
+        factorsTitle.textContent = t('settings.trustfactors.entry');
+        const factorsChevron = document.createElement('span');
+        factorsChevron.className = 'settings-menu-row-chevron';
+        factorsChevron.setAttribute('aria-hidden', 'true');
+        factorsChevron.innerHTML = ICONS.chevron_down;
+        factorsLink.append(factorsTitle, factorsChevron);
+        hero.append(headingGroup, factorsLink);
 
         const rankList = document.createElement('div');
         rankList.className = 'settings-status-list';
