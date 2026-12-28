@@ -157,7 +157,7 @@ export function rebuildSettings(root) {
     }
 }
 
-export function bindSettingsDiscovery(root, selectGroup) {
+export function bindSettingsDiscovery(root, selectGroup, signal) {
     const search = root.querySelector('#settings-search-input');
     const results = root.querySelector('#settings-search-results');
     const navigate = (group, targetId = null, originRect = null) => {
@@ -191,7 +191,7 @@ export function bindSettingsDiscovery(root, selectGroup) {
         if (!link || link === root) return;
         event.preventDefault();
         navigate(link.dataset.settingsGroup || link.dataset.settingsDestination, link.dataset.settingsTarget, link.getBoundingClientRect());
-    });
+    }, signal ? { signal } : undefined);
     search.addEventListener('input', () => {
         const query = search.value.trim().normalize('NFKC').toLowerCase();
         results.replaceChildren();
