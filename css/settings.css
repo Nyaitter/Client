@@ -1715,15 +1715,22 @@ body[data-active-screen="settings-screen"] #content-area { flex: 1; min-height: 
     margin-top: 0;
 }
 
-.settings-storage-file {
-    align-items: stretch;
+.settings-session-item.settings-storage-file {
+    flex-direction: row;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.55rem 0.85rem;
+}
+
+[data-nyaitter-ui='nui'] .nui-list--flush > .settings-session-item.settings-storage-file.nui-list-item {
+    padding: 0.55rem 0.85rem;
 }
 
 .settings-storage-file-body {
     display: flex;
     flex: 1 1 auto;
     flex-direction: column;
-    gap: 0.4rem;
+    gap: 0.25rem;
     min-width: 0;
 }
 
@@ -1782,23 +1789,32 @@ body[data-active-screen="settings-screen"] #content-area { flex: 1; min-height: 
 .settings-storage-usages {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.35rem;
+    column-gap: 0.35rem;
+    row-gap: 15px;
     padding-left: calc(44px + 0.75rem);
 }
 
 .settings-storage-usage-chip {
+    position: relative;
     display: inline-flex;
     align-items: center;
-    min-height: 32px;
-    padding: 0.15rem 0.65rem;
+    min-height: 0;
+    padding: 0.25rem 0.6rem;
     border: 0.8px solid color-mix(in srgb, var(--primary-color) 35%, var(--border-color));
-    border-radius: 999px;
+    border-radius: var(--nui-radius-sm, 6px);
     background: color-mix(in srgb, var(--primary-color) 10%, transparent);
     color: var(--primary-color);
-    font-size: 0.78rem;
+    font-size: 0.9rem;
     font-weight: 600;
     line-height: 1.3;
     text-decoration: none;
+}
+
+/* 見た目の高さは保ち、指で押せる範囲だけを透明に広げる。 */
+.settings-storage-usage-chip::before {
+    content: '';
+    position: absolute;
+    inset: -7px -2px;
 }
 
 .settings-storage-usage-chip:hover {
@@ -1818,11 +1834,19 @@ body[data-active-screen="settings-screen"] #content-area { flex: 1; min-height: 
     line-height: 1.4;
 }
 
-@media (max-width: 544px) {
-    .settings-storage-usage-chip {
-        min-height: 44px;
-    }
+.settings-storage-file .settings-session-actions {
+    align-self: center;
+    flex: 0 0 auto;
 }
+
+.settings-storage-file .settings-session-actions button {
+    min-height: 28px;
+    padding: 0.35rem 0.65rem;
+    font-size: 0.85rem;
+    line-height: 1.2;
+    white-space: nowrap;
+}
+
 .home-tabs-customizer {
     display: flex;
     flex-direction: column;
