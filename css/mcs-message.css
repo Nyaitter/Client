@@ -778,6 +778,11 @@ html[data-ui-style="modern"] .mcs-msg-thread .mcs-msg-input:focus-visible {
     align-self: center;
 }
 
+/* 押下時の縮小で縦中央の translateY(-50%) を消さない。 */
+.mcs-msg-row.is-own .mcs-msg-more:active:not(:disabled) {
+    transform: translateY(-50%) scale(0.94);
+}
+
 /* 相手のメッセージも、`…` を吹き出し本体と同じ行の右端に重ねて縦中央を揃える。
    名前・リアクション・既読はグリッドの別の行に積む。 */
 .mcs-msg-row.is-received .mcs-msg-row-inner {
@@ -1803,7 +1808,7 @@ html[data-ui-style="modern"] .mcs-msg-topbar .mcs-icon-button::after {
     transform: none;
 }
 
-.mcs-msg-thread .mcs-icon-button:active:not(:disabled) {
+.mcs-msg-thread .mcs-icon-button:active:not(:disabled):not(.mcs-msg-row.is-own .mcs-msg-more) {
     transform: scale(0.94);
 }
 
@@ -2447,6 +2452,10 @@ html[data-ui-style="modern"] .mcs-msg-topbar .mcs-icon-button::after {
     .mcs-msg-thread .mcs-icon-button:active:not(:disabled),
     .mcs-msg-emoji-btn:active {
         transform: none;
+    }
+
+    .mcs-msg-row.is-own .mcs-msg-more:active:not(:disabled) {
+        transform: translateY(-50%);
     }
 }
 
