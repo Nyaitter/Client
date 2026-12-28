@@ -2,6 +2,8 @@
 // and manage dialogs. Zero-based rewrite of the old stagesScreen UI.
 
 import { t } from '../../i18n.js';
+import { setActiveTab } from '../../tabs.js';
+import { initTabGroup } from '../../tabSwipe.js';
 import { DOM } from '../../../dom.js';
 import { ICONS } from '../../../icons.js';
 import { getCurrentUser } from '../../../state.js';
@@ -440,11 +442,11 @@ async function showStageList(container, context) {
                 <span class="mcs-stages-search-icon" aria-hidden="true">${ICONS.explore}</span>
                 <input class="nui-input" type="search" name="query" aria-label="${t('stage.search_label')}" placeholder="${t('stage.search_label')}" autocomplete="off">
             </form>
-            <div class="mcs-segmented mcs-stages-filter" role="tablist" aria-label="${t('stage.tabs_label')}">
-                <button type="button" class="mcs-seg-btn is-active" data-stage-filter="all" aria-pressed="true">${t('timeline.tab.all')}</button>
-                <button type="button" class="mcs-seg-btn" data-stage-filter="live" aria-pressed="false">${t('stage.status_live')}</button>
-                <button type="button" class="mcs-seg-btn" data-stage-filter="scheduled" aria-pressed="false">${t('stage.tab_scheduled')}</button>
-                <button type="button" class="mcs-seg-btn" data-stage-filter="joined" aria-pressed="false">${t('stage.joined_filter')}</button>
+            <div class="search-tabs nui-tabs" data-nui="tabs" role="tablist" aria-label="${t('stage.tabs_label')}">
+                <button type="button" class="tab-button nui-tab active is-active" data-stage-filter="all" role="tab" aria-selected="true">${t('timeline.tab.all')}</button>
+                <button type="button" class="tab-button nui-tab" data-stage-filter="live" role="tab" aria-selected="false">${t('stage.status_live')}</button>
+                <button type="button" class="tab-button nui-tab" data-stage-filter="scheduled" role="tab" aria-selected="false">${t('stage.tab_scheduled')}</button>
+                <button type="button" class="tab-button nui-tab" data-stage-filter="joined" role="tab" aria-selected="false">${t('stage.joined_filter')}</button>
             </div>
         </div>
         <p class="mcs-stages-error" data-stage-error role="status" aria-live="polite"></p>
@@ -498,17 +500,20 @@ async function showStageList(container, context) {
         }
     }
 
-    for (const button of container.querySelectorAll('[data-stage-filter]')) {
-        button.onclick = () => {
-            filter = button.dataset.stageFilter;
-            for (const tab of container.querySelectorAll('[data-stage-filter]')) {
-                const active = tab === button;
-                tab.classList.toggle('is-active', active);
-                tab.setAttribute('aria-pressed', String(active));
-            }
+    const tabBar = container.querySelector('.mcs-stages-toolbar [role="tablist"]');
+    const getStageTabKey = (button) => button.dataset.stageFilter;
+    const tabGroup = initTabGroup({
+        container: tabBar,
+        tabSelector: '[data-stage-filter]',
+        getTabKey: getStageTabKey,
+        enableSwipe: false,
+        onTabChange: (key) => {
+            filter = key;
+            setActiveTab(tabBar, key, { getKey: getStageTabKey });
             renderList();
-        };
-    }
+        },
+    });
+    context?.addCleanup(() => tabGroup.destroy());
     list.addEventListener('click', (event) => {
         const button = event.target.closest('[data-stage-card-join]');
         if (!button) return;
