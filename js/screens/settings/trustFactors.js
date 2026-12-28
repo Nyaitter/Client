@@ -1,5 +1,4 @@
 import { formatDetailedPostTimestamp } from '../../utils/helpers.js';
-import { createIconElement } from '../../icons.js';
 import { t } from '../../modules/i18n.js';
 import { TRUST_COLORS, trustRankLabel } from './status.js';
 
@@ -12,7 +11,6 @@ const skeleton = () => `
     <div class="settings-trustfactors-content" data-role="content" hidden>
         <div class="settings-trustfactors-summary">
             <div class="settings-trustfactors-score">
-                <span class="settings-status-emblem" data-role="emblem"></span>
                 <div class="settings-status-heading">
                     <span>${t('settings.trustfactors.current_rank')}</span>
                     <strong class="settings-status-current" data-role="rank"></strong>
@@ -115,9 +113,6 @@ export function bindSettingsTrustFactors(root, context) {
     const statusEl = role('status');
     const content = role('content');
     const rankEl = role('rank');
-    const icon = createIconElement('badge');
-    icon.setAttribute('aria-hidden', 'true');
-    role('emblem').append(icon);
     const scoreEl = role('score');
     const bar = role('bar');
     const barFill = role('bar-fill');
