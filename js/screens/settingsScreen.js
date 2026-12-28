@@ -3096,7 +3096,7 @@ export async function showSettingsScreen(hash, showScreenFn) {
         }
     });
 
-    bindSettingsDiscovery(settingsRoot, selectSettingsGroup);
+    bindSettingsDiscovery(settingsRoot, selectSettingsGroup, settingsScreenContext?.signal);
     initAdvancedThemeSettings(settingsRoot);
     const badgeRoute = /^#settings\/profile\/badges(?:\?([^#]*))?$/.exec(location.hash);
     const requestedBadge = badgeRoute && new URLSearchParams(badgeRoute[1]).get('badge');
