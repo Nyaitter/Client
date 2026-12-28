@@ -93,8 +93,8 @@ export const ROUTES = [
     route('lists', /^#lists\/user\/(\d+)$/, {
         requiresAuth: true, parse: match => ({ ownerId: Number(match[1]) }),
     }),
-    route('lists', /^#lists\/([\w-]+)$/, {
-        requiresAuth: true, parse: match => ({ id: match[1] }),
+    route('lists', /^#lists\/([\w-]+)(?:\/(manage|members))?$/, {
+        requiresAuth: true, parse: match => ({ id: match[1], section: match[2] }),
     }),
     route('analytics', '#analytics', { requiresAuth: true }),
     route('ranking', '#ranking', { requiresAuth: true }),

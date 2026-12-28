@@ -55,7 +55,7 @@ export function openCollectionScreen(type, label, showScreenFn) {
         target.append(control);
         return control;
     }
-    return { actions, status, body, button, isCurrent, userId };
+    return { actions, status, body, button, isCurrent, userId, signal: context.signal };
 }
 
 export async function appendCollectionPage({ target, status, isCurrent, fetchPage, renderPage, empty, onAppend, rowsClass }) {
