@@ -223,7 +223,12 @@ async function navigateRoute(generation) {
         }
         const routeShowScreen = (screenId) => {
             if (generation !== routerGeneration) return;
-            return showScreen(screenId, { restart: true, transition: transitionForHash(hash) });
+            // 左右に分かれる幅のメッセージ画面では、スレッドを切り替えても
+            // 画面を再起動せず、左の一覧のマウントと状態をそのまま保つ。
+            const keepDmSplit = screenId === 'dm-screen'
+                && document.body.dataset.activeScreen === 'dm-screen'
+                && !window.matchMedia('(max-width: 900px)').matches;
+            return showScreen(screenId, { restart: !keepDmSplit, transition: transitionForHash(hash) });
         };
         const target = route || { name: 'main' };
         await Promise.all([
