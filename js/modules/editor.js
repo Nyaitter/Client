@@ -1004,6 +1004,7 @@ function cancelAttachBlockDrag() {
     attachBlockDragState = null;
     clearTimeout(state.timer);
     state.block?.classList?.remove('is-drag-source');
+    if (state.block) state.block._attachHoldPending = false;
     hideAttachDropIndicator();
     document.removeEventListener('pointermove', handleAttachBlockDragMove, true);
     document.removeEventListener('pointerup', handleAttachBlockDragUp, true);
@@ -1022,11 +1023,33 @@ function moveAttachBlockSource(editor, id, range) {
         }
     }
     if (!match) return false;
+    return relocateAttachSource(editor, range, match[0], match.index, match.index + match[0].length);
+}
+
+function moveUrlAttachBlockSource(editor, block, source, range) {
+    if (!source) return false;
+    const value = getMarkdownEditorValue(editor);
+    const blocks = [...editor.querySelectorAll('.markdown-url-attachment')];
+    const index = blocks.indexOf(block);
+    if (index < 0) return false;
+    let occurrence = 0;
+    for (let i = 0; i < index; i++) {
+        if (blocks[i].dataset.attachSource === source) occurrence++;
+    }
+    let from = 0;
+    let start = -1;
+    for (let n = 0; n <= occurrence; n++) {
+        start = value.indexOf(source, from);
+        if (start < 0) return false;
+        from = start + source.length;
+    }
+    return relocateAttachSource(editor, range, source, start, start + source.length);
+}
+
+function relocateAttachSource(editor, range, sourceText, removeStart, removeEnd) {
+    const value = getMarkdownEditorValue(editor);
     const targetOffset = getDirectEditorSourceOffset(editor, range.startContainer, range.startOffset);
     if (targetOffset === null || targetOffset === undefined) return false;
-    const sourceText = match[0];
-    let removeStart = match.index;
-    let removeEnd = match.index + sourceText.length;
     // 要素が単独の行にある場合は、行ごと取り除いて空行を残さない。
     const lineStart = value.lastIndexOf('\n', removeStart - 1) + 1;
     const newlineAfter = value.indexOf('\n', removeEnd);
@@ -1082,14 +1105,15 @@ function handleAttachBlockDragUp(event) {
     const state = attachBlockDragState;
     if (!state) return;
     const wasActivated = state.activated;
-    const { editor, id } = state;
+    const { editor, id, block, source } = state;
     const range = state.inside ? state.range : null;
     const clientX = event.clientX;
     const clientY = event.clientY;
     cancelAttachBlockDrag();
     if (!wasActivated) return;
     if (range) {
-        moveAttachBlockSource(editor, id, range);
+        if (block?.matches?.('.markdown-url-attachment')) moveUrlAttachBlockSource(editor, block, source, range);
+        else moveAttachBlockSource(editor, id, range);
     } else {
         editor.dispatchEvent(new CustomEvent('nyaitter-attach-dragout', {
             bubbles: true,
@@ -1098,12 +1122,47 @@ function handleAttachBlockDragUp(event) {
     }
 }
 
+
+function watchUrlAttachmentTap(editor, block, event) {
+    const pointerId = event.pointerId;
+    const startX = event.clientX;
+    const startY = event.clientY;
+    let moved = false;
+    const cleanup = () => {
+        document.removeEventListener('pointermove', onMove, true);
+        document.removeEventListener('pointerup', onUp, true);
+        document.removeEventListener('pointercancel', onCancel, true);
+    };
+    const onMove = (moveEvent) => {
+        if (moveEvent.pointerId !== pointerId) return;
+        if (Math.hypot(moveEvent.clientX - startX, moveEvent.clientY - startY) > 10) moved = true;
+    };
+    const onCancel = (cancelEvent) => {
+        if (cancelEvent.pointerId !== pointerId) return;
+        cleanup();
+    };
+    const onUp = (upEvent) => {
+        if (upEvent.pointerId !== pointerId) return;
+        cleanup();
+        if (moved || block._attachHoldActivated) return;
+        if (!editor.isContentEditable || !block.isConnected) return;
+        editor.dispatchEvent(new CustomEvent('nyaitter-attach-action', {
+            bubbles: true,
+            detail: { id: block.dataset.attachId || '', block },
+        }));
+    };
+    document.addEventListener('pointermove', onMove, true);
+    document.addEventListener('pointerup', onUp, true);
+    document.addEventListener('pointercancel', onCancel, true);
+}
+
 function startAttachBlockDragWatch(editor, block, event) {
     cancelAttachBlockDrag();
     const state = {
         editor,
         block,
         id: block.dataset.attachId || '',
+        source: block.dataset.attachSource || '',
         startX: event.clientX,
         startY: event.clientY,
         clientX: event.clientX,
@@ -1113,10 +1172,14 @@ function startAttachBlockDragWatch(editor, block, event) {
         range: null,
         timer: null,
     };
-    if (!state.id) return;
+    if (!state.id && !block.matches('.markdown-url-attachment')) return;
+    if (!state.id && !state.source) return;
+    block._attachHoldActivated = false;
+    block._attachHoldPending = true;
     state.timer = setTimeout(() => {
         if (attachBlockDragState !== state) return;
         state.activated = true;
+        block._attachHoldActivated = true;
         block.classList.add('is-drag-source');
         editor.dispatchEvent(new CustomEvent('nyaitter-attach-dragstart', {
             bubbles: true,
@@ -3063,12 +3126,18 @@ export function attachMarkdownContentEditor(editor) {
                     ? event.target.closest('.markdown-attach-block')
                     : null;
                 if (!block || !editor.contains(block)) return;
+                if (block.matches('.markdown-url-attachment')) {
+                    // URLカードは pointerdown では開かず、移動の少ないタップだけを離したときに扱う。
+                    startAttachBlockDragWatch(editor, block, event);
+                    watchUrlAttachmentTap(editor, block, event);
+                    return;
+                }
                 // 1回のタップで設定を直接開く。
                 editor.dispatchEvent(new CustomEvent('nyaitter-attach-action', {
                     bubbles: true,
                     detail: { id: block.dataset.attachId || '', block },
                 }));
-                if (!block.matches('.markdown-url-attachment')) startAttachBlockDragWatch(editor, block, event);
+                startAttachBlockDragWatch(editor, block, event);
             });
             editor.addEventListener('contextmenu', (event) => {
                 if (!editor.isContentEditable) return;

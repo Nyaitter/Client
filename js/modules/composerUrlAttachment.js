@@ -243,6 +243,9 @@ export function setupComposerUrlAttachments(editor, openAttachSettings, { legacy
         const block = event.target.closest?.('.markdown-url-attachment');
         if (!block || !editor.isContentEditable) return;
         event.preventDefault();
+        // タッチの長押しはホールド移動に使う。マウスの右クリックだけ設定を開く。
+        if (block._attachHoldPending || block._attachHoldActivated) return;
+        if (event.pointerType === 'touch' || event.pointerType === 'pen') return;
         showMenu(block);
     });
     editor.addEventListener('nyaitter-attach-action', event => {

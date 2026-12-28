@@ -1022,6 +1022,11 @@ export async function renderPost(post, author, options = {}) {
                         inner.className = 'post-scale-inner';
                         while (targetEl.firstChild) inner.appendChild(targetEl.firstChild);
                         targetEl.appendChild(inner);
+                    } else {
+                        // URLカードなど、計測後に本文へ足された要素も縮小の対象に含める。
+                        for (const child of [...targetEl.childNodes]) {
+                            if (child !== inner) inner.appendChild(child);
+                        }
                     }
 
                     // CSS が実際に切り取る高さを使い、テーマや入れ子で上限がずれないようにする。
@@ -1165,6 +1170,8 @@ let clampSizeObserver = null;
 const clampSizeTargets = new Set();
 
 function settlePostSize(postEl) {
+    // URLカードは計測のあとで差し込まれるので、確定後も測り直せるように残す。
+    if (typeof postEl.__finalizeSize === 'function') postEl.__remeasureSize = postEl.__finalizeSize;
     delete postEl.__finalizeSize;
     delete postEl.__finalizeImagesRoot;
     if (postEl.__clampTargetEl) {
@@ -1222,6 +1229,17 @@ function watchClampPostSize(postEl) {
     postEl.__clampTargetEl.__clampPostEl = postEl;
     clampSizeObserver.observe(postEl.__clampTargetEl);
     return true;
+}
+
+
+export function remeasurePostSize(node) {
+    const postEl = node instanceof Element ? node.closest('.post') : null;
+    if (!postEl) return;
+    const measure = typeof postEl.__finalizeSize === 'function'
+        ? postEl.__finalizeSize
+        : postEl.__remeasureSize;
+    if (typeof measure !== 'function') return;
+    measure();
 }
 
 export function finalizePostSizes(root, force = false, fromRetry = false) {
