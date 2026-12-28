@@ -49,6 +49,7 @@ import {
 } from './composerAttach.js';
 import {
     closeAttachSettings,
+    closePostOptions,
     createAttachmentId,
     getMaskReason,
     getPostingReplyControl,
@@ -56,6 +57,7 @@ import {
     handlePostMask,
     openAttachSettings,
     setPostingReplyControl,
+    setupPostOptions,
     setupPostToolsOverflowObserver,
     togglePostReplyControlMenu,
     updateEditPostLimitIndicator,
@@ -64,6 +66,7 @@ import {
 import { applySavedPostEdit, refreshDisplayedPost, deleteFilesViaEdgeFunction, uploadFileViaEdgeFunction } from './posts.js';
 
 function hideEditPostModal() {
+    closePostOptions(DOM.editPostModalContent);
     DOM.editPostModal.classList.add('hidden');
 }
 
@@ -166,24 +169,25 @@ export async function openEditPostModal(postId, onSaved = null) {
         };
 
         DOM.editPostModalContent.innerHTML = `
-            <div class="post-form" style="padding: 1rem;">
+            <div class="post-form">
                 <img ${userAvatarAttributes(getCurrentUser())} class="user-icon nui-avatar" alt="your icon">
-                <button class="modal-close-btn">×</button>
+                <button type="button" class="modal-close-btn" aria-label="${t('common.close')}">×</button>
                 <div class="form-content">
-                    <div class="markdown-textarea-editor post-form-textarea"><textarea id="edit-post-textarea" class="markdown-content-editor" rows="5" spellcheck="true" data-markdown-content-editor data-server-input-limit="post_content_length">${escapeHTML(original.content)}</textarea><div class="markdown-editor-paint" aria-hidden="true"><div class="markdown-editor-placeholder"></div><div class="markdown-editor-preview hidden"></div><div class="markdown-editor-selection"></div><div class="markdown-editor-composition"></div><div class="markdown-editor-caret"></div></div></div>
-                    <div class="file-preview-container" style="display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem;">${renderAttachments()}</div>
-                    <div class="post-form-actions" style="padding-top: 1rem;">
+                    <div class="markdown-textarea-editor post-content-editor"><textarea id="edit-post-textarea" class="markdown-content-editor" rows="5" spellcheck="true" data-markdown-content-editor data-server-input-limit="post_content_length">${escapeHTML(original.content)}</textarea><div class="markdown-editor-paint" aria-hidden="true"><div class="markdown-editor-placeholder"></div><div class="markdown-editor-preview hidden"></div><div class="markdown-editor-selection"></div><div class="markdown-editor-composition"></div><div class="markdown-editor-caret"></div></div></div>
+                    <div class="file-preview-container">${renderAttachments()}</div>
+                    <div class="post-form-actions post-composer-actions">
                         <div class="post-form-tools-row">
                             <button type="button" class="attachment-button" title="${t('post.add_file')}" aria-label="${t('post.add_file')}">${ICONS.attachment}</button>
                             <button type="button" class="emoji-pic-button" title="${t('composer.emoji')}" aria-label="${t('composer.emoji')}">${ICONS.emoji}</button>
-                            <div class="post-tools-right-group post-tools-right-start">
-                                <button type="button" class="post-tool-btn post-lock-button ${post.lock ? 'active' : ''}" title="${post.lock ? t('composer.private') : t('group.visibility.open')}" aria-label="${post.lock ? t('composer.private') : t('group.visibility.open')}" aria-pressed="${post.lock ? 'true' : 'false'}">${ICONS.lock}</button>
-                                <button type="button" class="post-tool-btn post-mask-button ${post.mask ? 'active' : ''}" title="${t('post.mask_title')}" aria-label="${t('post.mask_title')}" aria-haspopup="menu" aria-expanded="false">${ICONS.mask}</button>
-                                ${!isReply ? `<button type="button" class="post-tool-btn post-reply-control-button" title="${t('composer.reply_control.everyone')}" aria-label="${t('composer.reply_control.everyone')}" aria-haspopup="menu" aria-expanded="false">${ICONS.reply_control}</button>` : ''}
-                            </div>
+                            <button type="button" class="post-tool-btn post-options-button" title="${t('composer.options')}" aria-label="${t('composer.options')}" aria-expanded="false">${ICONS.more}</button>
                         </div>
                         <div class="post-form-submit-row">
-                            <button id="update-post-button" class="nui-button" data-nui="button" style="padding: 0.5rem 1.5rem; border-radius: 9999px; border: none; background-color: var(--primary-color); color: white; font-weight: 700;">${t('common.save')}</button>
+                            <button id="update-post-button" class="nui-button" data-nui="button">${t('common.save')}</button>
+                        </div>
+                        <div class="post-tools-group post-composer-options hidden" role="group" aria-label="${t('composer.options')}">
+                            <button type="button" class="post-tool-btn post-lock-button ${post.lock ? 'active' : ''}" title="${post.lock ? t('composer.private') : t('group.visibility.open')}" aria-label="${post.lock ? t('composer.private') : t('group.visibility.open')}" aria-pressed="${post.lock ? 'true' : 'false'}">${ICONS.lock}</button>
+                            <button type="button" class="post-tool-btn post-mask-button ${post.mask ? 'active' : ''}" title="${t('post.mask_title')}" aria-label="${t('post.mask_title')}" aria-haspopup="menu" aria-expanded="false">${ICONS.mask}</button>
+                            ${!isReply ? `<button type="button" class="post-tool-btn post-reply-control-button" title="${t('composer.reply_control.everyone')}" aria-label="${t('composer.reply_control.everyone')}" aria-haspopup="menu" aria-expanded="false">${ICONS.reply_control}</button>` : ''}
                         </div>
                         <input type="file" id="edit-file-input" class="hidden" multiple>
                         <div id="emoji-picker" class="hidden"></div>
@@ -370,6 +374,7 @@ export async function openEditPostModal(postId, onSaved = null) {
         DOM.editPostModalContent.querySelector('.post-lock-button')?.addEventListener('click', () => {
             handlePostLock(DOM.editPostModalContent);
         });
+        setupPostOptions(DOM.editPostModalContent);
         setupPostToolsOverflowObserver(DOM.editPostModalContent);
 
         DOM.editPostModal.querySelector('#update-post-button').onclick = () =>
