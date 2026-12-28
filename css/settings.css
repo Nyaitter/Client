@@ -173,6 +173,9 @@
 .settings-field-card { display: grid; gap: 8px; }
 .settings-field-card > label { font-size: .9rem; }
 .settings-redesigned .settings-group-panel[data-settings-panel="editor"] { gap: 9.6px; }
+.settings-redesigned #settings-message-display + .mcs-msg-privacy-panel .mcs-msg-toggle {
+    border-top: 1px solid color-mix(in srgb, var(--mcs-border) 70%, transparent);
+}
 .settings-redesigned .settings-group-panel[data-settings-panel="editor"] .settings-field-card > .settings-help-text { margin-top: 0; }
 .settings-redesigned .settings-select { width: 100%; min-height: 35.2px; border-radius: 7.2px; }
 .settings-redesigned .settings-help-text { line-height: 1.7; font-size: .8rem; }

@@ -25,7 +25,7 @@ export function rebuildSettings(root) {
     root.classList.add('settings-redesigned');
     const form = root.querySelector('#settings-form');
     const panel = key => form.querySelector(`[data-settings-panel="${key}"]`);
-    for (const key of ['overview', 'account', 'status', 'status-factors', 'editor', 'filters', 'presence', 'verification', 'dm', 'login', 'sessions', 'usage', 'datasaver', ...SETTINGS_CATEGORIES.map(category => category.key)]) {
+    for (const key of ['overview', 'account', 'status', 'status-factors', 'filters', 'presence', 'verification', 'dm', 'login', 'sessions', 'usage', 'datasaver', ...SETTINGS_CATEGORIES.map(category => category.key)]) {
         const section = document.createElement('section');
         section.className = 'settings-group-panel';
         section.dataset.settingsPanel = key;
@@ -76,26 +76,6 @@ export function rebuildSettings(root) {
         dangerZone.append(advanced);
     }
 
-    // Move complete label/control/help groups so all existing IDs and handlers survive.
-    for (const id of ['setting-content-editor', 'setting-post-timestamp-format', 'setting-large-post-display', 'setting-post-action-layout']) {
-        const control = form.querySelector(`#${id}`);
-        if (!control) continue;
-        const label = form.querySelector(`label[for="${id}"]`);
-        const help = control.nextElementSibling?.matches('.settings-help-text') ? control.nextElementSibling : null;
-        if (label) panel('editor').append(label);
-        panel('editor').append(control);
-        if (help) panel('editor').append(help);
-    }
-    const timestamp = form.querySelector('#setting-post-timestamp-format');
-    const dateLabels = [t('settings.timestamp.elapsed'), t('settings.timestamp.elapsed_detailed'), t('settings.timestamp.datetime24'), t('settings.timestamp.datetime12')];
-    Array.from(timestamp?.options || []).forEach((option, index) => { option.textContent = dateLabels[index]; });
-    const editor = form.querySelector('#setting-content-editor');
-    if (editor) {
-        editor.querySelector('[value="textarea"]').textContent = t('settings.content_editor.simple');
-        editor.querySelector('[value="nyaitter"]').textContent = t('settings.content_editor.nyaitter_full');
-        const help = editor.nextElementSibling;
-        if (help?.matches('.settings-help-text')) help.textContent = t('settings.content_editor.help_redesign');
-    }
     const rowFor = (key, icon, details) => {
         const link = document.createElement('a');
         link.href = `#settings/${key}`;
@@ -164,7 +144,7 @@ export function rebuildSettings(root) {
     }
     for (const label of form.querySelectorAll('label')) {
         const input = label.querySelector('input[type="checkbox"]');
-        if (!input || label.classList.contains('settings-switch-row') || label.querySelector('.settings-toggle-track')) continue;
+        if (!input || label.classList.contains('settings-switch-row') || label.classList.contains('mcs-msg-toggle') || label.querySelector('.settings-toggle-track, .nui-toggle-track')) continue;
         label.classList.add('settings-switch-row', 'nui-toggle');
         const text = document.createElement('span');
         text.className = 'settings-switch-copy nui-toggle-label';
@@ -200,7 +180,7 @@ export function bindSettingsDiscovery(root, selectGroup) {
         let target = targetId ? root.querySelector(`#${targetId}`) : root.querySelector('#settings-group-title');
         if (target?.closest('#settings-custom-colors[hidden]')) target = root.querySelector('#setting-color-theme');
         if (target) {
-            target.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+            (target.closest('label') || target).scrollIntoView({ block: 'nearest', behavior: 'smooth' });
             if (!target.matches('input, select, textarea, button, a')) target.setAttribute('tabindex', '-1');
             target.focus({ preventScroll: true });
         }
@@ -223,13 +203,14 @@ export function bindSettingsDiscovery(root, selectGroup) {
             const details = SETTINGS_GROUP_DETAILS[group];
             if (!details || group === 'overview') continue;
             const candidates = [{ title: details.title, text: details.description, target: null }];
-            for (const label of panel.querySelectorAll('label[for]')) {
-                const control = root.querySelector(`#${label.htmlFor}`);
-                candidates.push({ title: label.textContent.trim(), text: `${control?.textContent || ''} ${label.parentElement.textContent}`, target: label.htmlFor });
+            for (const element of panel.querySelectorAll('label, button[data-settings-search]')) {
+                const control = element.control || element;
+                if (!control.id) continue;
+                const title = (element.querySelector('[data-settings-search-title]') || element).textContent.trim();
+                candidates.push({ title, text: `${element.textContent} ${control.textContent}`, target: control.id });
             }
-            if (!candidates.some(item => `${item.title} ${item.text}`.normalize('NFKC').toLowerCase().includes(query)) &&
-                !panel.textContent.normalize('NFKC').toLowerCase().includes(query)) continue;
             const matches = candidates.filter(item => `${item.title} ${item.text}`.normalize('NFKC').toLowerCase().includes(query));
+            if (!matches.length && !panel.textContent.normalize('NFKC').toLowerCase().includes(query)) continue;
             for (const item of (matches.length ? matches : [candidates[0]]).slice(0, 3)) {
                 const link = document.createElement('a');
                 link.href = group === 'status-factors' ? '#settings/status/factors' : `#settings/${group}`;

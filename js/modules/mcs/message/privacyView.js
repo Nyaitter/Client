@@ -1,5 +1,5 @@
 // Shared privacy settings panel for MCS Message.
-// Mounted in the conversation sheet and in Settings > Privacy.
+// Mounted in the conversation sheet and in Settings.
 
 import { t } from '../../i18n.js';
 import { ICONS } from '../../../icons.js';
@@ -13,33 +13,35 @@ import {
 import { escapeHTML } from './util.js';
 
 export const PRIVACY_ITEMS = Object.freeze([
-    { key: 'enterToSend', labelKey: 'mcsmsg.enter_to_send', descKey: 'mcsmsg.enter_to_send_hint' },
-    { key: 'sendReadReceipts', labelKey: 'mcsmsg.privacy.read_receipts', descKey: 'mcsmsg.privacy.read_receipts_desc' },
-    { key: 'sendTyping', labelKey: 'mcsmsg.privacy.typing', descKey: 'mcsmsg.privacy.typing_desc' },
-    { key: 'autoLoadImages', labelKey: 'mcsmsg.privacy.auto_images', descKey: 'mcsmsg.privacy.auto_images_desc' },
-    { key: 'linkPreviews', labelKey: 'mcsmsg.privacy.link_previews', descKey: 'mcsmsg.privacy.link_previews_desc' },
-    { key: 'stripTracking', labelKey: 'mcsmsg.privacy.strip_tracking', descKey: 'mcsmsg.privacy.strip_tracking_desc' },
-    { key: 'saveDrafts', labelKey: 'mcsmsg.privacy.save_drafts', descKey: 'mcsmsg.privacy.save_drafts_desc' },
+    { group: 'messages', key: 'enterToSend', labelKey: 'mcsmsg.enter_to_send', descKey: 'mcsmsg.enter_to_send_hint' },
+    { group: 'privacy', key: 'sendReadReceipts', labelKey: 'mcsmsg.privacy.read_receipts', descKey: 'mcsmsg.privacy.read_receipts_desc' },
+    { group: 'privacy', key: 'sendTyping', labelKey: 'mcsmsg.privacy.typing', descKey: 'mcsmsg.privacy.typing_desc' },
+    { group: 'messages', key: 'autoLoadImages', labelKey: 'mcsmsg.privacy.auto_images', descKey: 'mcsmsg.privacy.auto_images_desc' },
+    { group: 'messages', key: 'linkPreviews', labelKey: 'mcsmsg.privacy.link_previews', descKey: 'mcsmsg.privacy.link_previews_desc' },
+    { group: 'privacy', key: 'stripTracking', labelKey: 'mcsmsg.privacy.strip_tracking', descKey: 'mcsmsg.privacy.strip_tracking_desc' },
+    { group: 'storage', key: 'saveDrafts', labelKey: 'mcsmsg.privacy.save_drafts', descKey: 'mcsmsg.privacy.save_drafts_desc' },
 ]);
 
-export function privacyPanelHTML(prefs) {
+export function privacyPanelHTML(prefs, { group = null, idPrefix = '' } = {}) {
     const current = { ...DEFAULT_PRIVACY, ...(prefs || {}) };
-    const items = PRIVACY_ITEMS.map((item) => `
+    const itemId = key => idPrefix ? `id="${escapeHTML(idPrefix)}-${key}"` : '';
+    const items = PRIVACY_ITEMS.filter(item => !group || item.group === group).map((item) => `
         <label class="mcs-msg-toggle nui-toggle">
             <span class="mcs-msg-toggle-text">
-                <span class="mcs-msg-toggle-label">${escapeHTML(t(item.labelKey))}</span>
+                <span class="mcs-msg-toggle-label" data-settings-search-title>${escapeHTML(t(item.labelKey))}</span>
                 <span class="mcs-msg-toggle-desc">${escapeHTML(t(item.descKey))}</span>
             </span>
-            <input type="checkbox" class="nui-toggle-input" role="switch" data-privacy-key="${escapeHTML(item.key)}" ${current[item.key] ? 'checked' : ''}>
+            <input type="checkbox" class="nui-toggle-input" role="switch" data-privacy-key="${escapeHTML(item.key)}" ${itemId(item.key)} ${current[item.key] ? 'checked' : ''}>
             <span class="nui-toggle-track" aria-hidden="true"><span class="nui-toggle-thumb"></span></span>
         </label>`).join('');
     return `<div class="mcs-msg-privacy-panel">
         ${items}
-        <button type="button" class="mcs-btn mcs-msg-erase nui-button-danger" data-privacy-action="erase">${ICONS.trash}<span>${escapeHTML(t('mcsmsg.privacy.erase_local'))}</span></button>
+        ${!group || group === 'storage' ? `<button type="button" ${itemId('erase')} class="mcs-btn mcs-msg-erase nui-button-danger" data-privacy-action="erase" data-settings-search>${ICONS.trash}<span>${escapeHTML(t('mcsmsg.privacy.erase_local'))}</span></button>` : ''}
     </div>`;
 }
 
 export function mountPrivacyPanel(host, {
+    group = null,
     storage = null,
     onChange = null,
     confirm = null,
@@ -49,7 +51,7 @@ export function mountPrivacyPanel(host, {
     let prefs = loadPrivacy(storage);
     let lastErase = '';
     const render = () => {
-        host.innerHTML = privacyPanelHTML(prefs);
+        host.innerHTML = privacyPanelHTML(prefs, { group, idPrefix: host.id });
     };
     const handleChange = (event) => {
         const input = event.target.closest?.('[data-privacy-key]');

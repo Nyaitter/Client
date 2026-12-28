@@ -431,7 +431,7 @@ export async function showSettingsScreen(hash, showScreenFn) {
             <form id="settings-form" class="settings-detail nui-form" data-nui="form">
                 <div class="settings-detail-heading nui-section-heading">
                     <div class="settings-heading-row">
-                        <button class="header-back-btn" id="settings-back-btn" data-action="history-back" aria-label="${t('common.back')}" hidden>${ICONS.back}</button>
+                        <button type="button" class="header-back-btn" id="settings-back-btn" data-action="history-back" aria-label="${t('common.back')}" hidden>${ICONS.back}</button>
                         <h3 id="settings-group-title" class="nui-section-title">${t('nav.profile')}</h3>
                     </div>
                 </div>
@@ -558,14 +558,13 @@ export async function showSettingsScreen(hash, showScreenFn) {
                             <option value="none">${t('settings.dm.realtime_send_none')}</option>
                         </select>
                         <p id="setting-dm-realtime-hint" class="settings-help-text nui-help-text">${t('settings.dm.realtime_send_hint')}</p>
-                        <label><input type="checkbox" id="setting-show-mobile-dm-dock" ${showMobileDmDock() ? 'checked' : ''}> ${t('settings.dm.show_mobile_dock')}</label>
                     </fieldset>
                     <fieldset class="nui-card settings-dm-key-code"><legend>${t('settings.dm_key_code.title')}</legend>
                         <button type="button" id="setting-dm-key-code-change-btn" class="settings-bot-secondary-button nui-button-secondary">${t('settings.dm_key_code.change')}</button>
                         <button type="button" id="setting-dm-key-code-reset-btn" class="settings-bot-secondary-button nui-button-secondary">${t('settings.dm_key_code.reset')}</button>
                     </fieldset>
                     <fieldset class="nui-card settings-message-privacy"><legend>${t('mcsmsg.privacy.title')}</legend>
-                        <div id="settings-message-privacy-root"></div>
+                        <div id="settings-message-privacy" data-message-settings="privacy"></div>
                     </fieldset>
                     ${Boolean(getCurrentUser()?.is_imposter || getCurrentUser()?.auth_provider === 'imposter' || getCurrentUser()?.settings?.imposter?.parent_id) ? '' : `
                     <fieldset class="nui-card settings-login-security"><legend>${t('settings.security.login_safety')}</legend>
@@ -605,13 +604,19 @@ export async function showSettingsScreen(hash, showScreenFn) {
                     `}
                     <div class="settings-danger-zone nui-card nui-danger-card" data-nui="card"></div>
                 </section>
-                <section class="nui-section settings-group-panel" data-settings-panel="ui" hidden>
+                <section class="nui-section settings-group-panel" data-settings-panel="editor" hidden>
+                    <label for="setting-content-editor">${t('settings.content_editor')}</label>
+                    <select id="setting-content-editor" class="settings-select nui-input">
+                        <option value="textarea">${t('settings.content_editor.simple')}</option>
+                        <option value="nyaitter">${t('settings.content_editor.nyaitter_full')}</option>
+                    </select>
+                    <p class="settings-help-text nui-help-text">${t('settings.content_editor.help_redesign')}</p>
                     <label for="setting-post-timestamp-format">${t('settings.post_timestamp')}</label>
                     <select id="setting-post-timestamp-format" class="settings-select nui-input">
-                        <option value="relative">${t('settings.timestamp.relative')}</option>
-                        <option value="relative_detailed">${t('settings.timestamp.relative')}</option>
-                        <option value="absolute_24">${t('settings.timestamp.absolute')}</option>
-                        <option value="absolute_12">${t('settings.timestamp.absolute')}</option>
+                        <option value="relative">${t('settings.timestamp.elapsed')}</option>
+                        <option value="relative_detailed">${t('settings.timestamp.elapsed_detailed')}</option>
+                        <option value="absolute_24">${t('settings.timestamp.datetime24')}</option>
+                        <option value="absolute_12">${t('settings.timestamp.datetime12')}</option>
                     </select>
                     <p class="settings-help-text nui-help-text">${t('settings.timestamp.help')}</p>
                     <label for="setting-large-post-display">${t('settings.large_post_display')}</label>
@@ -624,18 +629,14 @@ export async function showSettingsScreen(hash, showScreenFn) {
                         <option value="standard">${t('settings.post_action_layout_standard')}</option>
                         <option value="legacy">${t('settings.post_action_layout_legacy')}</option>
                     </select>
+                </section>
+                <section class="nui-section settings-group-panel" data-settings-panel="ui" hidden>
                     <label for="setting-emoji-kind">${t('settings.emoji_font')}</label>
                     <select id="setting-emoji-kind" class="settings-select nui-input">
                         <option value="twemoji">Twemoji</option>
                         <option value="emojione">Emoji One</option>
                         <option value="default">${t('settings.emoji.default')}</option>
                     </select>
-                    <label for="setting-content-editor">${t('settings.content_editor')}</label>
-                    <select id="setting-content-editor" class="settings-select nui-input">
-                        <option value="textarea">Textarea</option>
-                        <option value="nyaitter">${t('settings.content_editor.nyaitter')}</option>
-                    </select>
-                    <p class="settings-help-text nui-help-text">${t('settings.content_editor.help')}</p>
                     <fieldset class="nui-card settings-data-saver"><legend>${t('settings.data_usage')}</legend>
                         <label><input type="checkbox" id="setting-data-saver" ${getCurrentUser().settings?.data_saver ? 'checked' : ''}> ${t('settings.data_saver')}</label>
                         <p class="settings-help-text nui-help-text">${t('settings.data_saver.help')}</p>
@@ -720,6 +721,20 @@ export async function showSettingsScreen(hash, showScreenFn) {
                         </div>
                     </section>
                 </section>
+                <section class="nui-section settings-group-panel" data-settings-panel="messages" hidden>
+                    <fieldset class="nui-card" aria-labelledby="settings-group-title">
+                        <div id="settings-message-display" data-message-settings="messages"></div>
+                        <div class="mcs-msg-privacy-panel">
+                            <label class="mcs-msg-toggle nui-toggle">
+                                <span class="mcs-msg-toggle-text">
+                                    <span class="mcs-msg-toggle-label" data-settings-search-title>${t('settings.dm.show_mobile_dock')}</span>
+                                </span>
+                                <input type="checkbox" class="nui-toggle-input" role="switch" id="setting-show-mobile-dm-dock" ${showMobileDmDock() ? 'checked' : ''}>
+                                <span class="nui-toggle-track" aria-hidden="true"><span class="nui-toggle-thumb"></span></span>
+                            </label>
+                        </div>
+                    </fieldset>
+                </section>
                 <section class="nui-section settings-group-panel" data-settings-panel="notifications" hidden>
                     <section class="nui-section settings-push-notifications" aria-labelledby="push-notification-title">
                         <h4 class="nui-section-title" id="push-notification-title">${t('settings.notifications.push')}</h4>
@@ -752,6 +767,9 @@ export async function showSettingsScreen(hash, showScreenFn) {
                     </section>
                 </section>
                 <section class="nui-section settings-group-panel" data-settings-panel="storage" hidden>
+                    <fieldset class="nui-card"><legend>${t('settings.storage.device_messages')}</legend>
+                        <div id="settings-message-storage" data-message-settings="storage"></div>
+                    </fieldset>
                     <section class="nui-section settings-storage" aria-labelledby="settings-storage-title">
                         <div class="settings-storage-heading">
                             <div>
@@ -2834,12 +2852,11 @@ export async function showSettingsScreen(hash, showScreenFn) {
     }
 
     let soundPickerCleanup = null;
-    let messagePrivacyCleanup = null;
+    const messageSettings = new Map();
     settingsScreenContext?.addCleanup(() => {
         soundPickerCleanup?.();
         soundPickerCleanup = null;
     });
-    settingsScreenContext?.addCleanup(() => { messagePrivacyCleanup?.destroy?.(); messagePrivacyCleanup = null; });
     const selectSettingsGroup = (group, requestedBadge = null) => {
         const resolved = group === 'connection' ? 'usage' : group;
         const isCategory = Boolean(SETTINGS_CATEGORY_DETAILS[resolved]);
@@ -2902,19 +2919,7 @@ export async function showSettingsScreen(hash, showScreenFn) {
             soundPickerCleanup = null;
             soundHost?.replaceChildren();
         }
-        const messagePrivacyHost = document.getElementById('settings-message-privacy-root');
-        if (viewGroup === 'privacy') {
-            if (messagePrivacyHost && !messagePrivacyCleanup) {
-                messagePrivacyCleanup = mountPrivacyPanel(messagePrivacyHost, {
-                    confirm: (message) => showAppConfirm(message),
-                    toast: (message) => showToast(message),
-                });
-            }
-        } else if (messagePrivacyCleanup) {
-            messagePrivacyCleanup.destroy?.();
-            messagePrivacyCleanup = null;
-            messagePrivacyHost?.replaceChildren();
-        }
+        messageSettings.get(viewGroup)?.refresh();
         if (viewGroup === 'storage') void loadUserStorage();
         if (viewGroup === 'apps') {
             void loadGithubApplication();
@@ -2956,6 +2961,12 @@ export async function showSettingsScreen(hash, showScreenFn) {
 
     const settingsRoot = document.getElementById('settings-screen');
     rebuildSettings(settingsRoot);
+    for (const host of settingsRoot.querySelectorAll('[data-message-settings]')) {
+        const group = host.dataset.messageSettings;
+        const panel = mountPrivacyPanel(host, { group, confirm: showAppConfirm, toast: showToast });
+        messageSettings.set(group, panel);
+        settingsScreenContext?.addCleanup(panel.destroy);
+    }
     const signupInvites = bindSettingsSignupInvites(settingsRoot, settingsScreenContext);
     disposeSettingsSignupInvites = signupInvites.dispose;
     const loadSettingsStatus = bindSettingsStatus(settingsRoot, settingsScreenContext);
@@ -3156,7 +3167,7 @@ export async function showSettingsScreen(hash, showScreenFn) {
     settingsScreenContext?.addCleanup(() => {
         if (settingsChangeDebouncetimer) clearTimeout(settingsChangeDebouncetimer);
     });
-    settingsForm?.querySelectorAll('select, input[type="checkbox"]').forEach((control) => {
+    settingsForm?.querySelectorAll('select, input[type="checkbox"]:not([data-privacy-key])').forEach((control) => {
         control.addEventListener('change', async () => {
             if (control.dataset.imposterControl === 'true') return;
             if (control.id === 'setting-show-mobile-dm-dock') {

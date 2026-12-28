@@ -180,6 +180,10 @@
     body[data-active-screen='settings-screen'] #page-header:has(#settings-back-btn:not([hidden])) > #account-button {
         display: none;
     }
+    /* 設定の下位画面では戻るボタンが出るため、アカウントボタンは隠す。 */
+    body[data-active-screen='settings-screen']:has(#settings-back-btn:not([hidden])) #page-header > #account-button {
+        display: none;
+    }
     /* 右上にアカウントアイコンがあった前提で左へずらしていた分を元に戻す。 */
     .header-action-btn {
         position: static;
