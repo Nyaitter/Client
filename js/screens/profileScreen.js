@@ -53,7 +53,6 @@ import {
     incrementRouterGeneration,
 } from '../modules/pagination.js';
 import { loadUsersWithPagination } from '../modules/userPagination.js';
-import { closeScopedListSearch, loadScopedList, openScopedListSearch } from '../modules/scopedListSearch.js';
 import { openPostSearch } from '../utils/postSearchOptions.js';
 import { animateTabContentSwitch } from '../modules/tabSwipe.js';
 import {
@@ -92,6 +91,7 @@ import {
 let activeProfilePullRefreshUser = null;
 
 let profileScrollCleanup = null;
+const profileFollowListRequests = new WeakMap();
 let profileMorph = null;
 
 function clampProgress(value) {
@@ -934,7 +934,8 @@ export async function loadProfileTabContent(user, subpage, options = {}) {
 
     setIsLoadingMore(false);
     if (getPostLoadObserver()) getPostLoadObserver().disconnect();
-    closeScopedListSearch(contentDiv);
+    profileFollowListRequests.get(contentDiv)?.abort();
+    profileFollowListRequests.delete(contentDiv);
     contentDiv.innerHTML = '';
 
     const isFollowListActive =
@@ -946,7 +947,7 @@ export async function loadProfileTabContent(user, subpage, options = {}) {
             ? DOM.pageHeaderMain.querySelector('.header-with-back-button')
             : profileHeader.querySelector('#profile-actions');
         actions?.append(menuButton);
-        const canSearch = isFollowListActive ? user.visibility?.[subpage] === 'public' : Boolean(profilePostSearch(user, subpage));
+        const canSearch = !isFollowListActive && Boolean(profilePostSearch(user, subpage));
         menuButton.classList.toggle('hidden', !getCurrentUser() && !canSearch);
     }
 
@@ -1047,12 +1048,18 @@ export async function loadProfileTabContent(user, subpage, options = {}) {
                     contentDiv.innerHTML = privateSectionNoticeHtml(`profile.${subpage}_private`);
                     break;
                 }
+                if (!contentDiv.isConnected || signal?.aborted) break;
                 const viewerId = getCurrentUser()?.id;
-                await loadScopedList(contentDiv, loadUsersWithPagination, subpage === 'following' ? 'follows' : subpage, {
+                const request = new AbortController();
+                profileFollowListRequests.set(contentDiv, request);
+                const abort = () => request.abort();
+                signal?.addEventListener('abort', abort, { once: true });
+                request.signal.addEventListener('abort', () => signal?.removeEventListener('abort', abort), { once: true });
+                await loadUsersWithPagination(contentDiv, subpage === 'following' ? 'follows' : subpage, {
                     userId: user.id,
                     pageCache: getUserPageCache(`${viewerId ?? 'guest'}:profile-users:${user.id}:${subpage}`),
                     isCurrent: () => getCurrentUser()?.id === viewerId,
-                    signal,
+                    signal: request.signal,
                 });
                 break;
             }
@@ -1272,17 +1279,15 @@ export function openProfileMenu(targetUser, triggerElement) {
     menu.className = 'post-menu is-visible';
 
     const content = document.getElementById('profile-content');
-    const isFollowList = content.classList.contains('profile-follow-list');
-    const postSearch = isFollowList ? null : profilePostSearch(targetUser, currentProfileTab);
-    if (postSearch || (isFollowList && targetUser.visibility?.[currentProfileTab] === 'public')) {
+    const postSearch = content.classList.contains('profile-follow-list') ? null : profilePostSearch(targetUser, currentProfileTab);
+    if (postSearch) {
         const searchButton = document.createElement('button');
         searchButton.type = 'button';
         searchButton.className = 'profile-search-menu-btn';
-        searchButton.textContent = t(isFollowList ? 'profile.search_people' : 'profile.search_posts');
+        searchButton.textContent = t('profile.search_posts');
         searchButton.onclick = () => {
             menu.remove();
-            if (postSearch) openPostSearch(postSearch.query, postSearch.options);
-            else openScopedListSearch(content, triggerElement);
+            openPostSearch(postSearch.query, postSearch.options);
         };
         menu.appendChild(searchButton);
     }

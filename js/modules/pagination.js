@@ -23,7 +23,7 @@ import { getSavedScrollTargetY, scrollWindowTo } from './scroll.js';
 import { createViewportObserver } from '../utils/viewport.js';
 import { getPostsPerPage } from './theme.js';
 import { ICONS } from '../icons.js';
-import { fetchProfileSearchPage } from './scopedListSearch.js';
+import { fetchProfileSearchPage } from './profileReactionSearch.js';
 
 export function isPrivateSectionError(error) {
     return error?.status === 403 && error?.data?.visibility === 'private';

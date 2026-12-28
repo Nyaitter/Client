@@ -504,7 +504,7 @@ for (const style of ['modern', 'nyax']) {
                 ...me, star: [300, 301], like: [300, 301],
                 settings: { ...me.settings, ui_style: style },
             };
-            const profile = { ...peer, visibility: { ...peer.visibility, friends: 'private' } };
+            const profile = { ...peer, visibility: { ...peer.visibility, friends: 'public' } };
             const followers = Array.from({ length: 20 }, (_, index) => ({
                 ...peer, id: 100 + index, name: `フォロワー ${index + 1}`, handle_id: `follower${index}`,
             }));
@@ -616,79 +616,20 @@ for (const style of ['modern', 'nyax']) {
                 assert.equal(await dialog.locator(`[name="${filter}"]`).isChecked(), true);
             }
 
-            await page.goto(origin + '/?view=followers#profile/6/followers');
-            await page.locator('#profile-sub-tabs-container').waitFor();
-            await page.locator('#profile-content .scoped-list-results .profile-card').first().waitFor();
-            const followLayout = ['#page-header', '#profile-sub-tabs-container', '#profile-content .scoped-list-results .profile-card'];
-            await scrollTo(page, 0);
-            await page.evaluate(() => document.fonts.ready);
-            const beforeFollowSearch = await readLayout(page, followLayout);
-            const tip = page.locator('#profile-content .scoped-list-search-form');
-            const checkTipPosition = () => page.waitForFunction(() => {
-                const box = selector => document.querySelector(selector).getBoundingClientRect();
-                const tip = box('.scoped-list-search-form');
-                const header = box('#page-header');
-                const back = box('#page-header .header-back-btn');
-                const tabs = box('#profile-sub-tabs-container');
-                return tip.top >= header.top && tip.bottom <= header.bottom &&
-                    tip.left >= back.right && tip.right <= header.right &&
-                    tip.bottom <= tabs.top &&
-                    Math.abs((tip.top + tip.bottom) / 2 - (header.top + header.bottom) / 2) < 1 &&
-                    getComputedStyle(document.querySelector('#page-title')).visibility === 'hidden';
-            });
-            await openProfileSearch();
-            await tip.waitFor();
-            await checkTipPosition();
-            assert.deepEqual(await readLayout(page, followLayout), beforeFollowSearch);
-            await scrollTo(page, 180);
-            await checkTipPosition();
-            await scrollTo(page, 0);
-            await checkTipPosition();
-            assert.deepEqual(await readLayout(page, followLayout), beforeFollowSearch);
-            const input = tip.getByRole('searchbox');
-            const measureTip = () => input.evaluate(el => {
-                const form = el.form;
-                const styles = getComputedStyle(el);
-                const { width, height } = form.getBoundingClientRect();
-                return { position: getComputedStyle(form).position, width, height,
-                    input: [styles.appearance, styles.borderTopWidth, styles.outlineStyle, styles.boxShadow, styles.backgroundColor] };
-            });
-            const focusedTip = await measureTip();
-            assert.equal(focusedTip.position, 'fixed');
-            assert.equal(focusedTip.height, 40);
-            assert.ok(focusedTip.width > 300);
-            assert.deepEqual(focusedTip.input, ['none', '0px', 'none', 'none', 'rgba(0, 0, 0, 0)']);
-            await input.press('Tab');
-            await input.press('Tab');
-            assert.deepEqual(await measureTip(), focusedTip);
-            await centerClick(page, tip.getByRole('button', { name: '閉じる' }));
-            await tip.waitFor({ state: 'hidden' });
-            assert.equal(await page.locator('#page-header.has-scoped-search').count(), 0);
-            await page.waitForFunction(() => ['#page-title', '#page-header .profile-menu-button']
-                .every(selector => getComputedStyle(document.querySelector(selector)).visibility === 'visible'));
-            assert.equal(await trigger.isVisible(), true);
-            assert.deepEqual(await readLayout(page, followLayout), beforeFollowSearch);
-
-            await openProfileSearch();
-            await tip.waitFor();
-            await centerClick(page, page.locator('#profile-sub-tabs-container [data-sub-tab="followers"]'));
-            await tip.waitFor({ state: 'hidden' });
-            await openProfileSearch();
-            await tip.waitFor();
-            const peopleSearch = searchRequest(page, url =>
-                url.pathname.endsWith('/users/6/followers') && url.searchParams.get('q') === 'あおい');
-            await input.fill('あおい');
-            await input.press('Enter');
-            await peopleSearch;
-            await input.press('Escape');
-            await tip.waitFor({ state: 'hidden' });
-
-            await page.goto(origin + '/?view=friends#profile/6/friends');
-            await page.locator('#profile-sub-tabs-container [data-sub-tab="friends"].active').waitFor();
-            await tip.waitFor({ state: 'detached' });
-            await centerClick(page, trigger);
-            await page.locator('#profile-menu').waitFor();
-            assert.equal(await searchItem.count(), 0);
+            const removedSearch = '.profile-follow-search-button, .scoped-list-search-toggle, .scoped-list-search-form, #page-header.has-scoped-search, #page-header form[role="search"], #profile-content form[role="search"], #profile-content input, #profile-sub-tabs-container input';
+            for (const tab of ['following', 'followers', 'friends']) {
+                await page.goto(origin + '/?view=' + tab + '#profile/6/' + tab);
+                await page.locator('#profile-sub-tabs-container [data-sub-tab="' + tab + '"].active').waitFor();
+                await page.locator('#profile-content .profile-card').first().waitFor();
+                assert.equal(await page.locator(removedSearch).count(), 0);
+                await centerClick(page, trigger);
+                await page.locator('#profile-menu').waitFor();
+                assert.equal(await searchItem.count(), 0);
+                assert.equal(await page.locator('#profile-menu .profile-search-menu-btn').count(), 0);
+                assert.equal(await page.locator('#profile-menu .mute-menu-btn').count(), 1);
+                assert.equal(await page.locator(removedSearch).count(), 0);
+                assert.equal(await page.locator('#page-title').evaluate(el => getComputedStyle(el).visibility), 'visible');
+            }
 
             await page.goto(origin + '/#profile/1');
             await page.locator('#profile-header .profile-identity h2', { hasText: viewer.name }).waitFor();
