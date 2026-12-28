@@ -1541,6 +1541,7 @@
 
 .docs-tag-btn {
     flex: 1 0 auto;
+    min-width: 72px;
     padding: 0.75rem 1rem;
     border: none;
     background: none;
@@ -2051,7 +2052,7 @@
 }
 
 [data-nyaitter-ui='nui'] body:not([data-active-screen='profile-screen']) #page-header .header-search-bar:focus-within {
-    border-color: var(--nui-border);
+    border-color: var(--primary-color);
 }
 
 [data-nyaitter-ui='nui'] body:not([data-active-screen='profile-screen']) #page-header .header-search-bar input {
@@ -2060,6 +2061,7 @@
     padding: 0;
     border: 0;
     border-radius: 0;
+    outline: none;
     box-shadow: none;
     background: transparent;
     font-size: 0.95rem;

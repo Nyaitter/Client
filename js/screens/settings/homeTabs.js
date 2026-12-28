@@ -23,50 +23,94 @@ export function getSavedHomeTabs() {
     return filtered;
 }
 
-function toGroupIdList(list) {
+export function toHomeTabIds(list) {
     if (!Array.isArray(list)) return [];
-    return list
-        .map((value) => String(value))
-        .filter((value, index, array) => value && array.indexOf(value) === index);
+    return [...new Set(list
+        .filter((value) => typeof value === 'string' || typeof value === 'number')
+        .map(String)
+        .filter(Boolean))];
+}
+
+function getSavedCollectionTabPrefs(key, visibility) {
+    const user = getCurrentUser();
+    let prefs = user?.settings?.[key];
+    if (!prefs || typeof prefs !== 'object') {
+        try {
+            prefs = JSON.parse(localStorage.getItem(`nyaitter_${key}_${user?.id ?? 'guest'}`));
+        } catch (_) {}
+    }
+    return { order: toHomeTabIds(prefs?.order), [visibility]: toHomeTabIds(prefs?.[visibility]) };
 }
 
 export function getSavedHomeGroupTabs() {
-    const user = getCurrentUser();
-    const userId = user?.id ?? 'guest';
-    let prefs = null;
-    if (user?.settings?.home_group_tabs && typeof user.settings.home_group_tabs === 'object') {
-        prefs = user.settings.home_group_tabs;
-    } else {
-        try {
-            const stored = localStorage.getItem(`nyaitter_home_group_tabs_${userId}`);
-            if (stored) {
-                const parsed = JSON.parse(stored);
-                if (parsed && typeof parsed === 'object') prefs = parsed;
-            }
-        } catch (_) {}
-    }
-    return { order: toGroupIdList(prefs?.order), hidden: toGroupIdList(prefs?.hidden) };
+    return getSavedCollectionTabPrefs('home_group_tabs', 'hidden');
 }
 
-export function sortHomeGroupsByOrder(groups, order) {
-    const byId = new Map(groups.map((group) => [String(group.id), group]));
+export function getSavedHomeListTabs() {
+    return getSavedCollectionTabPrefs('home_list_tabs', 'visible');
+}
+
+export function sortHomeTabItemsByOrder(items, order) {
+    const byId = new Map(items.map((item) => [String(item.id), item]));
     const sorted = [];
     for (const id of order) {
-        const group = byId.get(id);
-        if (group) {
-            sorted.push(group);
+        const item = byId.get(id);
+        if (item) {
+            sorted.push(item);
             byId.delete(id);
         }
     }
-    for (const group of groups) {
-        if (byId.has(String(group.id))) sorted.push(group);
-    }
-    return sorted;
+    return [...sorted, ...byId.values()];
+}
+
+export function sortHomeGroupsByOrder(groups, order) {
+    return sortHomeTabItemsByOrder(groups, order);
 }
 
 export function applyHomeGroupTabPrefs(groups, prefs) {
     const hidden = new Set(prefs?.hidden ?? []);
-    return sortHomeGroupsByOrder(groups, prefs?.order ?? []).filter(
+    return sortHomeTabItemsByOrder(groups, prefs?.order ?? []).filter(
         (group) => !hidden.has(String(group.id)),
     );
+}
+
+export function applyHomeListTabPrefs(lists, prefs) {
+    const visible = new Set(prefs?.visible ?? []);
+    return sortHomeTabItemsByOrder(lists, prefs?.order ?? []).filter(
+        (list) => visible.has(String(list.id)),
+    );
+}
+
+export async function getHomeLists(signal) {
+    const listsApi = globalThis.NyaitterClientInstance?.lists;
+    if (!listsApi) return [];
+    async function collect(fetchPage) {
+        const items = [];
+        const seenCursors = new Set();
+        let cursor;
+        do {
+            signal?.throwIfAborted();
+            const page = await fetchPage({ cursor });
+            items.push(...(Array.isArray(page?.lists) ? page.lists : []));
+            cursor = page?.next_cursor;
+            if (cursor && seenCursors.has(cursor)) throw new Error('Repeated list cursor');
+            if (cursor) seenCursors.add(cursor);
+        } while (cursor);
+        signal?.throwIfAborted();
+        return items;
+    }
+    const [owned, subscribed] = await Promise.all([
+        collect((params) => listsApi.list(params)),
+        collect((params) => listsApi.subscriptions(params)),
+    ]);
+    const ownedIds = new Set(owned.map((list) => String(list.id)));
+    const seen = new Set();
+    const merged = [];
+    for (const list of [...owned, ...subscribed]) {
+        const id = String(list.id);
+        if (!id || seen.has(id)) continue;
+        seen.add(id);
+        merged.push(list);
+    }
+    return merged.sort((a, b) => Number(ownedIds.has(String(b.id))) - Number(ownedIds.has(String(a.id))));
 }

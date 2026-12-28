@@ -43,13 +43,14 @@ import {
     scrollWindowTo,
     clearSavedScrollPosition,
 } from '../modules/scroll.js';
-import { getSavedHomeTabs } from './settings/homeTabs.js';
+import { getSavedHomeTabs, getSavedHomeListTabs, getHomeLists } from './settings/homeTabs.js';
 import { renderHeader, renderTabs } from './timeline/view.js';
 import { getActiveScreenContext, showScreenCompat } from '../screenManager.js';
 import { getJoinedGroups } from '../modules/joinedGroups.js';
 import {
     getOfflineTimeline,
     getOfflineTimelineGroups,
+    getOfflineTimelineLists,
     isOffline,
     saveOfflineTimeline,
 } from '../modules/offlineTimeline.js';
@@ -60,6 +61,12 @@ function parseGroupTimelineTab(tab) {
     if (!String(tab || '').startsWith('group:')) return null;
     const groupId = String(tab).slice('group:'.length);
     return groupId || null;
+}
+
+function parseListTimelineTab(tab) {
+    if (!String(tab || '').startsWith('list:')) return null;
+    const listId = String(tab).slice('list:'.length);
+    return listId || null;
 }
 
 function getGroupTimelineMode(groupId) {
@@ -324,12 +331,13 @@ export async function switchTimelineTab(
         .querySelectorAll('.timeline-tab-button')
         .forEach((btn) => btn.classList.toggle('active', btn.dataset.tab === tab));
     const groupId = parseGroupTimelineTab(tab);
-    const groupName = groupId
+    const listId = parseListTimelineTab(tab);
+    const collectionName = groupId || listId
         ? [...document.querySelectorAll('.timeline-tab-button')]
             .find((button) => button.dataset.tab === tab)
             ?.textContent?.trim()
         : '';
-    if (getCurrentUser()) syncPostFormDestinationWithTimeline(DOM.postFormContainer, groupId, groupName);
+    if (getCurrentUser()) syncPostFormDestinationWithTimeline(DOM.postFormContainer, groupId, collectionName);
     clearRealtimeTimelineUpdate(tab);
 
     if (getPostLoadObserver()) getPostLoadObserver().disconnect();
@@ -378,10 +386,11 @@ export async function switchTimelineTab(
         skeleton.setAttribute('aria-label', t('common.loading'));
         DOM.timeline.append(skeleton);
     }
-    const loader = await loadPostsWithPagination(DOM.timeline, groupId ? 'group_posts' : 'timeline', {
+    const loader = await loadPostsWithPagination(DOM.timeline, listId ? 'list_posts' : groupId ? 'group_posts' : 'timeline', {
         tab,
         followingMode,
         groupId,
+        listId,
         mode: groupMode,
         pageCache,
         signal,
@@ -401,7 +410,7 @@ export async function switchTimelineTab(
                     };
                 }
             }
-            saveOfflineTimeline(viewerId, cacheKey, filterBlockedPosts(page.posts), page.context?.users || [], groupName);
+            saveOfflineTimeline(viewerId, cacheKey, filterBlockedPosts(page.posts), page.context?.users || [], collectionName);
             return page;
         },
         onTimelineFetchError: async (error) => {
@@ -445,8 +454,10 @@ export async function showMainScreen(showScreenFn) {
     const tabsContainer = document.querySelector('.timeline-tabs');
     if (tabsContainer) {
         let joinedGroups = [];
+        let homeLists = [];
         let homeTabLimit = 0;
         const savedTabs = getSavedHomeTabs();
+        const needsHomeLists = getSavedHomeListTabs().visible.length > 0;
 
         const attachGroupTabMenus = () => {
             tabsContainer.querySelectorAll('.group-timeline-tab').forEach((button) => {
@@ -471,8 +482,11 @@ export async function showMainScreen(showScreenFn) {
             // グループタブに戻る場合だけ一覧を待つ。それ以外はタイムラインを先に
             // 描画し、一覧は後から取得してタブを描き直す。
             if (isOffline() || document.documentElement.dataset.offlineSession === 'true') {
-                renderTabs(tabsContainer, savedTabs, { joinedGroups: getOfflineTimelineGroups(getCurrentUser().id) });
-            } else if (getLastTimelineTab().startsWith('group:')) {
+                renderTabs(tabsContainer, savedTabs, {
+                    joinedGroups: getOfflineTimelineGroups(getCurrentUser().id),
+                    homeLists: getOfflineTimelineLists(getCurrentUser().id),
+                });
+            } else if (getLastTimelineTab().startsWith('group:') || getLastTimelineTab().startsWith('list:')) {
                 try {
                     const data = await getJoinedGroups();
                     joinedGroups = Array.isArray(data?.groups) ? data.groups : [];
@@ -480,17 +494,32 @@ export async function showMainScreen(showScreenFn) {
                 } catch (error) {
                     if (isOffline(error)) joinedGroups = getOfflineTimelineGroups(getCurrentUser()?.id);
                 }
+                if (needsHomeLists || getLastTimelineTab().startsWith('list:')) {
+                    try {
+                        homeLists = await getHomeLists(screenSignal);
+                    } catch (error) {
+                        if (isOffline(error)) homeLists = getOfflineTimelineLists(getCurrentUser()?.id);
+                    }
+                }
                 if (screenSignal?.aborted) return;
-                renderTabs(tabsContainer, savedTabs, { joinedGroups, homeTabLimit });
+                renderTabs(tabsContainer, savedTabs, { joinedGroups, homeLists, homeTabLimit });
             } else {
-                renderTabs(tabsContainer, savedTabs, { joinedGroups, homeTabLimit });
+                renderTabs(tabsContainer, savedTabs, { joinedGroups, homeLists, homeTabLimit });
                 void (async () => {
                     try {
-                        const data = await getJoinedGroups();
+                        const listsPromise = needsHomeLists
+                            ? getHomeLists(screenSignal).catch(() => [])
+                            : Promise.resolve([]);
+                        try {
+                            const data = await getJoinedGroups();
+                            joinedGroups = Array.isArray(data?.groups) ? data.groups : [];
+                            homeTabLimit = Math.max(0, Number(data?.home_tab_limit) || 0);
+                        } catch (error) {
+                            if (!needsHomeLists) throw error;
+                        }
+                        homeLists = await listsPromise;
                         if (screenSignal?.aborted || !tabsContainer.isConnected) return;
-                        joinedGroups = Array.isArray(data?.groups) ? data.groups : [];
-                        homeTabLimit = Math.max(0, Number(data?.home_tab_limit) || 0);
-                        renderTabs(tabsContainer, savedTabs, { joinedGroups, homeTabLimit });
+                        renderTabs(tabsContainer, savedTabs, { joinedGroups, homeLists, homeTabLimit });
                         document
                             .querySelectorAll('.timeline-tab-button')
                             .forEach((btn) => btn.classList.toggle('active', btn.dataset.tab === getCurrentTimelineTab()));

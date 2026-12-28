@@ -164,13 +164,24 @@
     body.client-versions-screen #page-header .header-back-btn {
         display: flex;
     }
-    /* 上記2画面では左上に戻るボタンを出すため、アカウントボタンは隠す。 */
+    /* 戻るボタンが見えている画面では、アカウントボタンを隠す。 */
     body[data-active-screen='post-detail-screen'] #account-button,
     body[data-active-screen='profile-screen'] #account-button,
     body[data-active-screen='post-activity-screen'] #account-button,
     body[data-active-screen='rule-screen'] #account-button,
     body[data-active-screen='admin-reports-screen'] #account-button,
-    body[data-active-screen='admin-logs-screen'] #account-button {
+    body[data-active-screen='admin-logs-screen'] #account-button,
+    body[data-active-screen='docs-portal-screen'] #account-button,
+    body[data-active-screen='docs-api-screen'] #account-button,
+    body[data-active-screen='doc-detail-screen'] #account-button,
+    body.client-versions-screen #page-header > #account-button,
+    body[data-active-screen='groups-screen'] #page-header:has(.header-back-btn) > #account-button,
+    body[data-active-screen='lists-screen'] #page-header:has(.header-back-btn) > #account-button,
+    body[data-active-screen='settings-screen'] #page-header:has(#settings-back-btn:not([hidden])) > #account-button {
+        display: none;
+    }
+    /* 設定の下位画面では戻るボタンが出るため、アカウントボタンは隠す。 */
+    body[data-active-screen='settings-screen']:has(#settings-back-btn:not([hidden])) #page-header > #account-button {
         display: none;
     }
     /* 右上にアカウントアイコンがあった前提で左へずらしていた分を元に戻す。 */

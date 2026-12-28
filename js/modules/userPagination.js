@@ -1,5 +1,4 @@
 import { t } from './i18n.js';
-import { fetchProfileSearchPage } from './scopedListSearch.js';
 import {
     getCurrentUser,
     setCurrentPagination,
@@ -32,12 +31,6 @@ import {
 async function fetchUserPageData(type, options, pageNumber, pageSize, cursor) {
     const from = pageNumber * pageSize;
     const api = globalThis.NyaitterClientInstance.users;
-    if (options.scopedQuery) {
-        if (options.userId == null) throw new Error('Missing profile search target');
-        const section = type === 'follows' ? 'following' : type;
-        const { rows: users, hasMore, nextCursor } = await fetchProfileSearchPage(section, options, pageSize, cursor);
-        return { users, hasMore, nextCursor };
-    }
     if (type === 'follows' && options.userId == null) {
         const ids = (options.ids || []).slice(from, from + pageSize);
         if (!ids.length) return { users: [], hasMore: false };
@@ -144,7 +137,7 @@ export function renderUserCard(u) {
 export async function loadUsersWithPagination(container, type, options = {}) {
     options = bindPaginationOptionsToRoute(options);
     if (!container.isConnected || !options.isCurrent()) return;
-    const userPageCache = options.scopedQuery ? null : options.pageCache || { pages: new Map() };
+    const userPageCache = options.pageCache || { pages: new Map() };
     const preloadPromises = new Map();
     const requestedPageSize = Number(options.pageSize) || 20;
     const pageSize = isDataSaverEnabled()
@@ -156,7 +149,7 @@ export async function loadUsersWithPagination(container, type, options = {}) {
     let nextCursor = null;
 
     const triggerPreloadNext = (nextPage) => {
-        if (options.scopedQuery || userPageCache.pages.has(nextPage) || preloadPromises.has(nextPage)) return;
+        if (userPageCache.pages.has(nextPage) || preloadPromises.has(nextPage)) return;
         const promise = fetchUserPageData(type, options, nextPage, pageSize, nextCursor)
             .then((result) => {
                 if (isActive()) savePostPageCache(userPageCache, nextPage, result);
@@ -225,7 +218,7 @@ export async function loadUsersWithPagination(container, type, options = {}) {
             };
             trigger.textContent = container.querySelector('.profile-card')
                 ? t('pagination.all_users_loaded')
-                : t(options.scopedQuery ? 'pagination.empty_user_search' : emptyMessages[type]);
+                : t(emptyMessages[type]);
         }
         return true;
     }
@@ -233,7 +226,7 @@ export async function loadUsersWithPagination(container, type, options = {}) {
     const loadedFirstPage = await loadMore();
 
     const targetScrollY = getSavedScrollTargetY();
-    if (loadedFirstPage && !options.scopedQuery && isActive() && targetScrollY > 0) {
+    if (loadedFirstPage && isActive() && targetScrollY > 0) {
         const MAX_AUTO_RESTORE_PAGES = 30;
         let iteration = 0;
         while (

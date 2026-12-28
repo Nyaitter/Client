@@ -43,6 +43,10 @@ export function getActivePullToRefreshContext() {
             return { type: 'explore' };
         }
     }
+    if (/^#lists(?:\/(?:user\/\d+|[\w-]+))?$/.test(currentHash)) {
+        const listsScreen = document.getElementById('lists-screen');
+        if (listsScreen && !listsScreen.classList.contains('hidden')) return { type: 'lists' };
+    }
     if (currentHash === '#groups' || currentHash.startsWith('#group/')) {
         const groupScreen = document.getElementById('group-screen') || document.getElementById('groups-screen');
         if (groupScreen && !groupScreen.classList.contains('hidden')) {
@@ -238,7 +242,7 @@ export function setupTimelinePullToRefresh(onRefresh) {
         if (window.scrollY > 0) return false;
         if (!getActivePullToRefreshContext()) return false;
         if (startsInCallOverlay(target)) return false;
-        if (target && target.closest('.modal-overlay:not(.hidden), .nyaitter-toast, textarea, input[type="text"], input[type="search"], .post-form, #advanced-theme-editor, #advtheme-rotate-handle, .markdown-syntax-panel')) {
+        if (target && target.closest('.modal-overlay:not(.hidden), dialog[open], .nyaitter-toast, textarea, input[type="text"], input[type="search"], .post-form, #advanced-theme-editor, #advtheme-rotate-handle, .markdown-syntax-panel')) {
             return false;
         }
         if (target && startsInComponentScroller(event, target)) return false;

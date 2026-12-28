@@ -14,7 +14,7 @@
 }
 .ranking-tabs .nui-tab {
     flex: 1 0 auto;
-    min-width: 0;
+    min-width: 72px;
     padding-inline: .55rem;
     white-space: nowrap;
 }
@@ -77,8 +77,8 @@
     }
 
     #ranking-metrics .nui-tab {
-        flex: 1 0 0;
-        min-width: min-content;
+        flex: 1 0 auto;
+        min-width: 72px;
         padding: 0.55rem 0.65rem 0.65rem;
         font-size: 12px;
     }

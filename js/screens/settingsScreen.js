@@ -88,7 +88,7 @@ import { bindSettingsDisplayRanks } from './settings/displayRanks.js';
 import { bindSettingsHandleEditor, bindSettingsProfileEditor } from './settings/profileEditor.js';
 import { mountSoundSettings } from '../modules/mcs/sound/soundSettingsView.js';
 import { mountPrivacyPanel } from '../modules/mcs/message/privacyView.js';
-import { DEFAULT_HOME_TABS, getSavedHomeTabs, getSavedHomeGroupTabs, sortHomeGroupsByOrder } from './settings/homeTabs.js';
+import { DEFAULT_HOME_TABS, getSavedHomeTabs, getSavedHomeGroupTabs, getSavedHomeListTabs, sortHomeGroupsByOrder, sortHomeTabItemsByOrder, getHomeLists, toHomeTabIds } from './settings/homeTabs.js';
 import { ALL_HOME_TABS } from './settings/homeTabDefinitions.js';
 import { getActiveScreenContext, showScreenCompat } from '../screenManager.js';
 import { initAdvancedThemeSettings } from '../modules/advancedTheme.js';
@@ -155,6 +155,23 @@ export function saveHomeGroupTabs(prefs) {
     if (user) {
         if (!user.settings) user.settings = {};
         user.settings.home_group_tabs = sanitized;
+        rememberTimelineViewer(user);
+        requestSettingsSave();
+    }
+}
+
+export function saveHomeListTabs(prefs) {
+    const sanitized = { order: toHomeTabIds(prefs?.order), visible: toHomeTabIds(prefs?.visible) };
+
+    const user = getCurrentUser();
+    const userId = user?.id ?? 'guest';
+    try {
+        localStorage.setItem(`nyaitter_home_list_tabs_${userId}`, JSON.stringify(sanitized));
+    } catch (_) {}
+
+    if (user) {
+        if (!user.settings) user.settings = {};
+        user.settings.home_list_tabs = sanitized;
         rememberTimelineViewer(user);
         requestSettingsSave();
     }
@@ -431,7 +448,7 @@ export async function showSettingsScreen(hash, showScreenFn) {
             <form id="settings-form" class="settings-detail nui-form" data-nui="form">
                 <div class="settings-detail-heading nui-section-heading">
                     <div class="settings-heading-row">
-                        <button class="header-back-btn" id="settings-back-btn" data-action="history-back" aria-label="${t('common.back')}" hidden>${ICONS.back}</button>
+                        <button type="button" class="header-back-btn" id="settings-back-btn" data-action="history-back" aria-label="${t('common.back')}" hidden>${ICONS.back}</button>
                         <h3 id="settings-group-title" class="nui-section-title">${t('nav.profile')}</h3>
                     </div>
                 </div>
@@ -447,6 +464,12 @@ export async function showSettingsScreen(hash, showScreenFn) {
                             <h4 class="home-tabs-section-title nui-section-title">${t('settings.home_tabs.groups')}</h4>
                             <p class="settings-help-text nui-help-text">${t('settings.home_tabs.groups_hint')}</p>
                             <div id="home-group-tabs-list" class="home-tabs-list nui-list" data-nui="list"></div>
+                        </div>
+
+                        <div class="home-tabs-section nui-card" data-nui="card">
+                            <h4 class="home-tabs-section-title nui-section-title">${t('settings.home_tabs.lists')}</h4>
+                            <p class="settings-help-text nui-help-text">${t('settings.home_tabs.lists_hint')}</p>
+                            <div id="home-list-tabs-list" class="home-tabs-list nui-list" data-nui="list"></div>
                         </div>
                         <button type="button" id="reset-home-tabs-btn" class="settings-secondary-button nui-button-secondary" style="align-self: flex-start;">${t('settings.menu.reset_order')}</button>
                     </div>
@@ -558,14 +581,13 @@ export async function showSettingsScreen(hash, showScreenFn) {
                             <option value="none">${t('settings.dm.realtime_send_none')}</option>
                         </select>
                         <p id="setting-dm-realtime-hint" class="settings-help-text nui-help-text">${t('settings.dm.realtime_send_hint')}</p>
-                        <label><input type="checkbox" id="setting-show-mobile-dm-dock" ${showMobileDmDock() ? 'checked' : ''}> ${t('settings.dm.show_mobile_dock')}</label>
                     </fieldset>
                     <fieldset class="nui-card settings-dm-key-code"><legend>${t('settings.dm_key_code.title')}</legend>
                         <button type="button" id="setting-dm-key-code-change-btn" class="settings-bot-secondary-button nui-button-secondary">${t('settings.dm_key_code.change')}</button>
                         <button type="button" id="setting-dm-key-code-reset-btn" class="settings-bot-secondary-button nui-button-secondary">${t('settings.dm_key_code.reset')}</button>
                     </fieldset>
                     <fieldset class="nui-card settings-message-privacy"><legend>${t('mcsmsg.privacy.title')}</legend>
-                        <div id="settings-message-privacy-root"></div>
+                        <div id="settings-message-privacy" data-message-settings="privacy"></div>
                     </fieldset>
                     ${Boolean(getCurrentUser()?.is_imposter || getCurrentUser()?.auth_provider === 'imposter' || getCurrentUser()?.settings?.imposter?.parent_id) ? '' : `
                     <fieldset class="nui-card settings-login-security"><legend>${t('settings.security.login_safety')}</legend>
@@ -605,13 +627,19 @@ export async function showSettingsScreen(hash, showScreenFn) {
                     `}
                     <div class="settings-danger-zone nui-card nui-danger-card" data-nui="card"></div>
                 </section>
-                <section class="nui-section settings-group-panel" data-settings-panel="ui" hidden>
+                <section class="nui-section settings-group-panel" data-settings-panel="editor" hidden>
+                    <label for="setting-content-editor">${t('settings.content_editor')}</label>
+                    <select id="setting-content-editor" class="settings-select nui-input">
+                        <option value="textarea">${t('settings.content_editor.simple')}</option>
+                        <option value="nyaitter">${t('settings.content_editor.nyaitter_full')}</option>
+                    </select>
+                    <p class="settings-help-text nui-help-text">${t('settings.content_editor.help_redesign')}</p>
                     <label for="setting-post-timestamp-format">${t('settings.post_timestamp')}</label>
                     <select id="setting-post-timestamp-format" class="settings-select nui-input">
-                        <option value="relative">${t('settings.timestamp.relative')}</option>
-                        <option value="relative_detailed">${t('settings.timestamp.relative')}</option>
-                        <option value="absolute_24">${t('settings.timestamp.absolute')}</option>
-                        <option value="absolute_12">${t('settings.timestamp.absolute')}</option>
+                        <option value="relative">${t('settings.timestamp.elapsed')}</option>
+                        <option value="relative_detailed">${t('settings.timestamp.elapsed_detailed')}</option>
+                        <option value="absolute_24">${t('settings.timestamp.datetime24')}</option>
+                        <option value="absolute_12">${t('settings.timestamp.datetime12')}</option>
                     </select>
                     <p class="settings-help-text nui-help-text">${t('settings.timestamp.help')}</p>
                     <label for="setting-large-post-display">${t('settings.large_post_display')}</label>
@@ -624,18 +652,14 @@ export async function showSettingsScreen(hash, showScreenFn) {
                         <option value="standard">${t('settings.post_action_layout_standard')}</option>
                         <option value="legacy">${t('settings.post_action_layout_legacy')}</option>
                     </select>
+                </section>
+                <section class="nui-section settings-group-panel" data-settings-panel="ui" hidden>
                     <label for="setting-emoji-kind">${t('settings.emoji_font')}</label>
                     <select id="setting-emoji-kind" class="settings-select nui-input">
                         <option value="twemoji">Twemoji</option>
                         <option value="emojione">Emoji One</option>
                         <option value="default">${t('settings.emoji.default')}</option>
                     </select>
-                    <label for="setting-content-editor">${t('settings.content_editor')}</label>
-                    <select id="setting-content-editor" class="settings-select nui-input">
-                        <option value="textarea">Textarea</option>
-                        <option value="nyaitter">${t('settings.content_editor.nyaitter')}</option>
-                    </select>
-                    <p class="settings-help-text nui-help-text">${t('settings.content_editor.help')}</p>
                     <fieldset class="nui-card settings-data-saver"><legend>${t('settings.data_usage')}</legend>
                         <label><input type="checkbox" id="setting-data-saver" ${getCurrentUser().settings?.data_saver ? 'checked' : ''}> ${t('settings.data_saver')}</label>
                         <p class="settings-help-text nui-help-text">${t('settings.data_saver.help')}</p>
@@ -720,6 +744,20 @@ export async function showSettingsScreen(hash, showScreenFn) {
                         </div>
                     </section>
                 </section>
+                <section class="nui-section settings-group-panel" data-settings-panel="messages" hidden>
+                    <fieldset class="nui-card" aria-labelledby="settings-group-title">
+                        <div id="settings-message-display" data-message-settings="messages"></div>
+                        <div class="mcs-msg-privacy-panel">
+                            <label class="mcs-msg-toggle nui-toggle">
+                                <span class="mcs-msg-toggle-text">
+                                    <span class="mcs-msg-toggle-label" data-settings-search-title>${t('settings.dm.show_mobile_dock')}</span>
+                                </span>
+                                <input type="checkbox" class="nui-toggle-input" role="switch" id="setting-show-mobile-dm-dock" ${showMobileDmDock() ? 'checked' : ''}>
+                                <span class="nui-toggle-track" aria-hidden="true"><span class="nui-toggle-thumb"></span></span>
+                            </label>
+                        </div>
+                    </fieldset>
+                </section>
                 <section class="nui-section settings-group-panel" data-settings-panel="notifications" hidden>
                     <section class="nui-section settings-push-notifications" aria-labelledby="push-notification-title">
                         <h4 class="nui-section-title" id="push-notification-title">${t('settings.notifications.push')}</h4>
@@ -752,6 +790,9 @@ export async function showSettingsScreen(hash, showScreenFn) {
                     </section>
                 </section>
                 <section class="nui-section settings-group-panel" data-settings-panel="storage" hidden>
+                    <fieldset class="nui-card"><legend>${t('settings.storage.device_messages')}</legend>
+                        <div id="settings-message-storage" data-message-settings="storage"></div>
+                    </fieldset>
                     <section class="nui-section settings-storage" aria-labelledby="settings-storage-title">
                         <div class="settings-storage-heading">
                             <div>
@@ -2510,7 +2551,7 @@ export async function showSettingsScreen(hash, showScreenFn) {
         setupHomeTabTouchReorder(list, selector, commitOrder);
 
         list.addEventListener('click', (e) => {
-            const actionBtn = e.target.closest('[data-action], [data-group-action]');
+            const actionBtn = e.target.closest('[data-action], [data-group-action], [data-list-action]');
             const items = getItems();
             if (!actionBtn || !items) return;
             const itemEl = actionBtn.closest(selector);
@@ -2537,6 +2578,7 @@ export async function showSettingsScreen(hash, showScreenFn) {
         homeTabItems = buildHomeTabItems();
         renderHomeTabsCustomizer();
         setupHomeGroupTabsCustomizer();
+        setupHomeListTabsCustomizer();
 
         bindTabReordering(list, {
             selector: '.home-tab-item', id: 'tabKey', key: 'key', actionKey: 'action',
@@ -2636,6 +2678,88 @@ export async function showSettingsScreen(hash, showScreenFn) {
             save() {
                 persistHomeGroupTabItems();
                 renderHomeGroupTabsCustomizer();
+            },
+        });
+    }
+
+    let homeListTabItems = null;
+
+    function createHomeListTabItemElement(item) {
+        const element = document.createElement('div');
+        element.className = 'home-list-tab-item nui-list-item';
+        if (item.hidden) element.classList.add('is-hidden');
+        element.draggable = true;
+        element.dataset.listId = item.id;
+
+        element.innerHTML = `
+            <div class="home-tab-item-main">
+                <span class="home-tab-handle" title="${t('settings.menu.drag')}">⠿</span>
+                <div class="home-tab-info">
+                    <span class="home-tab-name nui-list-title">${escapeHTML(item.name)}</span>
+                    ${item.hidden ? `<span class="home-tab-description nui-list-meta">${t('settings.home_tabs.hidden_state')}</span>` : ''}
+                </div>
+            </div>
+            <div class="home-tab-actions nui-actions">
+                <button type="button" class="home-tab-action-btn nui-button-secondary" data-list-action="move-up" title="${t('settings.menu.up')}">↑</button>
+                <button type="button" class="home-tab-action-btn nui-button-secondary" data-list-action="move-down" title="${t('settings.menu.down')}">↓</button>
+                <button type="button" class="home-tab-action-btn nui-button-secondary" data-list-action="toggle-visibility">${item.hidden ? t('settings.home_tabs.show_button') : t('settings.home_tabs.hide_button')}</button>
+            </div>
+        `;
+
+        return element;
+    }
+
+    function renderHomeListTabsCustomizer() {
+        const list = document.getElementById('home-list-tabs-list');
+        if (!list) return;
+        list.innerHTML = '';
+        if (!homeListTabItems) return;
+        if (homeListTabItems.length === 0) {
+            const empty = document.createElement('p');
+            empty.className = 'home-list-tabs-empty nui-help-text';
+            empty.textContent = t('settings.home_tabs.lists_empty');
+            list.appendChild(empty);
+            return;
+        }
+        homeListTabItems.forEach((item) => list.appendChild(createHomeListTabItemElement(item)));
+    }
+
+    function persistHomeListTabItems() {
+        if (!homeListTabItems) return;
+        saveHomeListTabs({
+            order: homeListTabItems.map((item) => item.id),
+            visible: homeListTabItems.filter((item) => !item.hidden).map((item) => item.id),
+        });
+    }
+
+    async function loadHomeListTabsCustomizer() {
+        if (!getCurrentUser()) return;
+        let lists = [];
+        try {
+            lists = await getHomeLists();
+        } catch (_) {}
+        if (!document.getElementById('home-list-tabs-list')) return;
+        const prefs = getSavedHomeListTabs();
+        const visible = new Set(prefs.visible);
+        homeListTabItems = sortHomeTabItemsByOrder(lists, prefs.order).map((list) => ({
+            id: String(list.id),
+            name: list.name || t('nav.lists'),
+            hidden: !visible.has(String(list.id)),
+        }));
+        renderHomeListTabsCustomizer();
+    }
+
+    function setupHomeListTabsCustomizer() {
+        const list = document.getElementById('home-list-tabs-list');
+        if (!list) return;
+        void loadHomeListTabsCustomizer();
+
+        bindTabReordering(list, {
+            selector: '.home-list-tab-item', id: 'listId', key: 'id', actionKey: 'listAction',
+            getItems: () => homeListTabItems,
+            save() {
+                persistHomeListTabItems();
+                renderHomeListTabsCustomizer();
             },
         });
     }
@@ -2834,12 +2958,11 @@ export async function showSettingsScreen(hash, showScreenFn) {
     }
 
     let soundPickerCleanup = null;
-    let messagePrivacyCleanup = null;
+    const messageSettings = new Map();
     settingsScreenContext?.addCleanup(() => {
         soundPickerCleanup?.();
         soundPickerCleanup = null;
     });
-    settingsScreenContext?.addCleanup(() => { messagePrivacyCleanup?.destroy?.(); messagePrivacyCleanup = null; });
     const selectSettingsGroup = (group, requestedBadge = null) => {
         const resolved = group === 'connection' ? 'usage' : group;
         const isCategory = Boolean(SETTINGS_CATEGORY_DETAILS[resolved]);
@@ -2852,16 +2975,7 @@ export async function showSettingsScreen(hash, showScreenFn) {
         const settingsRootEl = document.getElementById('settings-screen');
         if (settingsRootEl) settingsRootEl.dataset.settingsGroup = activeGroup;
         const title = document.getElementById('settings-group-title');
-        if (title) {
-            title.textContent = details.title;
-            if (viewGroup === 'status' || viewGroup === 'client') {
-                const icon = document.createElement('span');
-                icon.className = 'settings-category-icon settings-heading-icon nui-icon';
-                icon.setAttribute('aria-hidden', 'true');
-                icon.innerHTML = ICONS[viewGroup];
-                title.prepend(icon);
-            }
-        }
+        if (title) title.textContent = details.title;
         const backButton = document.getElementById('settings-back-btn');
         if (backButton) backButton.hidden = activeGroup === 'overview';
         syncSettingsMenu(document, menuGroup);
@@ -2902,19 +3016,7 @@ export async function showSettingsScreen(hash, showScreenFn) {
             soundPickerCleanup = null;
             soundHost?.replaceChildren();
         }
-        const messagePrivacyHost = document.getElementById('settings-message-privacy-root');
-        if (viewGroup === 'privacy') {
-            if (messagePrivacyHost && !messagePrivacyCleanup) {
-                messagePrivacyCleanup = mountPrivacyPanel(messagePrivacyHost, {
-                    confirm: (message) => showAppConfirm(message),
-                    toast: (message) => showToast(message),
-                });
-            }
-        } else if (messagePrivacyCleanup) {
-            messagePrivacyCleanup.destroy?.();
-            messagePrivacyCleanup = null;
-            messagePrivacyHost?.replaceChildren();
-        }
+        messageSettings.get(viewGroup)?.refresh();
         if (viewGroup === 'storage') void loadUserStorage();
         if (viewGroup === 'apps') {
             void loadGithubApplication();
@@ -2956,6 +3058,12 @@ export async function showSettingsScreen(hash, showScreenFn) {
 
     const settingsRoot = document.getElementById('settings-screen');
     rebuildSettings(settingsRoot);
+    for (const host of settingsRoot.querySelectorAll('[data-message-settings]')) {
+        const group = host.dataset.messageSettings;
+        const panel = mountPrivacyPanel(host, { group, confirm: showAppConfirm, toast: showToast });
+        messageSettings.set(group, panel);
+        settingsScreenContext?.addCleanup(panel.destroy);
+    }
     const signupInvites = bindSettingsSignupInvites(settingsRoot, settingsScreenContext);
     disposeSettingsSignupInvites = signupInvites.dispose;
     const loadSettingsStatus = bindSettingsStatus(settingsRoot, settingsScreenContext);
@@ -3156,7 +3264,7 @@ export async function showSettingsScreen(hash, showScreenFn) {
     settingsScreenContext?.addCleanup(() => {
         if (settingsChangeDebouncetimer) clearTimeout(settingsChangeDebouncetimer);
     });
-    settingsForm?.querySelectorAll('select, input[type="checkbox"]').forEach((control) => {
+    settingsForm?.querySelectorAll('select, input[type="checkbox"]:not([data-privacy-key])').forEach((control) => {
         control.addEventListener('change', async () => {
             if (control.dataset.imposterControl === 'true') return;
             if (control.id === 'setting-show-mobile-dm-dock') {
