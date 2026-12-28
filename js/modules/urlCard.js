@@ -205,6 +205,18 @@ function buildMediaEmbedElement(embed) {
     return embedWrap;
 }
 
+
+function remeasureUrlAttachment(node) {
+    // URLカードは非同期で差し込まれるため、大きいポストの縮小・省略をやり直す。
+    void import('./posts.js').then(({ remeasurePostSize }) => {
+        let post = node instanceof Element ? node.closest('.post') : null;
+        while (post) {
+            remeasurePostSize(post);
+            post = post.parentElement?.closest('.post') || null;
+        }
+    });
+}
+
 export function appendUrlCard(container, content, contextOptions = {}) {
     if (!container) return;
     // If post already has an explicit quote, skip embedded URL quote card
@@ -218,7 +230,9 @@ export function appendUrlCard(container, content, contextOptions = {}) {
 export function appendUrlAttachment(container, targetUrl, contextOptions = {}) {
     const embed = !getCurrentUser()?.settings?.data_saver ? getMediaEmbed(targetUrl) : null;
     if (embed) {
-        container.appendChild(buildMediaEmbedElement(embed));
+        const embedElement = buildMediaEmbedElement(embed);
+        container.appendChild(embedElement);
+        remeasureUrlAttachment(embedElement);
         return;
     }
     const placeholder = document.createElement('div');
@@ -243,6 +257,7 @@ export function appendUrlAttachment(container, targetUrl, contextOptions = {}) {
             if (nestedPostEl) {
                 nestedContainer.appendChild(nestedPostEl);
                 placeholder.replaceWith(nestedContainer);
+                remeasureUrlAttachment(nestedContainer);
                 return;
             }
         }
@@ -268,6 +283,7 @@ export function appendUrlAttachment(container, targetUrl, contextOptions = {}) {
             cardLink.appendChild(description);
         }
         placeholder.replaceWith(cardLink);
+        remeasureUrlAttachment(cardLink);
     });
 }
 
