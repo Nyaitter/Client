@@ -51,12 +51,23 @@ const screenHandlers = {
         window.location.hash = '#';
         return undefined;
     },
-    profile: (params, showScreenFn) => {
-        if (params.userId === null) {
+    profile: async (params, showScreenFn) => {
+        let userId = params.userId;
+        if ((userId === null || userId === undefined) && params.handle) {
+            const data = await globalThis.NyaitterClientInstance.users
+                .get(`@${params.handle}`)
+                .catch(() => null);
+            userId = Number(data?.user?.id);
+            if (Number.isInteger(userId) && userId >= 0) {
+                const subpage = params.subpage && params.subpage !== 'posts' ? `/${params.subpage}` : '';
+                window.history.replaceState(window.history.state, '', `#profile/${userId}${subpage}`);
+            }
+        }
+        if (userId === null || userId === undefined || !Number.isInteger(Number(userId))) {
             window.location.hash = '#';
             return undefined;
         }
-        return showProfileScreen(params.userId, params.subpage, showScreenFn);
+        return showProfileScreen(Number(userId), params.subpage, showScreenFn);
     },
     search: (params, showScreenFn) => showSearchResults(params.query, getSearchHistoryTab(), showScreenFn, params, {
         restoreHistory: isHistoryTraversalNavigation(),

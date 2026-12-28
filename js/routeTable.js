@@ -45,6 +45,15 @@ export const ROUTES = [
             };
         },
     }),
+    route('profile', /^#\/?user\/(\d+)$/i, {
+        parse: (match) => ({ userId: Number(match[1]), subpage: 'posts' }),
+    }),
+    route('profile', /^#\/?user\/([^/?#]+)$/i, {
+        parse: (match) => ({ userId: null, handle: decodeURIComponent(match[1]).replace(/^@/, ''), subpage: 'posts' }),
+    }),
+    route('profile', /^#@([^/?#]+)$/, {
+        parse: (match) => ({ userId: null, handle: decodeURIComponent(match[1]), subpage: 'posts' }),
+    }),
     route('search', (hash) => hash.startsWith('#search/'), {
         parse: parseSearchHash,
     }),
