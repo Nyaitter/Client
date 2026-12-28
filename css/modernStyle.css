@@ -1266,10 +1266,6 @@ html[data-ui-style="modern"] .post-account-selector:active {
         z-index: 1;
     }
 
-    html[data-ui-style="modern"] .post-actions :is(.like-button, .star-button)[data-modern-action] {
-        position: relative;
-    }
-
     html[data-ui-style="modern"] :is(.post-actions :is(.like-button, .star-button), #profile-header .profile-notify-button)[data-modern-action]::after {
         content: '';
         position: absolute;
