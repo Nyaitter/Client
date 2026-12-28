@@ -2008,6 +2008,7 @@ export function handleCallEvent(event) {
         }
     } else if (event.type === 'call:joined') {
         if (!record.pending || event.request_id !== record.pending.id) return true;
+        const rejoining = Boolean(session.everJoined);
         session.wasJoining = false; session.joined = true; session.everJoined = true; session.role = event.role; session.owner = event.owner_id;
         record.pending.resolve(); record.pending = null;
         panel.dataset.joined = 'true';
@@ -2032,7 +2033,8 @@ export function handleCallEvent(event) {
         if (session.kind === 'dm' && !session.guest) {
             const others = session.roster.some((person) => String(person.user_id) !== String(session.localUserId));
             if (others) endCalling(record, 'joined');
-            else if (event.ringing !== false) {
+            else if (!rejoining && (event.ringing !== false || !session.requireActive)) {
+                // 開始通知が省略されても、既存通話への参加と再参加でなければ自分だけの間はコール音を鳴らす。
                 session.ringPending = true;
                 beginCalling(record);
             }

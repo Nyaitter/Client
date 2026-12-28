@@ -1119,7 +1119,6 @@ html[data-ui-style='modern'] .community-note-card .community-note-submit:disable
 
 .markdown-url-attachment {
     max-width: 100%;
-    touch-action: manipulation;
 }
 
 .markdown-url-attachment .url-card,

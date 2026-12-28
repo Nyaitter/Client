@@ -213,6 +213,9 @@ export function cancelModalClose(overlay) {
 
 function handleOverlayShown(overlay) {
     if (!enabled || prefersReducedMotion()) return;
+    const state = overlayState.get(overlay);
+    // 閉じる途中で開き直したときは、閉じ終わりに隠す予定を取り消して開いたままにする。
+    if (state?.closing) return;
     const content = modalContentOf(overlay);
     if (content) animateOpen(overlay, content);
 }
@@ -233,9 +236,13 @@ function handleOverlayHidden(overlay) {
     if (state.closing) return;
     state.closing = true;
     overlayState.set(overlay, state);
-    overlay.classList.remove('hidden');
+    // hidden は付けたまま、閉じる動きの間だけ CSS で表示を保つ。
+    // こうすると閉じ始めた時点で「開いているモーダル」ではなくなり、
+    // 背後のスクロール固定も外れ、途中で開き直したときの hidden の除去も変化として届く。
+    overlay.classList.add('modal-animate-leave');
     animateClose(overlay, content, () => {
         overlayOrigin.delete(overlay);
+        overlay.classList.remove('modal-animate-leave');
         overlay.classList.add('hidden');
         clearClosingGuard(overlay);
     });
@@ -257,9 +264,20 @@ function handleOverlayRemoved(overlay) {
     });
 }
 
-function handleOverlayClassChange(overlay) {
-    if (overlay.classList.contains('hidden')) handleOverlayHidden(overlay);
-    else handleOverlayShown(overlay);
+function handleOverlayClassChange(overlay, oldClass) {
+    if (overlay.classList.contains('hidden')) {
+        handleOverlayHidden(overlay);
+        return;
+    }
+    // 閉じる途中のクラス付け替え（modal-animate-leave など）は開き直しではない。
+    // hidden が外れたときだけ、閉じている途中の開き直しとして扱う。
+    const wasHidden = typeof oldClass === 'string' && oldClass.split(/\s+/).includes('hidden');
+    const state = overlayState.get(overlay);
+    if (state?.closing) {
+        if (wasHidden && enabled && !prefersReducedMotion()) cancelModalClose(overlay);
+        return;
+    }
+    handleOverlayShown(overlay);
 }
 
 function onMutations(records) {
@@ -279,7 +297,7 @@ function onMutations(records) {
         } else if (record.type === 'attributes' && record.attributeName === 'class') {
             const target = record.target;
             if (target instanceof Element && target.classList.contains('modal-overlay')) {
-                handleOverlayClassChange(target);
+                handleOverlayClassChange(target, record.oldValue);
             }
         }
     }
@@ -304,5 +322,6 @@ export function setModalAnimateEnabled(on) {
         subtree: true,
         attributes: true,
         attributeFilter: ['class'],
+        attributeOldValue: true,
     });
 }

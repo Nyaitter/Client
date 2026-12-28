@@ -542,6 +542,18 @@ html .modal-overlay.nui-modal-backdrop {
     align-items: center;
 }
 
+/* 閉じる動きの間も hidden は付けたまま表示だけ保つ。 */
+.modal-overlay.hidden.modal-animate-leave {
+    display: flex !important;
+}
+
+/* 閉じ始めたモーダルと幕は、動きが終わる前でも触れない。中の要素が
+   pointer-events: auto を持っていても背後の画面へ通す。 */
+.modal-overlay:is(.modal-animate-leave, .modal-closing),
+.modal-overlay:is(.modal-animate-leave, .modal-closing) * {
+    pointer-events: none !important;
+}
+
 .modal-content {
     background: var(--main-bg-color);
     border-radius: 12.8px;
@@ -552,13 +564,13 @@ html .modal-overlay.nui-modal-backdrop {
 
 /* モーダル上のスクロールは背後の画面へ伝えない */
 
-html:has(> body > .modal-overlay:not(.hidden), > body > #app-root > .modal-overlay:not(.hidden), > body > #app-root > .app-container > #main-content > #content-area > #settings-screen > .settings-layout > .modal-overlay:not(.hidden)),
-body:has(> .modal-overlay:not(.hidden), > #app-root > .modal-overlay:not(.hidden), > #app-root > .app-container > #main-content > #content-area > #settings-screen > .settings-layout > .modal-overlay:not(.hidden)):not(:has(> #app-root > #image-preview-modal:not(.hidden))) {
+html:has(> body > .modal-overlay:not(.hidden, .modal-animate-leave, .modal-closing), > body > #app-root > .modal-overlay:not(.hidden, .modal-animate-leave, .modal-closing), > body > #app-root > .app-container > #main-content > #content-area > #settings-screen > .settings-layout > .modal-overlay:not(.hidden, .modal-animate-leave, .modal-closing)),
+body:has(> .modal-overlay:not(.hidden, .modal-animate-leave, .modal-closing), > #app-root > .modal-overlay:not(.hidden, .modal-animate-leave, .modal-closing), > #app-root > .app-container > #main-content > #content-area > #settings-screen > .settings-layout > .modal-overlay:not(.hidden, .modal-animate-leave, .modal-closing)):not(:has(> #app-root > #image-preview-modal:not(.hidden, .modal-closing))) {
     overflow: hidden;
 }
 
 /* スクロールはルートで止め、画像の背後の sticky ヘッダーはそのままにする。 */
-body:has(> #app-root > #image-preview-modal:not(.hidden)) {
+body:has(> #app-root > #image-preview-modal:not(.hidden, .modal-closing)) {
     overflow: clip;
 }
 

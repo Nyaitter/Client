@@ -479,7 +479,9 @@
 }
 
 .post-composer-actions #post-submit-button,
-.post-form-actions #post-submit-button {
+.post-form-actions #post-submit-button,
+.post-composer-actions #update-post-button,
+.post-form-actions #update-post-button {
     box-sizing: border-box;
     height: 36px;
     min-height: 36px;

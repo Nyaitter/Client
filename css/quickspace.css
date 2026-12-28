@@ -250,3 +250,11 @@ html[data-quickspace-embed='1'] body {
     border: 0;
     background: var(--nui-bg, var(--main-bg-color));
 }
+
+/* 1440px 付近では右サイドバーが残ると QuickSpace が極端に狭くなる。
+   詳細画面が読める幅を確保するため、その範囲だけ右サイドバーを畳む。 */
+@media (min-width: 1440px) and (max-width: 1679px) {
+    html[data-quickspace='on']:not([data-quickspace-embed='1']) #right-sidebar {
+        display: none;
+    }
+}

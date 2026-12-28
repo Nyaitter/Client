@@ -47,7 +47,7 @@ const deleteNotificationItem = async (...args) =>
     (await import('./modules/notifications.js')).deleteNotificationItem(...args);
 const getNotificationTargetHash = async (...args) =>
     (await import('./modules/notifications.js')).getNotificationTargetHash(...args);
-import { ROUTES } from './routeTable.js';
+import { internalLinkDestination } from './utils/internalLink.js';
 import {
     beginScrollRouteTransition,
     isSameSearchHashHistoryTraversal,
@@ -235,88 +235,6 @@ export function setupGlobalEventListeners() {
 // handleGlobalClick — master delegated click handler
 // ---------------------------------------------------------------------------
 
-function isRouteHash(hash) {
-    if (!hash || hash === '#') return false;
-    return ROUTES.some((routeDefinition) => {
-        const match = routeDefinition.match;
-        if (typeof match === 'string') return match === hash;
-        if (match instanceof RegExp) return match.test(hash);
-        return Boolean(match(hash));
-    });
-}
-
-function configuredShareBase() {
-    const configured =
-        globalThis.NyaitterClientConfig?.shareUrl ||
-        globalThis.NyaitterClientConfig?.postShareUrl;
-    if (!configured) return null;
-    try {
-        const url = new URL(String(configured).trim());
-        if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
-        url.hash = '';
-        url.search = '';
-        return url;
-    } catch (_) {
-        return null;
-    }
-}
-
-function pathWithinBase(pathname, basePath) {
-    if (!basePath) return pathname;
-    if (pathname === basePath) return '/';
-    if (pathname.startsWith(`${basePath}/`)) return pathname.slice(basePath.length);
-    return null;
-}
-
-function decodePathSegment(segment) {
-    try {
-        return decodeURIComponent(segment);
-    } catch (_) {
-        return null;
-    }
-}
-
-// フルURLの内部リンクに対応するハッシュルートを返す。対応付けできない場合は null。
-function internalLinkDestination(url) {
-    let relativePath = null;
-    if (url.origin === window.location.origin) {
-        const appBasePath = new URL('.', document.baseURI).pathname.replace(/\/+$/, '');
-        relativePath = pathWithinBase(url.pathname, appBasePath);
-    }
-    if (relativePath === null) {
-        const shareBase = configuredShareBase();
-        if (shareBase && url.origin === shareBase.origin) {
-            relativePath = pathWithinBase(
-                url.pathname,
-                shareBase.pathname.replace(/\/+$/, ''),
-            );
-        }
-    }
-    if (relativePath === null) return null;
-
-    if (url.hash && isRouteHash(url.hash)) return url.hash;
-
-    const postPathMatch = relativePath.match(/^(?:\/@[^/]+)?\/posts?\/(\d+)$/i);
-    if (postPathMatch) return `#post/${postPathMatch[1]}`;
-
-    const groupPathMatch = relativePath.match(/^\/groups?\/([^/]+)\/?$/i);
-    if (groupPathMatch) {
-        const groupId = decodePathSegment(groupPathMatch[1]);
-        if (groupId) return `#group/${groupId.toLowerCase()}`;
-    }
-
-    const stagePathMatch = relativePath.match(/^\/(?:stages?|spaces?)\/([^/]+)\/?$/i);
-    if (stagePathMatch) {
-        const stageId = decodePathSegment(stagePathMatch[1]);
-        if (stageId) return `#stage/${stageId.toLowerCase()}`;
-    }
-
-    const queryPostId = url.searchParams.get('post');
-    if (queryPostId && /^\d+$/.test(queryPostId)) return `#post/${queryPostId}`;
-
-    return null;
-}
-
 // 詳細・プロフィールなど、ズームで開く行き先のリンクから、押した枠を控える。
 function rememberZoomOriginFor(link) {
     const href = link.getAttribute('href') || '';
@@ -421,6 +339,26 @@ function handleGlobalClick(e) {
 
     if (action === 'history-back') {
         e.preventDefault();
+        // QuickSpace 内で履歴がないまま戻ると、iframe の初期 about:blank まで戻ってしまう。
+        // その場合は詳細の親にあたる一覧へ、QuickSpace 内だけで戻す。
+        if (
+            document.documentElement.dataset.quickspaceEmbed === '1'
+            && (window.navigation ? window.navigation.canGoBack === false : window.history.length <= 2)
+            && !actionTarget.dataset.backFallback
+        ) {
+            const hash = window.location.hash || '#';
+            const parent = /^#admin\/reports\//.test(hash) ? '#admin/reports'
+                : /^#group\//.test(hash) ? '#groups'
+                : /^#lists\//.test(hash) ? '#lists'
+                : /^#stage\//.test(hash) ? '#stages'
+                : /^#search\//.test(hash) ? '#explore'
+                : /^#docs\//.test(hash) ? '#docs'
+                : /^#hub\/[^/]+\//.test(hash) ? '#hub'
+                : /^#dm\//.test(hash) ? '#dm'
+                : '#';
+            window.location.replace(parent);
+            return;
+        }
         // 直リンクでアプリ内の履歴がないときは、戻る先を履歴に積み直さない。
         const fallback = actionTarget.dataset.backFallback;
         if (fallback?.startsWith('#') &&
