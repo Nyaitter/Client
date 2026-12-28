@@ -516,9 +516,10 @@
     [data-nyaitter-ui='nui'] #profile-tabs .tab-button.nui-tab,
     [data-nyaitter-ui='nui'] #profile-sub-tabs-container .tab-button.nui-tab {
         flex: 1 0 auto;
-        min-width: 0;
+        min-width: 72px;
         white-space: nowrap;
-        padding-inline: 0.65rem;
+        padding-inline: 1rem;
+        text-align: center;
     }
 
     .profile-identity { display: block; }
@@ -870,9 +871,10 @@ html[data-ui-style="modern"] .sidebar-search-widget input {
     display: none;
 }
 
-[data-nyaitter-ui='nui'] #search-tabs-container .tab-button.nui-tab {
+[data-nyaitter-ui='nui'] #search-tabs-container .tab-button.nui-tab,
+[data-nyaitter-ui='nui'] .mcs-stages .search-tabs .tab-button.nui-tab {
     flex: 1 1 0;
-    min-width: 0;
+    min-width: 72px;
     padding: 0.75rem 1rem;
 }
 

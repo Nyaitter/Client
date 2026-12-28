@@ -1541,6 +1541,7 @@
 
 .docs-tag-btn {
     flex: 1 0 auto;
+    min-width: 72px;
     padding: 0.75rem 1rem;
     border: none;
     background: none;
