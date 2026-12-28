@@ -312,7 +312,7 @@ body[data-active-screen="settings-screen"] #content-area { flex: 1; min-height: 
     min-height: 0;
     min-width: 0;
     box-sizing: border-box;
-    padding: 16px 20px 24px;
+    padding: 0 20px 24px;
     overflow-y: auto;
     overscroll-behavior: contain;
     scroll-padding-block-start: calc(var(--settings-heading-height, 0px) + 12.8px);
@@ -329,7 +329,7 @@ body[data-active-screen="settings-screen"] #content-area { flex: 1; min-height: 
     position: sticky;
     top: 0;
     z-index: 2;
-    padding: 6.4px 0 12.8px;
+    padding: 22.4px 0 12.8px;
     background: var(--main-bg-color);
     border-bottom: 0.8px solid var(--border-color);
     margin-bottom: 12.8px;
