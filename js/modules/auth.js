@@ -23,19 +23,33 @@ let sessionCheckGeneration = 0;
 let freezeScreen;
 // 閲覧制限中も Stage だけはゲストに許可するかどうか（サーバーの案内に従う）。
 let guestStageAllowedPolicy = false;
+// 閲覧制限中もポスト詳細・プロフィールだけはゲストに許可するかどうか（サーバーの案内に従う）。
+let guestPostProfileAllowedPolicy = false;
 
 export function isGuestStageRouteHash(hash = '') {
     const value = String(hash || '');
     return value === '#stages' || /^#stage\/[a-f0-9-]+$/i.test(value) || /^#call\/stage\/[^/?#]+$/i.test(value);
 }
 
-// 閲覧制限中のゲストが Stage の画面を開こうとしたときだけ通す。
-export function enterGuestStageRouteIfAllowed() {
+export function isGuestPostProfileRouteHash(hash = '') {
+    const value = String(hash || '');
+    return /^#\/?post\/\d+(?:\/activity(?:\/[^/]+)?)?$/i.test(value)
+        || /^#profile\/\d+(?:\/.*)?$/.test(value)
+        || /^#\/?user\/[^/?#]+$/i.test(value)
+        || /^#@[^/?#]+$/.test(value);
+}
+
+function isGuestLimitedRouteHash(hash = '') {
+    return guestStageAllowedPolicy && isGuestStageRouteHash(hash)
+        || guestPostProfileAllowedPolicy && isGuestPostProfileRouteHash(hash);
+}
+
+// 閲覧制限中のゲストが許可された画面を開こうとしたときだけ通す。
+export function enterGuestLimitedRouteIfAllowed() {
     const root = document.documentElement;
-    if (root.dataset.guestAccess !== 'blocked' || !guestStageAllowedPolicy) return false;
-    if (!isGuestStageRouteHash(window.location.hash || '')) return false;
+    if (root.dataset.guestAccess !== 'blocked' || !isGuestLimitedRouteHash(window.location.hash || '')) return false;
     root.dataset.guestAccess = 'ready';
-    root.dataset.stageGuestOnly = 'true';
+    root.dataset.guestLimitedView = 'true';
     DOM.loginBanner?.classList.toggle('hidden', false);
     if (globalThis.closeNyaitterLoginModal) globalThis.closeNyaitterLoginModal();
     else {
@@ -49,12 +63,12 @@ export function enterGuestStageRouteIfAllowed() {
     return true;
 }
 
-// Stage 以外の画面へ移ったら、通常の閲覧制限の画面に戻す。
-export function leaveGuestStageRoute() {
+// 許可された画面以外へ移ったら、通常の閲覧制限の画面に戻す。
+export function leaveGuestLimitedRoute() {
     const root = document.documentElement;
-    if (root.dataset.stageGuestOnly !== 'true') return false;
-    if (isGuestStageRouteHash(window.location.hash || '')) return false;
-    delete root.dataset.stageGuestOnly;
+    if (root.dataset.guestLimitedView !== 'true') return false;
+    if (isGuestLimitedRouteHash(window.location.hash || '')) return false;
+    delete root.dataset.guestLimitedView;
     root.dataset.guestAccess = 'blocked';
     void checkSession();
     return true;
@@ -248,7 +262,7 @@ export async function checkSession({
                 && (!previousUser || previousUser.id === savedViewer.id)) {
                 const viewer = previousUser || savedViewer;
                 setCurrentUser(viewer);
-                delete root.dataset.stageGuestOnly;
+                delete root.dataset.guestLimitedView;
                 root.dataset.offlineSession = 'true';
                 root.dataset.guestAccess = 'ready';
                 DOM.loginBanner?.classList.add('hidden');
@@ -298,9 +312,11 @@ export async function checkSession({
             if (generation !== sessionCheckGeneration) return getCurrentUser();
             guestStageAllowedPolicy = policy.stageGuestAllowed === true;
             root.dataset.stageGuestAllowed = guestStageAllowedPolicy ? 'true' : 'false';
-            if (restricted && guestStageAllowedPolicy && isGuestStageRouteHash(window.location.hash || '')) {
+            guestPostProfileAllowedPolicy = policy.postProfileGuestAllowed === true;
+            root.dataset.postProfileGuestAllowed = guestPostProfileAllowedPolicy ? 'true' : 'false';
+            if (restricted && isGuestLimitedRouteHash(window.location.hash || '')) {
                 root.dataset.guestAccess = 'ready';
-                root.dataset.stageGuestOnly = 'true';
+                root.dataset.guestLimitedView = 'true';
                 DOM.loginBanner?.classList.toggle('hidden', false);
                 applyInterfaceTheme();
                 syncAdvancedThemeSession();
@@ -310,7 +326,7 @@ export async function checkSession({
                 if (route) await router();
                 return null;
             }
-            delete root.dataset.stageGuestOnly;
+            delete root.dataset.guestLimitedView;
             root.dataset.guestAccess = restricted ? 'blocked' : 'ready';
             DOM.loginBanner?.classList.toggle('hidden', restricted);
             applyInterfaceTheme();
@@ -360,7 +376,7 @@ export async function checkSession({
             .then(({ setupDockGestures }) => setupDockGestures())
             .catch(console.error);
         rememberTimelineViewer(userData);
-        delete root.dataset.stageGuestOnly;
+        delete root.dataset.guestLimitedView;
         root.dataset.guestAccess = userData.freeze ? 'frozen' : 'ready';
         try {
             const { setPushCurrentUser } = await import('./dmCrypto.js');
