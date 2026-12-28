@@ -34,6 +34,17 @@ export function mountMessageApp(host, {
     now = () => Date.now(),
     onListReady = null,
 } = {}) {
+    // 一覧ペインを残したまま右の会話だけを差し替えられるよう、呼び出し側の
+    // ハンドラや判定関数は毎回差し替え可能な runtime に持つ。
+    let runtime = {
+        currentUser,
+        getUser,
+        api,
+        handlers,
+        renderMarkdown,
+        isCurrent,
+        now,
+    };
     let currentView = view === 'thread' && (dmId != null || dm) ? 'thread' : 'list';
     let currentDmId = dmId != null ? String(dmId) : (dm?.id != null ? String(dm.id) : null);
     let currentDm = dm || null;
@@ -62,11 +73,8 @@ export function mountMessageApp(host, {
     };
     syncDockAttribute();
 
-    const openThread = (targetId, targetDm = null) => {
-        if (typeof handlers.onOpen === 'function') {
-            handlers.onOpen(String(targetId));
-            return;
-        }
+    const switchThreadView = (targetId, targetDm = null, { focusList = false } = {}) => {
+        const focusInList = !focusList && listPane.contains(document.activeElement);
         currentView = 'thread';
         currentDmId = String(targetId);
         currentDm = targetDm || list?.getThread(targetId) || { id: currentDmId };
@@ -77,7 +85,18 @@ export function mountMessageApp(host, {
         list?.setActive(currentDmId);
         // デスクトップの2ペーン表示では、選択中スレッドへフォーカスを合わせておく
         // （Alt+Arrow の連続移動が選択位置を基準に動く）。
-        if (listPane.offsetParent !== null) list?.focusItem(currentDmId);
+        // 一覧操作中に切り替えたときはスクロール位置を動かさずフォーカスだけ移す。
+        if ((focusList || focusInList) && listPane.offsetParent !== null) {
+            list?.focusItem(currentDmId, { preventScroll: !focusList });
+        }
+    };
+
+    const openThread = (targetId, targetDm = null) => {
+        if (typeof runtime.handlers.onOpen === 'function') {
+            runtime.handlers.onOpen(String(targetId));
+            return;
+        }
+        switchThreadView(targetId, targetDm, { focusList: true });
     };
 
     const showPlaceholder = (show) => {
@@ -101,17 +120,19 @@ export function mountMessageApp(host, {
         thread = mountThread(threadPane, {
             dm: currentDm,
             dmId: currentDmId,
-            currentUser,
-            getUser,
-            api,
+            currentUser: runtime.currentUser,
+            getUser: runtime.getUser,
+            api: runtime.api,
             handlers: {
-                ...handlers,
+                ...runtime.handlers,
                 onBack: () => {
-                    if (typeof handlers.onBack === 'function') {
-                        handlers.onBack();
+                    if (typeof runtime.handlers.onBack === 'function') {
+                        runtime.handlers.onBack();
                         return;
                     }
                     currentView = 'list';
+                    currentDmId = null;
+                    currentDm = null;
                     appEl.dataset.view = 'list';
                     syncDockAttribute();
                     if (thread) {
@@ -125,26 +146,42 @@ export function mountMessageApp(host, {
             },
             headerEl,
             storage: store,
-            renderMarkdown,
-            isCurrent,
-            now,
+            renderMarkdown: runtime.renderMarkdown,
+            isCurrent: () => runtime.isCurrent(),
+            now: runtime.now,
         });
+    };
+
+    const showList = (patch = null) => {
+        if (patch) runtime = { ...runtime, ...patch };
+        currentView = 'list';
+        currentDmId = null;
+        currentDm = null;
+        appEl.dataset.view = 'list';
+        syncDockAttribute();
+        if (thread) {
+            thread.destroy();
+            thread = null;
+        }
+        renderListHeader(headerEl);
+        showPlaceholder(true);
+        list?.setActive(null);
     };
 
     renderListHeader(headerEl);
     list = mountThreadList(listPane, {
-        api,
-        currentUser,
-        getUser,
+        api: runtime.api,
+        currentUser: runtime.currentUser,
+        getUser: runtime.getUser,
         threads: [...(threads || [])],
         hasMore: threadsHasMore,
         activeDmId: currentDmId,
-        decryptPreview: typeof api?.decryptMessage === 'function'
-            ? (dmKey, message) => api.decryptMessage(String(dmKey), message)
+        decryptPreview: typeof runtime.api?.decryptMessage === 'function'
+            ? (dmKey, message) => runtime.api.decryptMessage(String(dmKey), message)
             : null,
         onOpen: (id) => openThread(id),
-        onNew: () => handlers.onNew?.(),
-        onError: (error) => handlers.onToast?.(error?.message || t('dm.load_failed')),
+        onNew: () => runtime.handlers.onNew?.(),
+        onError: (error) => runtime.handlers.onToast?.(error?.message || t('dm.load_failed')),
     });
     onListReady?.(list);
 
@@ -157,7 +194,7 @@ export function mountMessageApp(host, {
 
     const onHeaderClick = (event) => {
         const button = event.target.closest?.('[data-msg-action="new-dm"]');
-        if (button) handlers.onNew?.();
+        if (button) runtime.handlers.onNew?.();
     };
     headerEl?.addEventListener('click', onHeaderClick);
 
@@ -183,18 +220,13 @@ export function mountMessageApp(host, {
         get list() { return list; },
         get thread() { return thread; },
         openThread,
-        showList() {
-            currentView = 'list';
-            appEl.dataset.view = 'list';
-            syncDockAttribute();
-            if (thread) {
-                thread.destroy();
-                thread = null;
-            }
-            renderListHeader(headerEl);
-            showPlaceholder(true);
-            list?.setActive(null);
+        // 画面側のルーター（ハッシュ遷移）から、一覧を残したまま右の表示だけ
+        // 切り替えるための入口。handlers.onOpen は経由しない。
+        showThread(targetId, targetDm = null, patch = null) {
+            if (patch) runtime = { ...runtime, ...patch };
+            switchThreadView(targetId, targetDm);
         },
+        showList,
         destroy() {
             if (destroyed) return;
             destroyed = true;

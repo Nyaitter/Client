@@ -355,11 +355,11 @@ export function mountThreadList(host, {
         getVisibleIds() {
             return [...visibleIds];
         },
-        focusItem(dmId) {
+        focusItem(dmId, { preventScroll = false } = {}) {
             const key = String(dmId);
             const node = [...listEl.children].find((child) => child.dataset.key === key);
             if (!node) return false;
-            node.focus({ preventScroll: false });
+            node.focus({ preventScroll });
             return true;
         },
         setActive(dmId) {

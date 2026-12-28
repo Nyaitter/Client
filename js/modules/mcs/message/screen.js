@@ -30,6 +30,7 @@ import { createMessageApi } from './api.js';
 import { subscribeDmEvents } from './bridge.js';
 
 let activeApp = null;
+let activeAppOwner = null;
 let activeUnsubscribe = null;
 let activeKeyboard = null;
 let activeUnread = null;
@@ -67,6 +68,12 @@ function disposeActiveApp() {
         activeApp.destroy();
         activeApp = null;
     }
+    activeAppOwner = null;
+}
+
+function isDmAppAlive() {
+    const user = getCurrentUser();
+    return Boolean(activeApp) && user != null && String(user.id) === String(snapshotOwner);
 }
 
 function destroyActiveApp() {
@@ -101,6 +108,9 @@ export async function showMessageScreen(dmId = null, showScreenFn = null) {
     const isCurrent = () => epoch === screenEpoch && getCurrentUser()?.id === ownerId && window.location.hash === hash;
     const bootEvents = [];
     let mounted = false;
+    // 同じ画面のまま切り替えるとき、前の後片付けは外して新しい1件だけ残す。
+    activeScreenCleanup?.();
+    activeScreenCleanup = null;
     activeScreenCleanup = onScreenCleanup(() => {
         if (epoch !== screenEpoch) return;
         screenEpoch += 1;
@@ -121,10 +131,10 @@ export async function showMessageScreen(dmId = null, showScreenFn = null) {
     }
     // 連続で別スレッドへ切り替えたとき、古い呼び出しの結果では描画しない。
     if (!isCurrent()) return;
-    // 鍵の確認を待つあいだは今の一覧と会話を出したままにし、待ち終えてから
-    // 入れ替える。切り替えのたびに一覧が消えて空白になるのを防ぐ。
-    disposeActiveApp();
     if (keyState === 'setup' || keyState === 'unlock' || keyState === 'locked') {
+        // 鍵の確認を待つあいだは今の一覧と会話を出したままにし、待ち終えてから
+        // 入れ替える。切り替えのたびに一覧が消えて空白になるのを防ぐ。
+        disposeActiveApp();
         renderListHeader(header, { showNew: false });
         renderDmKeyCode(content, {
             mode: keyState,
@@ -189,24 +199,54 @@ export async function showMessageScreen(dmId = null, showScreenFn = null) {
         },
     };
 
-    activeApp = mountMessageApp(content, {
-        view: threaded ? 'thread' : 'list',
-        dmId: threaded ? String(dmId) : null,
-        dm: snapshotThread,
-        threads: listSnapshot.dms,
-        threadsHasMore: listSnapshot.hasMore,
-        currentUser: getCurrentUser(),
-        getUser,
-        api,
-        handlers,
-        isCurrent,
-        headerEl: header,
-        renderMarkdown: (text) => renderNyarkDown(text, getAllUsersCache(), { allowMarkdown: true }),
-        onListReady: (list) => {
-            if (threaded) list.setActive(String(dmId));
-        },
-    });
+    // 左右に分かれる幅（2ペイン）では、一覧ペインをDOMごと残したまま
+    // 右の会話だけを差し替える。スクロール位置・検索語・タブ・フォーカスが
+    // そのまま保たれる。幅が狭いときは従来どおり組み直す。
+    const splitView = typeof window.matchMedia === 'function'
+        ? !window.matchMedia('(max-width: 900px)').matches
+        : true;
+    const renderMarkdown = (text) => renderNyarkDown(text, getAllUsersCache(), { allowMarkdown: true });
+    const reusable = splitView && activeApp && activeAppOwner === ownerId
+        && Boolean(content?.querySelector('.mcs-msg-app'));
 
+    if (reusable) {
+        const patch = {
+            currentUser: getCurrentUser(),
+            getUser,
+            api,
+            handlers,
+            isCurrent,
+            renderMarkdown,
+        };
+        if (threaded) {
+            const dmForThread = activeApp.list?.getThread(dmId) || snapshotThread;
+            activeApp.showThread(String(dmId), dmForThread, patch);
+        } else {
+            activeApp.showList(patch);
+        }
+    } else {
+        disposeActiveApp();
+        activeApp = mountMessageApp(content, {
+            view: threaded ? 'thread' : 'list',
+            dmId: threaded ? String(dmId) : null,
+            dm: snapshotThread,
+            threads: listSnapshot.dms,
+            threadsHasMore: listSnapshot.hasMore,
+            currentUser: getCurrentUser(),
+            getUser,
+            api,
+            handlers,
+            isCurrent,
+            headerEl: header,
+            renderMarkdown,
+            onListReady: (list) => {
+                if (threaded) list.setActive(String(dmId));
+            },
+        });
+        activeAppOwner = ownerId;
+    }
+
+    activeUnread?.abort();
     activeUnread = new AbortController();
     watchDmRoomCounts({ signal: activeUnread.signal, isCurrent }, (counts) => {
         activeApp?.list?.setUnreadCounts(counts);
@@ -216,10 +256,11 @@ export async function showMessageScreen(dmId = null, showScreenFn = null) {
     mounted = true;
     for (const event of bootEvents) handleRealtimeEvent(event);
 
+    activeKeyboard?.abort();
+    activeKeyboard = null;
     if (threaded) {
         const appEl = content?.querySelector('.mcs-msg-app');
         if (appEl) {
-            activeKeyboard?.abort();
             activeKeyboard = new AbortController();
             observeKeyboardInset(appEl, '--dm-keyboard-inset', activeKeyboard.signal);
         }
@@ -227,14 +268,13 @@ export async function showMessageScreen(dmId = null, showScreenFn = null) {
     showLoading(false);
 
     // 一覧はスナップショットがあれば即描画済み。無ければ（または古いので）裏で更新する。
-    void refreshThreadList({ isCurrent });
+    void refreshThreadList();
 }
 
 function handleRealtimeEvent(event) {
     if (!event || typeof event !== 'object' || !activeApp) return;
     if (event.type === 'dm_reconnected') {
-        const epoch = screenEpoch;
-        void refreshThreadList({ isCurrent: () => epoch === screenEpoch && snapshotOwner === getCurrentUser()?.id });
+        void refreshThreadList();
         void activeApp.thread?.reconnect();
         return;
     }
@@ -271,21 +311,22 @@ function handleListEvent(event) {
     applyListEvent(event);
     if ((!thread && event.type === 'dm_message') || (event.type === 'dm_message_deleted'
             && String(thread?.latest_message?.id) === String(event.message_id))) {
-        const epoch = screenEpoch;
         clearTimeout(listRefreshTimer);
         listRefreshTimer = setTimeout(() => {
-            void refreshThreadList({ isCurrent: () => screenEpoch === epoch && snapshotOwner === getCurrentUser()?.id });
+            void refreshThreadList();
         }, 300);
     }
 }
 
-async function refreshThreadList({ isCurrent }) {
-    if (listRefresh || !activeApp || !isCurrent()) return;
+async function refreshThreadList() {
+    if (listRefresh || !isDmAppAlive()) return;
+    const appRef = activeApp;
     const request = { events: [], unreadRevision: dmUnreadRevision() };
     listRefresh = request;
     try {
         const payload = await createMessageApi().listThreads({ limit: THREAD_PAGE, offset: 0 });
-        if (!isCurrent() || !activeApp) return;
+        // 一覧のマウント中はスレッドを切り替えても同じアプリのまま更新を反映する。
+        if (activeApp !== appRef || !isDmAppAlive()) return;
         const dms = Array.isArray(payload?.dm) ? payload.dm : [];
         listSnapshot.hasMore = dms.length >= THREAD_PAGE;
         listSnapshot.loaded = true;
@@ -299,7 +340,7 @@ async function refreshThreadList({ isCurrent }) {
         activeApp.thread?.refreshPrefs();
         void updateNavAndSidebars();
     } catch (error) {
-        if (isCurrent() && !listSnapshot.loaded) handlersErrorToast(error);
+        if (activeApp === appRef && isDmAppAlive() && !listSnapshot.loaded) handlersErrorToast(error);
     } finally {
         if (listRefresh === request) listRefresh = null;
     }
