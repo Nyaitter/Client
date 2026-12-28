@@ -86,9 +86,12 @@ async function openClient(t, hash, width = 390, engine = 'chromium') {
             json = { lists };
         }
         if (api === '/lists/subscriptions') json = { lists: [] };
+        if (api === '/lists/news') json = { ...lists[0], owner_id: author.id, is_private: false, subscribed: true, member_count: 1 };
+        if (api === '/users/18') json = { user: author };
+        if (api === '/lists/news/timeline') json = { posts };
         if (api === '/lists/added') {
             if (method === 'PATCH') Object.assign(lists[1], data);
-            json = lists[1];
+            json = { ...lists[1], member_count: members.size };
         }
         if (api === '/lists/added/members') json = { member_ids: [...members] };
         if (api === '/lists/added/members/18') {
@@ -204,17 +207,89 @@ test('More contains Lists and Analytics with distinct icons, and Lists supports 
 
     await screen.getByRole('button', { name: 'Create list' }).click();
     await answerDialog(page, 'Weekend');
+    const header = page.locator('#page-header');
+    const account = header.locator('#account-button');
+    await account.waitFor();
+    async function checkBackHeader() {
+        await header.getByRole('link', { name: 'Back', exact: true }).waitFor();
+        await account.waitFor({ state: 'hidden' });
+    }
+    async function pullToRefresh(api) {
+        await page.locator('html.pull-to-refresh-enabled').waitFor();
+        const cdp = await page.context().newCDPSession(page);
+        try {
+            const refreshed = page.waitForResponse(response => new URL(response.url()).pathname === '/fixture-api' + api);
+            const before = requests.filter(request => request.api === api).length;
+            for (const [type, points] of [
+                ['touchStart', [{ x: 180, y: 300 }]],
+                ...Array.from({ length: 10 }, (_, index) => ['touchMove', [{ x: 180, y: 315 + index * 15 }]]),
+                ['touchEnd', []],
+            ]) {
+                await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points });
+            }
+            await refreshed;
+            assert.equal(requests.filter(request => request.api === api).length, before + 1);
+        } finally {
+            await cdp.detach();
+        }
+    }
+
+    await pullToRefresh('/lists');
+    await screen.getByRole('button', { name: 'Find lists by user' }).click();
+    await page.getByRole('searchbox', { name: 'Search users' }).fill('author');
+    await page.getByRole('dialog').getByRole('link', { name: /Author/ }).click();
+    await page.waitForURL('**/#lists/user/18');
+    await checkBackHeader();
+    await header.getByRole('link', { name: 'Back', exact: true }).click();
     await screen.getByRole('link', { name: 'Weekend' }).click();
-    await screen.getByRole('button', { name: 'Make public' }).click();
-    await screen.getByRole('button', { name: 'Make private' }).waitFor();
-    await screen.getByText('Members', { exact: true }).click();
-    await screen.getByRole('button', { name: 'Add member' }).click();
-    await answerDialog(page, 'author');
-    await screen.getByRole('button', { name: 'Author' }).click();
-    await screen.getByRole('button', { name: 'Remove member' }).waitFor();
-    assert.ok(requests.some(({ api, query }) => api === '/users/search' && query.q === 'author'));
+    await checkBackHeader();
+    await screen.getByText('Saved post 1', { exact: true }).waitFor();
+    assert.equal(await screen.getByRole('button', { name: /^(Rename|Make public|Delete|Add member)$/ }).count(), 0);
+    assert.ok(!requests.some(({ api }) => api === '/lists/added/members'));
+    await pullToRefresh('/lists/added/timeline');
     await screen.getByRole('button', { name: 'More', exact: true }).click();
     await screen.getByText('Saved post 2', { exact: true }).waitFor();
+
+    await screen.getByRole('heading', { name: 'Weekend Private' }).waitFor();
+    assert.equal(await header.getByText('Weekend').count(), 0);
+    await screen.getByRole('link', { name: 'Viewer @viewer#0017' }).waitFor();
+    await screen.getByRole('link', { name: '0 Members' }).click();
+    await page.waitForURL('**/#lists/added/members');
+    await checkBackHeader();
+    await screen.getByText('No members yet').waitFor();
+    await header.getByRole('link', { name: 'Back', exact: true }).click();
+    await screen.getByRole('link', { name: 'Edit list' }).click();
+    await page.waitForURL('**/#lists/added/manage');
+    await checkBackHeader();
+    await screen.getByRole('button', { name: 'Rename' }).waitFor();
+    assert.equal(await screen.locator('.post').count(), 0);
+    await screen.getByText('Weekend', { exact: true }).waitFor();
+    const privacy = screen.getByRole('switch', { name: 'Private' });
+    assert.equal(await privacy.isChecked(), true);
+    await screen.locator('.lists-setting-toggle').click();
+    await header.locator('.lists-privacy-badge').filter({ hasText: /^Public$/ }).waitFor();
+    assert.equal(await screen.getByRole('switch', { name: 'Private' }).isChecked(), false);
+    await screen.getByRole('button', { name: 'Delete list' }).waitFor();
+    await screen.getByRole('button', { name: 'Add member' }).click();
+    const picker = page.getByRole('dialog', { name: 'Add member' });
+    await picker.getByRole('searchbox', { name: 'Search users' }).fill('@author');
+    assert.equal(await page.locator('#app-dialog-input').isVisible(), false);
+    await picker.getByText(/^@author/).waitFor();
+    await picker.getByRole('button', { name: 'Add', exact: true }).click();
+    const added = picker.getByRole('button', { name: 'Added', exact: true });
+    await added.waitFor();
+    assert.ok(await added.isDisabled());
+    await picker.getByRole('button', { name: 'Close' }).click();
+    await screen.getByRole('button', { name: 'Remove member' }).waitFor();
+    assert.ok(requests.some(({ api, query }) => api === '/users/search' && query.q === 'author'));
+    await header.getByRole('link', { name: 'Back', exact: true }).click();
+    await screen.getByText('Saved post 1', { exact: true }).waitFor();
+
+    await page.evaluate(() => { location.hash = '#lists/news/manage'; });
+    await page.waitForURL('**/#lists/news');
+    await screen.getByRole('button', { name: 'Unsubscribe' }).waitFor();
+    await screen.getByRole('link', { name: 'Author @author#0018' }).waitFor();
+    assert.equal(await screen.getByRole('link', { name: 'Edit list' }).count(), 0);
 
     await page.evaluate(() => { location.hash = '#messages'; });
     await page.locator('body[data-active-screen="dm-screen"] #dm-screen').waitFor();

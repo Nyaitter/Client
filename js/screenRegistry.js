@@ -124,6 +124,12 @@ export async function refreshScreen(context, showScreen) {
             const match = location.hash.match(/^#dm\/(.+)$/);
             return showDmScreen(match ? decodeURIComponent(match[1]) : null, showScreen);
         }
+        case 'lists': {
+            if (getActiveScreenContext()?.screenId !== 'lists-screen') return;
+            const route = resolveRoute(location.hash, getCurrentUser());
+            if (route?.name === 'lists' && !route.params?.section) return renderRoute(route, showScreen);
+            return;
+        }
         case 'group': {
             if (getActiveScreenContext()?.screenId !== 'groups-screen') return;
             const route = resolveRoute(location.hash, getCurrentUser());

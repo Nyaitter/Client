@@ -11,16 +11,31 @@ function renderChip(user) {
     return `<span class="user-invite-chip"><span class="user-invite-chip-name">${escapeHTML(user.name || `#${user.id}`)}</span> <small>${escapeHTML(getUserDisplayId(user))}</small><button type="button" data-invite-remove="${Number(user.id)}" aria-label="${t('userinvite.deselect_label', { name: escapeHTML(user.name || `#${user.id}`) })}">×</button></span>`;
 }
 
-function renderOption(user) {
-    return `<button type="button" class="user-invite-option" role="option" data-invite-user="${Number(user.id)}"><img ${rankAvatarAttributes(user)} ${userAvatarAttributes(user)} alt=""><span><strong>${escapeHTML(user.name || `#${user.id}`)}</strong><small>${escapeHTML(getUserDisplayId(user))}</small></span></button>`;
+function renderUser(user) {
+    return `<img ${rankAvatarAttributes(user)} ${userAvatarAttributes(user)} alt=""><span><strong>${escapeHTML(user.name || `#${user.id}`)}</strong><small>${escapeHTML(getUserDisplayId(user))}</small></span>`;
 }
 
-export function createUserInvitePicker({ input, suggestions, selected, signal, excludeIds = [], initialUsers = [], emptyText = t('userinvite.empty_text_default'), onChange } = {}) {
+function renderOption(user, action) {
+    const id = Number(user.id);
+    const content = renderUser(user);
+    if (action?.href) {
+        return `<a class="user-invite-option" href="${escapeHTML(action.href(user))}">${content}</a>`;
+    }
+    if (action) {
+        const added = action.isAdded(id);
+        return `<div class="user-invite-option user-invite-action-row">${content}<button type="button" class="nui-button-secondary user-invite-action" data-invite-user="${id}" ${added ? 'disabled' : ''}>${escapeHTML(added ? action.addedLabel : action.label)}</button></div>`;
+    }
+    return `<button type="button" class="user-invite-option" role="option" data-invite-user="${id}">${content}</button>`;
+}
+
+export function createUserInvitePicker({ input, suggestions, selected, signal, excludeIds = [], initialUsers = [], emptyText = t('userinvite.empty_text_default'), onChange, action } = {}) {
     const selectedUsers = new Map();
     const excluded = new Set((excludeIds || []).map(Number));
     const currentUserId = Number(getCurrentUser()?.id);
     let searchTimer;
     let searchVersion = 0;
+    const pending = new Set();
+    signal?.addEventListener('abort', () => clearTimeout(searchTimer), { once: true });
     for (const user of initialUsers || []) if (user && user.id !== undefined) selectedUsers.set(Number(user.id), user);
 
     function renderSelected() {
@@ -40,13 +55,33 @@ export function createUserInvitePicker({ input, suggestions, selected, signal, e
 
     function drawSuggestions(users) {
         if (!suggestions) return;
-        const matches = (users || []).filter((user) => !selectedUsers.has(Number(user.id)) && !excluded.has(Number(user.id)) && Number(user.id) !== currentUserId);
+        const matches = (users || []).filter((user) => !selectedUsers.has(Number(user.id)) && !excluded.has(Number(user.id)) && (action || Number(user.id) !== currentUserId));
         suggestions.innerHTML = matches.length
-            ? matches.map(renderOption).join('')
+            ? matches.map(user => renderOption(user, action)).join('')
             : `<p class="user-invite-empty">${t('userinvite.no_match')}</p>`;
         for (const option of suggestions.querySelectorAll('[data-invite-user]')) {
+            const id = Number(option.dataset.inviteUser);
+            const user = matches.find(item => Number(item.id) === id);
+            if (action) {
+                option.disabled = pending.has(id) || action.isAdded(id);
+                option.onclick = async () => {
+                    if (pending.has(id) || action.isAdded(id)) return;
+                    pending.add(id);
+                    option.disabled = true;
+                    try {
+                        await action.add(user);
+                    } finally {
+                        pending.delete(id);
+                        const current = suggestions.querySelector(`[data-invite-user="${id}"]`);
+                        if (!signal?.aborted && current) {
+                            current.disabled = action.isAdded(id);
+                            current.textContent = current.disabled ? action.addedLabel : action.label;
+                        }
+                    }
+                };
+                continue;
+            }
             option.onclick = () => {
-                const user = matches.find((item) => Number(item.id) === Number(option.dataset.inviteUser));
                 if (user) selectedUsers.set(Number(user.id), user);
                 if (input) input.value = '';
                 suggestions.innerHTML = '';
