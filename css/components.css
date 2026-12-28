@@ -3567,8 +3567,7 @@ button > .follow-sync-spinner {
     gap: 0.5rem;
 }
 
-.collection-actions > select,
-.bookmark-post-tools > select {
+.collection-actions > select {
     width: auto;
     max-width: 100%;
     min-width: 0;
@@ -3761,6 +3760,7 @@ button > .follow-sync-spinner {
 
 .bookmark-folder-toolbar :is(.bookmark-folder-create, .bookmark-folder-manage),
 .bookmark-move-button {
+    position: relative;
     display: inline-grid;
     place-items: center;
     box-sizing: border-box;
@@ -3785,17 +3785,30 @@ button > .follow-sync-spinner {
     min-height: 28px;
 }
 
+:is(.bookmark-folder-create, .bookmark-folder-manage, .bookmark-move-button)::after {
+    content: '';
+    position: absolute;
+    inset: -8px -10px;
+}
+
+.bookmark-folder-create:has(+ .bookmark-folder-manage:not([hidden]))::after {
+    inset-inline-end: -2px;
+}
+
+.bookmark-folder-manage::after {
+    inset-inline-start: -2px;
+}
+
+.bookmark-move-button::after {
+    inset-block: -10px;
+}
+
 .bookmark-folder-toolbar :is(.bookmark-folder-create, .bookmark-folder-manage) svg,
 .bookmark-move-button svg,
 .bookmark-folder-menu-check svg {
     display: block;
     width: 20px;
     height: 20px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.9;
-    stroke-linecap: round;
-    stroke-linejoin: round;
 }
 
 .bookmark-folder-menu {

@@ -192,6 +192,14 @@ for (const width of [390, 1440]) {
         const empty = screen.getByText('This folder has no posts yet');
         await post.waitFor();
 
+        const tapAbove = async button => {
+            const bounds = await button.boundingBox();
+            const point = { x: bounds.x + bounds.width / 2, y: bounds.y - 6 };
+            assert.ok(await button.evaluate((node, { x, y }) => node.contains(document.elementFromPoint(x, y)), point));
+            if (width === 390) await page.touchscreen.tap(point.x, point.y);
+            else await page.mouse.click(point.x, point.y);
+        };
+
         await tab('Unfiled').click();
         await post.waitFor();
         assert.deepEqual(await visiblePosts.evaluateAll(nodes => nodes.map(node => node.dataset.postId)), ['1']);
@@ -200,7 +208,9 @@ for (const width of [390, 1440]) {
         await visiblePosts.getByText('Saved post 2', { exact: true }).waitFor();
         assert.deepEqual(await visiblePosts.evaluateAll(nodes => nodes.map(node => node.dataset.postId)), ['2']);
 
-        await screen.getByRole('button', { name: 'Create folder' }).click();
+        const create = screen.getByRole('button', { name: 'Create folder' });
+        const manage = screen.getByRole('button', { name: 'More' });
+        await tapAbove(create);
         await answerDialog(page, 'Later');
         await tab('Later').click();
         await empty.waitFor();
@@ -220,8 +230,7 @@ for (const width of [390, 1440]) {
             });
         });
         const closed = await layout();
-        const open = () => width === 390 ? trigger.tap() : trigger.click();
-        await open();
+        await tapAbove(trigger);
         await menu.waitFor();
         assert.equal(await menu.evaluate(node => node.matches(':popover-open') && getComputedStyle(node).position === 'fixed'), true);
         assert.equal(await screen.locator('select').count(), 0);
@@ -246,6 +255,7 @@ for (const width of [390, 1440]) {
         assert.ok(await trigger.evaluate(button => button === document.activeElement));
         assert.deepEqual(await layout(), closed, 'Escape changes no card, action row or screen bounds');
 
+        const open = () => width === 390 ? trigger.tap() : trigger.click();
         await open();
         await menu.waitFor();
         await page.locator('#page-title').click();
@@ -274,7 +284,9 @@ for (const width of [390, 1440]) {
         await post.waitFor();
 
         await tab('Later').click();
-        await screen.getByRole('button', { name: 'More' }).click();
+        const accent = await create.evaluate(button => getComputedStyle(button.querySelector('svg')).stroke);
+        assert.equal(await manage.evaluate(button => getComputedStyle(button.querySelector('circle')).fill), accent);
+        await tapAbove(manage);
         await screen.getByRole('menuitem', { name: 'Rename folder' }).click();
         await answerDialog(page, 'Archive');
         await tab('Archive').waitFor();

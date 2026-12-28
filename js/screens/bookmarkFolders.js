@@ -29,7 +29,7 @@ export function mountBookmarkFolders(content, all, search, isCurrent, signal) {
     const manage = element('button', null, 'bookmark-folder-manage');
     manage.type = 'button';
     manage.setAttribute('aria-label', t('nav.more'));
-    manage.innerHTML = ICONS.more;
+    manage.innerHTML = ICONS.more_fill;
     configureMenuButton(manage);
     manage.hidden = true;
 
