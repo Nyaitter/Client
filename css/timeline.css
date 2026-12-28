@@ -68,7 +68,8 @@
         width: max-content;
     }
 
-    #main-screen .group-timeline-tab {
+    #main-screen .group-timeline-tab,
+    #main-screen .list-timeline-tab {
         flex-basis: auto;
     }
 }

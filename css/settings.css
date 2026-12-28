@@ -1704,7 +1704,8 @@ body[data-active-screen="settings-screen"] #content-area { flex: 1; min-height: 
 }
 
 .home-tab-item,
-.home-group-tab-item {
+.home-group-tab-item,
+.home-list-tab-item {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -1718,28 +1719,33 @@ body[data-active-screen="settings-screen"] #content-area { flex: 1; min-height: 
 }
 
 .home-tab-item:active,
-.home-group-tab-item:active {
+.home-group-tab-item:active,
+.home-list-tab-item:active {
     cursor: grabbing;
 }
 
 .home-tab-item.dragging,
-.home-group-tab-item.dragging {
+.home-group-tab-item.dragging,
+.home-list-tab-item.dragging {
     opacity: 0.45;
     transform: scale(0.98);
 }
 
 .home-tab-item.is-touch-dragging,
-.home-group-tab-item.is-touch-dragging {
+.home-group-tab-item.is-touch-dragging,
+.home-list-tab-item.is-touch-dragging {
     position: relative;
     z-index: 1;
 }
 
 .home-tab-item.is-hidden,
-.home-group-tab-item.is-hidden {
+.home-group-tab-item.is-hidden,
+.home-list-tab-item.is-hidden {
     opacity: 0.55;
 }
 
-.home-group-tabs-empty {
+.home-group-tabs-empty,
+.home-list-tabs-empty {
     margin: 0;
     padding: 0.6rem;
     color: var(--secondary-text-color);
@@ -2120,6 +2126,8 @@ body[data-active-screen="settings-screen"] #content-area { flex: 1; min-height: 
 }
 
 [data-nyaitter-ui='nui'] .home-tab-item.nui-list-item,
+[data-nyaitter-ui='nui'] .home-group-tab-item.nui-list-item,
+[data-nyaitter-ui='nui'] .home-list-tab-item.nui-list-item,
 [data-nyaitter-ui='nui'] .side-menu-item.nui-list-item {
     padding: 0.75rem 1rem;
     border: 0.8px solid var(--border-color);
@@ -2141,17 +2149,20 @@ body[data-active-screen="settings-screen"] #content-area { flex: 1; min-height: 
         min-width: 0;
     }
 
-    .home-group-tab-item {
+    .home-group-tab-item,
+    .home-list-tab-item {
         flex-wrap: wrap;
         gap: 0.55rem 0.65rem;
     }
 
-    .home-group-tab-item .home-tab-item-main {
+    .home-group-tab-item .home-tab-item-main,
+    .home-list-tab-item .home-tab-item-main {
         flex: 1 1 100%;
         min-width: 0;
     }
 
-    .home-group-tab-item .home-tab-actions {
+    .home-group-tab-item .home-tab-actions,
+    .home-list-tab-item .home-tab-actions {
         margin-inline-start: auto;
     }
 
