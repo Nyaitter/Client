@@ -5,8 +5,8 @@
   "author": "NyaitterTeam",
   "creator": "NyaitterTeam",
   "repository": "https://github.com/Nyaitter/Client",
-  "api_url": "https://api.nyaitter.jp/",
-  "client_nap": "nyantorusabu/Client",
+  "api_url": "/server",
+  "client_nap": "Nyaitter/Client",
   "default_language": "ja",
   "language_packs": {
     "ja": "/langs/ja.json",
