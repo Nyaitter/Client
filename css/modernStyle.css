@@ -541,8 +541,11 @@ html[data-ui-style="modern"] .modal-overlay.nui-modal-backdrop.modal-animate-lea
 }
 
 @keyframes modern-modal-backdrop-out {
-    from { background-color: var(--nui-scrim); }
-    to { background-color: transparent; }
+    to {
+        background-color: transparent;
+        -webkit-backdrop-filter: blur(0px) saturate(100%);
+        backdrop-filter: blur(0px) saturate(100%);
+    }
 }
 
 /* 幕全体を均一にぼかす。画像ビューアのように面を持たない画面は除く。 */

@@ -125,6 +125,7 @@ export function resetPreviewAnimation(overlay, img) {
     scrimAnimation?.cancel();
     scrimAnimation = null;
     overlay?.style.removeProperty('pointer-events');
+    overlay?.classList.remove('modal-closing');
 }
 
 function animateScrim(overlay, from, to) {
@@ -211,6 +212,7 @@ export function animatePreviewClose(overlay, img, origin, done) {
     resetPreviewAnimation(overlay, img);
     const ticket = generation;
     overlay.style.pointerEvents = 'none';
+    overlay.classList.add('modal-closing');
 
     const to = img.naturalWidth && img.naturalHeight ? originPose(overlay, img, origin) : null;
     const from = heldPose ?? (to ? expandedPose(overlay, img) : null);
