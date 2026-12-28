@@ -68,7 +68,7 @@ const MENU_ICON_KEYS = {
     'community-note-menu-btn': 'book',
     'follow-menu-btn': 'follow', 'mute-menu-btn': 'mute', 'block-menu-btn': 'block', 'report-btn': 'report',
     'moderate-btn': 'shield',
-    'edit-btn': 'edit', 'shadow-btn': 'search_off', 'freeze-btn': 'freeze',
+    'edit-btn': 'edit', 'profile-search-menu-btn': 'explore', 'shadow-btn': 'search_off', 'freeze-btn': 'freeze',
     'delete-btn': 'trash', 'pin-btn': 'pin',
     'reply-control-menu-btn': 'reply_control',
     'report-dm-message-btn': 'report',

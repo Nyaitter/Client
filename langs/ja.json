@@ -1225,6 +1225,7 @@
   "profile.relation_friend": "フレンド",
   "profile.dm_send_title": "メッセージを送信",
   "profile.menu_title": "プロフィールメニュー",
+  "profile.search_posts": "調査する",
   "profile.edit": "プロフィールを編集",
   "profile.load_failed": "プロフィールの読み込みに失敗しました",
   "profile.likes_private": "このユーザーのいいねは非公開です。",

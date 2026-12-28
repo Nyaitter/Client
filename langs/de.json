@@ -1371,6 +1371,7 @@
   "profile.relation_friend": "Freund",
   "profile.dm_send_title": "Eine Nachricht senden",
   "profile.menu_title": "Profilmenü",
+  "profile.search_posts": "Beiträge suchen",
   "profile.edit": "Profil bearbeiten",
   "profile.load_failed": "Das Profil konnte nicht geladen werden",
   "profile.likes_private": "Die Likes dieses Nutzers sind privat.",

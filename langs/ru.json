@@ -1371,6 +1371,7 @@
   "profile.relation_friend": "Друг",
   "profile.dm_send_title": "Отправить сообщение",
   "profile.menu_title": "Меню профиля",
+  "profile.search_posts": "Поиск публикаций",
   "profile.edit": "Изменить профиль",
   "profile.load_failed": "Не удалось загрузить профиль",
   "profile.likes_private": "Лайки этого пользователя приватны.",

@@ -1187,6 +1187,7 @@
   "profile.relation_friend": "Amigo",
   "profile.dm_send_title": "Enviar un mensaje",
   "profile.menu_title": "Menú del perfil",
+  "profile.search_posts": "Buscar publicaciones",
   "profile.edit": "Editar perfil",
   "profile.load_failed": "No se pudo cargar el perfil",
   "profile.likes_private": "Los me gusta de este usuario son privados.",

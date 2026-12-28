@@ -1371,6 +1371,7 @@
   "profile.relation_friend": "صديق",
   "profile.dm_send_title": "إرسال رسالة",
   "profile.menu_title": "قائمة الملف الشخصي",
+  "profile.search_posts": "بحث في المنشورات",
   "profile.edit": "تعديل الملف الشخصي",
   "profile.load_failed": "فشل تحميل الملف الشخصي",
   "profile.likes_private": "إعجابات هذا المستخدم خاصة.",

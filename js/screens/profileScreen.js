@@ -46,7 +46,6 @@ const openModerationModal = async (...args) => (await loadAdminScreen()).openMod
 import { getEmoji } from '../modules/format.js';
 import { renderNyarkDown } from '../modules/nyarkdown.js';
 import {
-    loadOwnReactionPosts,
     loadPostsWithPagination,
     privateSectionNoticeHtml,
     bindPaginationOptionsToRoute,
@@ -54,7 +53,7 @@ import {
     incrementRouterGeneration,
 } from '../modules/pagination.js';
 import { loadUsersWithPagination } from '../modules/userPagination.js';
-import { closeScopedListSearch, loadScopedList } from '../modules/scopedListSearch.js';
+import { openPostSearch } from '../utils/postSearchOptions.js';
 import { animateTabContentSwitch } from '../modules/tabSwipe.js';
 import {
     getScrollRouteKey,
@@ -92,6 +91,7 @@ import {
 let activeProfilePullRefreshUser = null;
 
 let profileScrollCleanup = null;
+const profileFollowListRequests = new WeakMap();
 let profileMorph = null;
 
 function clampProgress(value) {
@@ -856,33 +856,6 @@ export async function showProfileScreen(userId, subpage = 'posts', showScreenFn 
                     updateRelationLabel();
                 };
                 actionsContainer.appendChild(followButton);
-
-                const menuButton = document.createElement('button');
-                menuButton.type = 'button';
-                menuButton.className = 'profile-menu-button dm-button';
-                menuButton.innerHTML = ICONS.more;
-                menuButton.title = t('profile.menu_title');
-                menuButton.setAttribute('aria-label', t('profile.menu_title'));
-                menuButton.onclick = (e) => {
-                    e.stopPropagation();
-                    openProfileMenu(user, menuButton);
-                };
-                actionsContainer.appendChild(menuButton);
-            }
-        } else if (getCurrentUser() && isCurrentUserProfile(user)) {
-            const actionsContainer = profileHeader.querySelector('#profile-actions');
-            if (actionsContainer) {
-                const menuButton = document.createElement('button');
-                menuButton.type = 'button';
-                menuButton.className = 'profile-menu-button dm-button';
-                menuButton.innerHTML = ICONS.more;
-                menuButton.title = t('profile.menu_title');
-                menuButton.setAttribute('aria-label', t('profile.menu_title'));
-                menuButton.onclick = (e) => {
-                    e.stopPropagation();
-                    openProfileMenu(user, menuButton);
-                };
-                actionsContainer.appendChild(menuButton);
             }
         } else if (!getCurrentUser()) {
             const actionsContainer = profileHeader.querySelector('#profile-actions');
@@ -894,6 +867,17 @@ export async function showProfileScreen(userId, subpage = 'posts', showScreenFn 
                 actionsContainer.appendChild(followButton);
             }
         }
+        const menuButton = document.createElement('button');
+        menuButton.type = 'button';
+        menuButton.className = 'profile-menu-button dm-button';
+        menuButton.innerHTML = ICONS.more;
+        menuButton.title = t('profile.menu_title');
+        menuButton.setAttribute('aria-label', menuButton.title);
+        menuButton.onclick = (event) => {
+            event.stopPropagation();
+            openProfileMenu(user, menuButton);
+        };
+        profileHeader.querySelector('#profile-actions').append(menuButton);
         updateRelationLabel();
 
         profileGroupsState = {
@@ -950,14 +934,22 @@ export async function loadProfileTabContent(user, subpage, options = {}) {
 
     setIsLoadingMore(false);
     if (getPostLoadObserver()) getPostLoadObserver().disconnect();
-    closeScopedListSearch(contentDiv);
+    profileFollowListRequests.get(contentDiv)?.abort();
+    profileFollowListRequests.delete(contentDiv);
     contentDiv.innerHTML = '';
 
     const isFollowListActive =
         subpage === 'following' || subpage === 'followers' || subpage === 'friends';
-    const followSearchTrigger = DOM.pageHeaderMain.querySelector('.profile-follow-search-button');
-    const canSearchFollowList = isFollowListActive && user.visibility?.[subpage] === 'public';
-    if (followSearchTrigger) followSearchTrigger.hidden = !canSearchFollowList;
+    document.getElementById('profile-menu')?.remove();
+    const menuButton = document.querySelector('#profile-header .profile-menu-button, #page-header .profile-menu-button');
+    if (menuButton) {
+        const actions = isFollowListActive
+            ? DOM.pageHeaderMain.querySelector('.header-with-back-button')
+            : profileHeader.querySelector('#profile-actions');
+        actions?.append(menuButton);
+        const canSearch = !isFollowListActive && Boolean(profilePostSearch(user, subpage));
+        menuButton.classList.toggle('hidden', !getCurrentUser() && !canSearch);
+    }
 
     profileHeader.classList.toggle('hidden', isFollowListActive);
     profileTabs.classList.toggle('hidden', isFollowListActive);
@@ -1042,15 +1034,10 @@ export async function loadProfileTabContent(user, subpage, options = {}) {
                     contentDiv.innerHTML = privateSectionNoticeHtml(`profile.${subpage}_private`);
                     break;
                 }
-                const viewerId = getCurrentUser()?.id;
-                const own = viewerId != null && isCurrentUserProfile(user);
-                await loadScopedList(contentDiv, own ? loadOwnReactionPosts : loadPostsWithPagination, subpage, {
+                await loadPostsWithPagination(contentDiv, subpage, {
                     userId: user.id,
                     pageCache: getProfilePostPageCache(user.id, subpage),
-                    isCurrent: () => getCurrentUser()?.id === viewerId,
                     signal,
-                }, {
-                    prepareQuery: own ? undefined : value => value.normalize('NFKC').trim(),
                 });
                 break;
             }
@@ -1061,13 +1048,19 @@ export async function loadProfileTabContent(user, subpage, options = {}) {
                     contentDiv.innerHTML = privateSectionNoticeHtml(`profile.${subpage}_private`);
                     break;
                 }
+                if (!contentDiv.isConnected || signal?.aborted) break;
                 const viewerId = getCurrentUser()?.id;
-                await loadScopedList(contentDiv, loadUsersWithPagination, subpage === 'following' ? 'follows' : subpage, {
+                const request = new AbortController();
+                profileFollowListRequests.set(contentDiv, request);
+                const abort = () => request.abort();
+                signal?.addEventListener('abort', abort, { once: true });
+                request.signal.addEventListener('abort', () => signal?.removeEventListener('abort', abort), { once: true });
+                await loadUsersWithPagination(contentDiv, subpage === 'following' ? 'follows' : subpage, {
                     userId: user.id,
                     pageCache: getUserPageCache(`${viewerId ?? 'guest'}:profile-users:${user.id}:${subpage}`),
                     isCurrent: () => getCurrentUser()?.id === viewerId,
-                    signal,
-                }, { trigger: followSearchTrigger });
+                    signal: request.signal,
+                });
                 break;
             }
             case 'media': {
@@ -1259,12 +1252,46 @@ export async function loadMediaGrid(container, options = {}) {
     await loadMore();
 }
 
+function profilePostSearch(user, tab) {
+    if (user.account_state === 'frozen') return null;
+    if (tab === 'likes' || tab === 'stars') {
+        if (user.visibility?.[tab] !== 'public') return null;
+        return {
+            query: '',
+            options: {
+                liked: tab === 'likes',
+                bookmarked: tab === 'stars',
+                reaction_user_id: isCurrentUserProfile(user) ? undefined : user.id,
+            },
+        };
+    }
+    if (user.relationship?.profile_blocks_viewer
+        || (user.lock && !isCurrentUserProfile(user)
+            && !(user.follows_viewer && userIdListIncludes(getCurrentUser()?.follow, user.id)))) return null;
+    return { query: `from:#${user.id} ` };
+}
+
 export function openProfileMenu(targetUser, triggerElement) {
     document.getElementById('profile-menu')?.remove();
 
     const menu = document.createElement('div');
     menu.id = 'profile-menu';
     menu.className = 'post-menu is-visible';
+
+    const content = document.getElementById('profile-content');
+    const postSearch = content.classList.contains('profile-follow-list') ? null : profilePostSearch(targetUser, currentProfileTab);
+    if (postSearch) {
+        const searchButton = document.createElement('button');
+        searchButton.type = 'button';
+        searchButton.className = 'profile-search-menu-btn';
+        searchButton.textContent = t('profile.search_posts');
+        searchButton.onclick = () => {
+            menu.remove();
+            openPostSearch(postSearch.query, postSearch.options);
+        };
+        menu.appendChild(searchButton);
+    }
+
 
     if (isCurrentUserProfile(targetUser)) {
         const editBtn = document.createElement('button');
@@ -1277,7 +1304,7 @@ export function openProfileMenu(targetUser, triggerElement) {
         menu.appendChild(editBtn);
     }
 
-    if (!isCurrentUserProfile(targetUser)) {
+    if (getCurrentUser() && !isCurrentUserProfile(targetUser)) {
         const isMuted = targetUser.is_muted === true
             || userIdListIncludes(getCurrentUser()?.mute, targetUser.id);
         const muteBtn = document.createElement('button');
@@ -1574,7 +1601,6 @@ async function setUserNotificationMode(targetUser, mode, trigger) {
 }
 
 export function renderHeader() {
-    const search = escapeHTML(t('nav.search_placeholder'));
     DOM.pageHeaderMain.innerHTML = `
         <div class="header-with-back-button">
             <button class="header-back-btn" data-action="history-back" aria-label="${t('admin.back_label')}">${ICONS.back}</button>
@@ -1582,9 +1608,7 @@ export function renderHeader() {
                 <div id="page-title-main">${t('nav.profile')}</div>
                 <small id="page-title-sub"></small>
             </h2>
-            <button type="button" class="profile-follow-search-button scoped-list-header-search-button scoped-list-search-toggle" aria-label="${search}" title="${search}" hidden>${ICONS.explore}</button>
         </div>`;
-    DOM.pageHeaderMain.querySelector('.profile-follow-search-button').firstElementChild?.setAttribute('aria-hidden', 'true');
 }
 
 function bindProfileTabButtons(container, user) {
