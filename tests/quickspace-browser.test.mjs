@@ -7,17 +7,18 @@ import { pathToFileURL } from 'node:url';
 const deps = process.env.NYAITTER_BROWSER_DEPS || '/workspace/nyaitter-tasks/browser-deps';
 const origin = 'http://127.0.0.1:18521';
 const viewer = {
-    id: 17, name: 'Viewer', handle_id: 'viewer',
+    id: 17, name: 'Viewer', handle_id: 'viewer', admin: true,
     settings: { theme: 'light', ui_style: 'modern' },
     notice: [],
 };
 const author = { id: 18, name: 'Author', handle_id: 'author' };
 const posts = [1, 2].map((id) => ({
     id,
-    content: 'Timeline post ' + id,
+    content: id === 1 ? 'Timeline post 1 #にゃん' : 'Timeline post ' + id,
     author,
     user: author,
     created_at: '2026-12-27T00:00:00Z',
+    ...(id === 1 ? { group_id: 'grp1', group: { id: 'grp1', name: 'ねこグループ' } } : {}),
 }));
 const notification = {
     id: 91,
@@ -111,6 +112,19 @@ async function openClient(t, { width = 1920, height = 1080, hash = '', search = 
             json = { posts, context: { users: [author, viewer] }, has_more: false };
         }
         if (api === '/users/presence') json = {};
+        if (api === '/groups' || api.startsWith('/groups?')) json = { groups: [{ id: 'grp1', name: 'ねこグループ', visibility: 'open', member_count: 3 }] };
+        if (api === '/groups/mine') json = { groups: [{ id: 'grp1', name: 'ねこグループ' }] };
+        if (api === '/groups/grp1') json = { group: { id: 'grp1', name: 'ねこグループ', description: '猫の話題', visibility: 'open', member_count: 3, membership: { status: 'active', role: 'member' } } };
+        if (api === '/groups/grp1/posts') json = { posts, context: { users: [author] }, has_more: false };
+        if (api === '/lists') json = { lists: [{ id: 'news', name: 'ニュースリスト', owner_id: 18, member_count: 2 }] };
+        if (api === '/lists/subscriptions') json = { lists: [] };
+        if (api === '/lists/news') json = { id: 'news', name: 'ニュースリスト', owner_id: 18, is_private: false, member_count: 2, owner: author };
+        if (api === '/lists/news/timeline') json = { posts, context: { users: [author] }, has_more: false };
+        if (api === '/calls/stages') json = { stages: [{ id: '11111111-1111-1111-1111-111111111111', name: '夜の雑談ステージ', owner_id: 18, status: 'live' }] };
+        if (api === '/calls/stages/11111111-1111-1111-1111-111111111111') json = { stage: { id: '11111111-1111-1111-1111-111111111111', name: '夜の雑談ステージ', owner_id: 18, status: 'live', description: '雑談' }, role: 'audience', participants: [], host: author };
+        if (api === '/reports/assigned') json = { reports: [{ id: 5, status: 'assigned', assignment_type: 'report', target_kind: 'user', description: 'スパムの疑い', target_snapshot: { subjectUser: author } }] };
+        if (api === '/reports/5') json = { report: { id: 5, status: 'assigned', assignment_type: 'report', target_kind: 'user', description: 'スパムの疑い', target_snapshot: { subjectUser: author } } };
+
         return route.fulfill({ json });
     });
 
@@ -241,5 +255,102 @@ test('QuickSpace stays hidden on a mobile viewport', {
     await page.goto(origin + '/#settings/ui');
     await page.locator('#settings-screen').waitFor();
     assert.equal(await page.locator('.settings-quickspace').isVisible(), false);
+    assert.deepEqual(errors, []);
+});
+
+const stageId = '11111111-1111-1111-1111-111111111111';
+const group = {
+    id: 'grp1', name: 'ねこグループ', description: '猫の話題', visibility: 'open',
+    member_count: 3, membership: { status: 'active', role: 'member' },
+};
+const list = { id: 'news', name: 'ニュースリスト', owner_id: 18, is_private: false, member_count: 2, owner: author };
+const stage = { id: stageId, name: '夜の雑談ステージ', owner_id: 18, status: 'live', description: '雑談' };
+const report = {
+    id: 5, status: 'assigned', assignment_type: 'report', target_kind: 'user',
+    description: 'スパムの疑い', target_snapshot: { subjectUser: author },
+};
+
+async function openTargetClient(t, { detail = true } = {}) {
+    const opened = await openClient(t, { width: 1440, height: 900 });
+    const { page } = opened;
+    await page.evaluate((detailEnabled) => {
+        localStorage.setItem('nyaitter-quickspace', '1');
+        localStorage.setItem('nyaitter-quickspace-detail', detailEnabled ? '1' : '0');
+    }, detail);
+    await page.reload();
+    await page.locator('#timeline .post').first().waitFor();
+    return opened;
+}
+
+test('QuickSpace opens detail screens reached from posts and from their index screens', {
+    skip: !deps, timeout: 120_000,
+}, async (t) => {
+    const { page, errors } = await openTargetClient(t);
+    await page.locator('#quickspace').waitFor({ state: 'visible' });
+
+    await page.locator('#timeline .group-post-indicator').click();
+    await page.waitForFunction(() => document.getElementById('quickspace')?.dataset.source === 'detail');
+    assert.equal(new URL(page.url()).hash === '#' || new URL(page.url()).hash === '', true);
+    const frame = page.frameLocator('#quickspace iframe');
+    await frame.getByText('ねこグループ').first().waitFor();
+    assert.match(await page.locator('#quickspace iframe').getAttribute('src'), /#group\/grp1/);
+
+    await frame.locator('.post a[href^="#profile/"]').first().click();
+    await frame.locator('#profile-screen:not(.hidden), #profile-header').first().waitFor();
+    await frame.locator('.header-back-btn').first().click();
+    await frame.getByText('ねこグループ').first().waitFor();
+
+    await page.goto(origin + '/#');
+    await page.locator('#timeline a[href^="#search/"]').first().click();
+    await page.waitForFunction(() => document.getElementById('quickspace')?.dataset.source === 'detail');
+    assert.equal(new URL(page.url()).hash === '#' || new URL(page.url()).hash === '', true);
+    await page.frameLocator('#quickspace iframe').getByText('にゃん').first().waitFor();
+
+    await page.goto(origin + '/#groups');
+    await page.locator('a.nui-list-link[href="#group/grp1"]').first().click();
+    await page.waitForFunction(() => document.getElementById('quickspace')?.dataset.source === 'detail');
+    assert.equal(new URL(page.url()).hash, '#groups');
+
+    await page.goto(origin + '/#lists');
+    await page.locator('a[href="#lists/news"]').first().click();
+    await page.waitForFunction(() => document.getElementById('quickspace')?.dataset.source === 'detail');
+    assert.equal(new URL(page.url()).hash, '#lists');
+    await page.frameLocator('#quickspace iframe').getByText('ニュースリスト').first().waitFor();
+
+    await page.goto(origin + '/#stages');
+    await page.locator('a.mcs-stage-card-main').first().click();
+    await page.waitForFunction(() => document.getElementById('quickspace')?.dataset.source === 'detail');
+    assert.equal(new URL(page.url()).hash, '#stages');
+    await page.frameLocator('#quickspace iframe').getByText('夜の雑談ステージ').first().waitFor();
+
+    await page.goto(origin + '/#admin/reports');
+    await page.locator('[data-action="open-admin-report"]').first().click();
+    await page.waitForFunction(() => document.getElementById('quickspace')?.dataset.source === 'detail');
+    assert.equal(new URL(page.url()).hash, '#admin/reports');
+    const requestFrame = page.frameLocator('#quickspace iframe');
+    await requestFrame.getByText('リクエスト #5').first().waitFor();
+    await requestFrame.locator('.header-back-btn').first().click();
+    await requestFrame.getByText('対応待ち').first().waitFor();
+    assert.equal(new URL(page.url()).hash, '#admin/reports');
+    assert.equal(await page.locator('#quickspace').getAttribute('data-source'), 'detail');
+
+    await page.goto(origin + '/#groups');
+    await page.locator('#left-nav a.nav-item[href="#groups"]').click();
+    assert.equal(new URL(page.url()).hash, '#groups');
+    assert.deepEqual(errors, []);
+});
+
+test('QuickSpace detail toggle off leaves group and request navigation in the main pane', {
+    skip: !deps, timeout: 90_000,
+}, async (t) => {
+    const { page, errors } = await openTargetClient(t, { detail: false });
+    await page.locator('#timeline .group-post-indicator').click();
+    await page.waitForFunction(() => location.hash === '#group/grp1');
+    assert.equal(await page.locator('#quickspace').getAttribute('data-source'), 'empty');
+
+    await page.goto(origin + '/#admin/reports');
+    await page.locator('[data-action="open-admin-report"]').first().click();
+    await page.waitForFunction(() => location.hash === '#admin/reports/5');
+    assert.equal(await page.locator('#quickspace').getAttribute('data-source'), 'empty');
     assert.deepEqual(errors, []);
 });

@@ -1,0 +1,1 @@
+export { startup_37_0 as animateTabContentSwitch, startup_37_1 as beginTabScroll, startup_37_2 as endTabScroll, startup_37_3 as getTabKeyFromButton, startup_37_4 as initTabGroup, startup_37_5 as scrollTabIntoCenter, startup_37_6 as setupTabSwipeNavigation, startup_37_7 as triggerTabSwipeAnimation } from './startup.js';
