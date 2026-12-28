@@ -1371,6 +1371,8 @@
   "profile.relation_friend": "친구",
   "profile.dm_send_title": "메시지 보내기",
   "profile.menu_title": "프로필 메뉴",
+  "profile.search_posts": "게시물 검색",
+  "profile.search_people": "사용자 검색",
   "profile.edit": "프로필 수정",
   "profile.load_failed": "프로필을 불러올 수 없습니다",
   "profile.likes_private": "이 사용자의 좋아요는 비공개입니다.",

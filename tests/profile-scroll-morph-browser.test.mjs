@@ -90,6 +90,13 @@ function handleApi(req, res, url, fixture) {
     if (path === '/auth/me') return json(res, { user: current });
     if (path === '/auth/providers') return json(res, { providers: [], guestBrowsingAllowed: true });
     if (path === '/auth/accounts') return json(res, { accounts: [{ user: current }] });
+    if (path === '/posts/page' && url.searchParams.get('mode') === 'search') {
+        const query = url.searchParams.get('q') || '';
+        const author = Number(/^from:#(\d+)/.exec(query)?.[1]);
+        const matches = author === other.id || url.searchParams.has('liked') || url.searchParams.has('bookmarked')
+            ? feed.slice(query.includes('本文') ? 1 : 0, 2) : [];
+        return json(res, { posts: matches, has_more: false, next_cursor: null });
+    }
     if (path === '/posts/page' || path === '/posts/recommended' || path === '/posts/trending') {
         return json(res, { posts: feed, has_more: false, next_cursor: null, context: { users: Object.values(known) } });
     }
@@ -99,9 +106,19 @@ function handleApi(req, res, url, fixture) {
         const ids = (url.searchParams.get('ids') || '').split(',').map(Number).filter(Boolean);
         return json(res, { users: ids.map((id) => known[id]).filter(Boolean) });
     }
+    const section = /^\/users\/\d+\/(likes|stars|follows|following|followers|friends)$/.exec(path)?.[1];
+    if (section) {
+        const pagination = { has_more: false, next_cursor: null, search_applied: url.searchParams.has('q') };
+        if (section === 'likes' || section === 'stars') {
+            return json(res, { ...pagination, posts: pagination.search_applied ? feed.slice(1, 2) : feed });
+        }
+        return json(res, { ...pagination, [section]: pagination.search_applied ? [other] : [current, other] });
+    }
     if (path.startsWith('/users/') && /^\d+$/.test(path.split('/')[2] || '')) {
         const id = Number(path.split('/')[2]);
-        return json(res, { user: known[id] || other });
+        const profile = known[id] || other;
+        const header = fixture.banner ? { header_image: `http://${req.headers.host}/logo.webp` } : {};
+        return json(res, { user: { ...profile, ...header } });
     }
     if (path === '/notifications' || path.startsWith('/notifications')) return json(res, { notifications: [], unread_count: 0 });
     if (path === '/dm') return json(res, { dm: [], members: [] });
@@ -144,8 +161,9 @@ async function openProfile(t, origin, options = {}) {
         viewport,
         locale: 'ja-JP',
         colorScheme: 'light',
-        isMobile: true,
-        hasTouch: true,
+        isMobile: viewport.width <= 544,
+        hasTouch: viewport.width <= 544,
+        reducedMotion: options.reducedMotion,
     });
     t.after(() => context.close());
     await context.route('**/*', (route) => {
@@ -436,3 +454,221 @@ test('long profile names and handles stay clipped inside the mobile header', {
         }
     }
 });
+
+async function centerClick(page, button) {
+    const { x, y, width, height } = await button.boundingBox();
+    await page.mouse.click(x + width / 2, y + height / 2);
+}
+
+async function checkProfileControls(page) {
+    const controls = await page.locator('#page-header .header-back-btn, #profile-actions button').evaluateAll(buttons =>
+        buttons.map(button => {
+            const { left, right, top, bottom, width, height } = button.getBoundingClientRect();
+            const icon = button.querySelector('svg')?.getBoundingClientRect();
+            const x = left + width / 2;
+            const y = top + height / 2;
+            const hit = document.elementFromPoint(x, y)?.closest('button');
+            return {
+                left, right, top, bottom,
+                hit: hit?.className,
+                clickable: hit === button,
+                centered: !icon || (Math.abs(x - icon.left - icon.width / 2) < 1 && Math.abs(y - icon.top - icon.height / 2) < 1),
+            };
+        }));
+    assert.equal(controls.length, 5);
+    for (const [index, button] of controls.entries()) {
+        assert.ok(button.clickable && button.centered, JSON.stringify(button));
+        for (const other of controls.slice(index + 1)) {
+            assert.ok(button.right <= other.left || other.right <= button.left
+                || button.bottom <= other.top || other.bottom <= button.top, 'profile buttons must be separated');
+        }
+    }
+}
+
+function readLayout(page, selectors) {
+    return page.evaluate(selectors => selectors.map(selector => {
+        const { top, height } = document.querySelector(selector).getBoundingClientRect();
+        return { top, height };
+    }), selectors);
+}
+
+function searchRequest(page, condition) {
+    return page.waitForRequest(request => condition(new URL(request.url())));
+}
+
+for (const style of ['modern', 'nyax']) {
+    for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
+        test(`profile and reaction search at ${viewport.width}px in ${style}`, { timeout: 60_000 }, async (t) => {
+            const viewer = {
+                ...me, star: [300, 301], like: [300, 301],
+                settings: { ...me.settings, ui_style: style },
+            };
+            const profile = { ...peer, visibility: { ...peer.visibility, friends: 'private' } };
+            const origin = await startClient(t, { me: viewer, peer: profile, posts, banner: true });
+            const page = await openProfile(t, origin, { viewport, reducedMotion: 'reduce' });
+            page.setDefaultTimeout(8000);
+            page.setDefaultNavigationTimeout(8000);
+            assert.equal(await page.locator('html').getAttribute('data-ui-style'), style);
+
+            const trigger = page.locator('#profile-header .profile-menu-button, #page-header .profile-menu-button');
+            const searchItem = page.getByRole('button', { name: '調査する', exact: true });
+            const searchInput = page.locator('#search-input');
+            const advanced = page.locator('.advanced-search-button');
+            const dialog = page.locator('.advanced-search-modal');
+            async function openProfileSearch() {
+                await trigger.click();
+                await searchItem.waitFor();
+                assert.equal(await searchItem.locator('.menu-item-icon svg').count(), 1);
+                await searchItem.click();
+            }
+            async function openAdvanced() {
+                await advanced.waitFor();
+                await centerClick(page, advanced);
+                await dialog.waitFor();
+            }
+            async function checkSearchFocus(query) {
+                await searchInput.waitFor();
+                assert.deepEqual(await searchInput.evaluate(el => [el.value, el.selectionEnd, el === document.activeElement]),
+                    [query, query.length, true]);
+            }
+
+            assert.equal(await page.locator('#page-header button, #profile-actions button').filter({ visible: true }).count(), 5);
+            assert.equal(await page.locator('.profile-follow-search-button, #profile-content form[role="search"], #profile-content .scoped-list-search-toggle').count(), 0);
+            await checkProfileControls(page);
+            const layout = ['#page-header', '#profile-tabs', '#profile-content .post'];
+            const beforeMenu = await readLayout(page, layout);
+            await centerClick(page, trigger);
+            await searchItem.waitFor();
+            assert.deepEqual(await readLayout(page, layout), beforeMenu);
+            await centerClick(page, searchItem);
+            await page.waitForURL(url => url.hash === '#search/from%3A%236%20');
+            await checkSearchFocus('from:#6 ');
+            assert.equal(await page.locator('#profile-menu').count(), 0);
+            const authorSearch = searchRequest(page, url => url.searchParams.get('q') === 'from:#6 本文');
+            await searchInput.pressSequentially('本文');
+            await searchInput.press('Enter');
+            await authorSearch;
+            const searchResults = page.locator('#search-results-content');
+            await searchResults.getByText('プロフィール投稿 2 の本文です。スクロールできる長さにします。', { exact: true }).waitFor();
+            assert.equal(await searchResults.locator('.post').count(), 1);
+
+            await openAdvanced();
+            assert.equal(await dialog.locator('[name="from"]').inputValue(), '#6');
+            await dialog.locator('[name="keywords"]').press('Tab');
+            const checkbox = dialog.locator('[name="excludeFrom"]');
+            await checkbox.focus();
+            await checkbox.press('Space');
+            assert.equal(await checkbox.isChecked(), true);
+            assert.deepEqual(await checkbox.evaluate(el => {
+                const style = getComputedStyle(el);
+                return [style.appearance, style.outlineStyle, getComputedStyle(el, '::before').content];
+            }), ['none', 'solid', '""']);
+            const keywords = dialog.locator('[name="keywords"]');
+            await keywords.focus();
+            const accent = await keywords.evaluate(el => {
+                const swatch = document.createElement('span');
+                swatch.style.borderTopColor = 'var(--primary-color)';
+                el.parentElement.append(swatch);
+                const color = getComputedStyle(swatch).borderTopColor;
+                swatch.remove();
+                return color;
+            });
+            await page.waitForFunction(color => {
+                const input = document.querySelector('.advanced-search-modal [name="keywords"]');
+                const style = getComputedStyle(input);
+                return input.matches(':focus') && style.outlineStyle === 'none'
+                    && style.boxShadow === 'none' && style.borderTopColor === color;
+            }, accent, { timeout: 3000 });
+
+            for (const [route, filter] of [['bookmarks', 'bookmarked'], ['likes', 'liked']]) {
+                await page.goto(origin + `/?view=${route}#${route}`);
+                const headerSearch = page.locator('#page-header .reaction-search-button');
+                await headerSearch.waitFor();
+                await centerClick(page, headerSearch);
+                await page.waitForURL(url => url.hash === `#search/?${filter}=1`);
+                await checkSearchFocus('');
+                const scopedRequest = searchRequest(page, url =>
+                    url.searchParams.get(filter) === '1' && url.searchParams.get('q') === '本文');
+                await searchInput.fill('本文');
+                await searchInput.press('Enter');
+                await scopedRequest;
+                await openAdvanced();
+                assert.equal(await dialog.locator(`[name="${filter}"]`).isChecked(), true);
+            }
+
+            for (const [tab, filter] of [['likes', 'liked'], ['stars', 'bookmarked']]) {
+                await page.goto(origin + `/?view=profile-${tab}#profile/6/${tab}`);
+                await page.locator(`#profile-tabs [data-tab="${tab}"].active`).waitFor();
+                assert.equal(await page.locator('#profile-content form[role="search"]').count(), 0);
+                await scrollTo(page, 0);
+                await openProfileSearch();
+                await page.waitForURL(url => url.hash === `#search/?${filter}=1&reaction_user_id=6`);
+                const peerRequest = searchRequest(page, url =>
+                    url.pathname.endsWith('/users/6/' + tab) && url.searchParams.get('q') === '本文');
+                await searchInput.fill('本文');
+                await searchInput.press('Enter');
+                await peerRequest;
+                await openAdvanced();
+                assert.equal(await dialog.locator(`[name="${filter}"]`).isChecked(), true);
+            }
+
+            await page.goto(origin + '/?view=followers#profile/6/followers');
+            await page.locator('#profile-sub-tabs-container').waitFor();
+            await page.locator('#profile-content .scoped-list-results .profile-card').first().waitFor();
+            const followLayout = ['#page-header', '#profile-sub-tabs-container', '#profile-content .scoped-list-results .profile-card'];
+            await scrollTo(page, 0);
+            await page.evaluate(() => document.fonts.ready);
+            const beforeFollowSearch = await readLayout(page, followLayout);
+            const tip = page.locator('#profile-content .scoped-list-search-form');
+            await openProfileSearch();
+            await tip.waitFor();
+            assert.deepEqual(await readLayout(page, followLayout), beforeFollowSearch);
+            const input = tip.getByRole('searchbox');
+            const measureTip = () => input.evaluate(el => {
+                const form = el.form;
+                const styles = getComputedStyle(el);
+                const { width, height } = form.getBoundingClientRect();
+                return { position: getComputedStyle(form).position, width, height,
+                    input: [styles.appearance, styles.borderTopWidth, styles.outlineStyle, styles.boxShadow, styles.backgroundColor] };
+            });
+            const focusedTip = await measureTip();
+            assert.equal(focusedTip.position, 'fixed');
+            assert.equal(focusedTip.height, 40);
+            assert.ok(focusedTip.width <= 320);
+            assert.deepEqual(focusedTip.input, ['none', '0px', 'none', 'none', 'rgba(0, 0, 0, 0)']);
+            await input.press('Tab');
+            await input.press('Tab');
+            assert.deepEqual(await measureTip(), focusedTip);
+            await centerClick(page, tip.getByRole('button', { name: '閉じる' }));
+            await tip.waitFor({ state: 'hidden' });
+            assert.deepEqual(await readLayout(page, followLayout), beforeFollowSearch);
+
+            await openProfileSearch();
+            await tip.waitFor();
+            await centerClick(page, page.locator('#page-header h2'));
+            await tip.waitFor({ state: 'hidden' });
+            await openProfileSearch();
+            await tip.waitFor();
+            const peopleSearch = searchRequest(page, url =>
+                url.pathname.endsWith('/users/6/followers') && url.searchParams.get('q') === 'あおい');
+            await input.fill('あおい');
+            await input.press('Enter');
+            await peopleSearch;
+            await input.press('Escape');
+            await tip.waitFor({ state: 'hidden' });
+
+            await page.goto(origin + '/?view=friends#profile/6/friends');
+            await page.locator('#profile-sub-tabs-container [data-sub-tab="friends"].active').waitFor();
+            await tip.waitFor({ state: 'detached' });
+            await centerClick(page, trigger);
+            await page.locator('#profile-menu').waitFor();
+            assert.equal(await searchItem.count(), 0);
+
+            await page.goto(origin + '/#profile/1');
+            await page.locator('#profile-header .profile-identity h2', { hasText: viewer.name }).waitFor();
+            await openProfileSearch();
+            await page.waitForURL(url => url.hash === '#search/from%3A%231%20');
+            await checkSearchFocus('from:#1 ');
+        });
+    }
+}

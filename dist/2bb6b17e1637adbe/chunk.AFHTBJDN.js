@@ -1,1 +1,0 @@
-export { startup_34_0 as a, startup_34_1 as b, startup_34_2 as c, startup_34_3 as d, startup_34_4 as e, startup_34_5 as f, startup_34_6 as g, startup_34_7 as h, startup_34_8 as i, startup_34_9 as j } from './startup.js';

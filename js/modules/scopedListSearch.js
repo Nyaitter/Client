@@ -1,9 +1,9 @@
-import { ICONS } from '../icons.js';
+import { ICONS, svgIcon } from '../icons.js';
+import { positionElementRelativeToAnchor, trackAnchoredElement } from '../utils/anchorPosition.js';
 import { guardSearchFormComposition } from '../utils/searchIme.js';
 import { t } from './i18n.js';
 
 const activeSearches = new WeakMap();
-let nextFormId = 0;
 
 function normalize(value) {
     return String(value ?? '').normalize('NFKC').toLowerCase().trim();
@@ -27,65 +27,64 @@ export async function fetchProfileSearchPage(section, { userId, scopedQuery, sig
 }
 
 export function closeScopedListSearch(container) {
-    activeSearches.get(container)?.();
+    activeSearches.get(container)?.abort();
 }
 
-export function loadScopedList(container, load, type, options = {}, { trigger, initialState, saveState, prepareQuery = normalize } = {}) {
+export function openScopedListSearch(container, trigger) {
+    activeSearches.get(container)?.open(trigger);
+}
+
+export function loadScopedList(container, load, type, options = {}) {
     if (!container?.isConnected || options.signal?.aborted) return;
     closeScopedListSearch(container);
 
-    const toolbar = document.createElement('div');
-    toolbar.className = 'scoped-list-search';
     const searchLabel = t('nav.search_placeholder');
-    const button = trigger || document.createElement('button');
-    if (!trigger) {
-        button.className = 'nui-button-secondary scoped-list-search-toggle';
-        button.type = 'button';
-        button.innerHTML = ICONS.explore;
-        button.firstElementChild?.setAttribute('aria-hidden', 'true');
-        button.append(searchLabel);
-        toolbar.append(button);
-    }
-
     const form = document.createElement('form');
     form.className = 'scoped-list-search-form';
-    form.id = `scoped-list-search-${++nextFormId}`;
+    form.hidden = true;
+    form.popover = 'manual';
     form.setAttribute('role', 'search');
-    button.setAttribute('aria-controls', form.id);
 
     const input = document.createElement('input');
-    input.className = 'nui-input';
     input.type = 'search';
+    input.enterKeyHint = 'search';
     input.placeholder = searchLabel;
     input.setAttribute('aria-label', searchLabel);
 
     const submit = document.createElement('button');
-    submit.className = 'nui-button-secondary';
     submit.type = 'submit';
-    submit.textContent = searchLabel;
+    submit.innerHTML = ICONS.explore;
+    submit.setAttribute('aria-label', searchLabel);
 
     const close = document.createElement('button');
-    close.className = 'nui-button-secondary';
     close.type = 'button';
-    close.textContent = t('common.close');
+    close.innerHTML = svgIcon('<path d="m6 6 12 12M18 6 6 18"/>', undefined, true);
+    close.setAttribute('aria-label', t('common.close'));
 
-    form.append(input, submit, close);
-    toolbar.append(form);
+    form.append(submit, input, close);
 
     const results = document.createElement('div');
     results.className = 'scoped-list-results';
-    container.replaceChildren(toolbar, results);
+    container.replaceChildren(form, results);
 
     let currentQuery = null;
     let currentRequest;
+    let overlay;
+    let opener;
+    function hide() {
+        overlay?.abort();
+        overlay = null;
+        form.hidePopover?.();
+        form.hidden = true;
+    }
     const abort = () => {
+        hide();
         currentRequest?.abort();
-        button.removeEventListener('click', toggle);
         options.signal?.removeEventListener('abort', abort);
         activeSearches.delete(container);
     };
     options.signal?.addEventListener('abort', abort, { once: true });
-    activeSearches.set(container, abort);
+    activeSearches.set(container, { abort, open });
 
     function run(query) {
         if (query === currentQuery || !results.isConnected || options.signal?.aborted) return;
@@ -101,42 +100,39 @@ export function loadScopedList(container, load, type, options = {}, { trigger, i
         });
     }
 
-    function setOpen(open) {
-        form.hidden = !open;
-        if (trigger) toolbar.hidden = !open;
-        else button.hidden = open;
-        button.setAttribute('aria-expanded', String(open));
-    }
-
     const isIme = guardSearchFormComposition(form);
     form.addEventListener('submit', (e) => {
         e.preventDefault();
-        saveState?.({ open: true, query: input.value.trim() });
-        void run(prepareQuery(input.value));
+        void run(normalize(input.value));
     });
-    const dismiss = () => {
-        setOpen(false);
-        input.value = '';
-        saveState?.(null);
-        button.focus();
-        void run('');
-    };
-    form.addEventListener('keydown', (e) => {
-        if (e.key !== 'Escape' || isIme(e)) return;
-        e.preventDefault();
-        e.stopPropagation();
-        dismiss();
-    });
-    close.addEventListener('click', dismiss);
 
-    function toggle() {
-        if (!form.hidden) return dismiss();
-        setOpen(true);
-        saveState?.({ open: true, query: input.value });
-        input.focus();
+    function dismiss(restoreFocus) {
+        hide();
+        input.value = '';
+        if (restoreFocus) opener?.focus({ preventScroll: true });
+        void run('');
     }
-    button.addEventListener('click', toggle);
-    if (initialState?.open) input.value = initialState.query || '';
-    setOpen(Boolean(initialState?.open));
-    return run(prepareQuery(input.value));
+    close.addEventListener('click', () => dismiss(true));
+
+    function open(trigger) {
+        if (!form.hidden || !trigger?.isConnected) return;
+        opener = trigger;
+        form.hidden = false;
+        form.showPopover?.();
+        overlay = new AbortController();
+        const { signal } = overlay;
+        trackAnchoredElement(() => positionElementRelativeToAnchor(form, trigger, { useFixed: true, margin: 12 }), signal);
+        document.addEventListener('pointerdown', (event) => {
+            if (!form.contains(event.target)) dismiss(false);
+        }, { capture: true, signal });
+        document.addEventListener('keydown', (event) => {
+            if (event.key !== 'Escape' || isIme(event)) return;
+            event.preventDefault();
+            event.stopPropagation();
+            dismiss(true);
+        }, { capture: true, signal });
+        input.focus({ preventScroll: true });
+    }
+
+    return run('');
 }

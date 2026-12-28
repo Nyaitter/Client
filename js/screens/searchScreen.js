@@ -1,5 +1,5 @@
 
-import { postSearchParams, searchHash } from '../utils/postSearchOptions.js';
+import { postSearchParams, searchHash, takePostSearchFocus } from '../utils/postSearchOptions.js';
 import { t } from '../modules/i18n.js';
 
 import { DOM } from '../dom.js';
@@ -53,7 +53,8 @@ export async function showSearchResults(query, tab = 'posts', showScreenFn = nul
     activePostSearch = postSearchParams(options);
     activeSearchQuery = query;
     activeSearchEntry = getScrollRouteKey(window.location.hash, 'posts');
-    renderSearchHeader(query, tab, getEmoji(escapeHTML(query)));
+    const focus = takePostSearchFocus(window.location.hash);
+    renderSearchHeader(query, tab, getEmoji(escapeHTML(query.trimEnd())), activePostSearch);
 
     const searchInput = document.getElementById('search-input');
     let isComposing = () => false;
@@ -82,11 +83,14 @@ export async function showSearchResults(query, tab = 'posts', showScreenFn = nul
     });
 
     showScreenCompat('search-results-screen', showScreenFn);
-
+    if (focus && searchInput?.isConnected) {
+        searchInput.focus({ preventScroll: true });
+        searchInput.setSelectionRange(query.length, query.length);
+    }
 
     const context = getActiveScreenContext();
     const viewerId = getCurrentUser()?.id;
-    if ((activePostSearch.liked || activePostSearch.bookmarked) && viewerId != null) {
+    if ((activePostSearch.liked || activePostSearch.bookmarked) && !activePostSearch.reaction_user_id && viewerId != null) {
         const entry = activeSearchEntry;
         if (!restoreHistory) clearReactionSearchPageCache(viewerId, entry);
         context?.addCleanup(() => retireReactionSearchPageCache(viewerId, entry));
@@ -198,7 +202,8 @@ export async function loadSearchTabContent(query, tab) {
             isCurrent,
         });
     } else {
-        const reactionOnly = activePostSearch.liked || activePostSearch.bookmarked;
+        const reactionUserId = activePostSearch.reaction_user_id;
+        const reactionOnly = !reactionUserId && (activePostSearch.liked || activePostSearch.bookmarked);
         if (reactionOnly && viewerId == null) {
             contentDiv.innerHTML = `<p class="nui-empty-text">${escapeHTML(t('common.login_required'))}</p>`;
             if (isCurrent()) showLoading(false);
@@ -232,9 +237,12 @@ export async function loadSearchTabContent(query, tab) {
         const postResultsContainer = document.createElement('div');
         contentDiv.appendChild(postResultsContainer);
         const userScope = viewerId ?? 'guest';
-        await loadPostsWithPagination(postResultsContainer, 'search', {
+        const type = reactionUserId ? (activePostSearch.liked ? 'likes' : 'stars') : 'search';
+        await loadPostsWithPagination(postResultsContainer, type, {
             query,
-            postSearch: hasPostSearch ? activePostSearch : null,
+            userId: reactionUserId,
+            scopedQuery: reactionUserId ? query : undefined,
+            postSearch: hasPostSearch && !reactionUserId ? activePostSearch : null,
             pageCache: reactionOnly ? getReactionSearchPageCache(viewerId, activeSearchEntry) : getAuxiliaryPostPageCache(
                 hasPostSearch ? `${userScope}:search:filtered:${searchHash(query, activePostSearch)}` : `${userScope}:search:posts:${query}`,
             ),
@@ -342,23 +350,23 @@ export function bindAdvancedSearch(header, context, options = {}) {
         modal.setAttribute('aria-labelledby', 'advanced-search-title');
         modal.innerHTML = `<section class="modal-content nui-modal advanced-search-modal" data-nui="modal" style="width: min(496px, calc(100% - 2rem));">
             <header class="advanced-search-heading"><h2 id="advanced-search-title" class="nui-modal-title">${t('advsearch.title')}</h2><button type="button" class="advanced-search-close" aria-label="${t('common.close')}">×</button></header>
-            <form class="advanced-search-form nui-form">
+            <form class="advanced-search-form">
                 <div class="advanced-search-fields">
-                    <label>${t('advsearch.keywords_label')}<input name="keywords" type="text" class="nui-input" placeholder="${t('advsearch.keywords_placeholder')}" autocomplete="off"></label>
-                    <label>${t('advsearch.phrase_label')}<input name="phrase" type="text" class="nui-input" placeholder="${t('advsearch.phrase_placeholder')}" autocomplete="off"></label>
-                    <fieldset><legend>${t('advsearch.author_legend')}</legend><label>${t('advsearch.author_label')}<input name="from" type="text" class="nui-input" placeholder="${t('advsearch.author_placeholder')}" autocomplete="off"></label><label class="advanced-search-checkbox"><input name="excludeFrom" type="checkbox"><span>${t('advsearch.exclude_author')}</span></label></fieldset>
-                    <fieldset><legend>${t('advsearch.date_legend')} <small>UTC</small></legend><label>${t('advsearch.date_range_label')}<select name="dateMode" class="nui-input"><option value="any">${t('advsearch.date_any')}</option><option value="day">${t('advsearch.date_specific_day')}</option><option value="range">${t('advsearch.date_range_option')}</option></select></label>
-                        <label data-search-date="day" hidden>${t('advsearch.date_day_label')}<input name="at" type="date" class="nui-input"></label>
-                        <div class="advanced-search-date-range" data-search-date="range" hidden><label>${t('advsearch.date_since')}<input name="since" type="date" class="nui-input"></label><label>${t('advsearch.date_until')}<input name="until" type="date" class="nui-input"></label></div>
+                    <label>${t('advsearch.keywords_label')}<input name="keywords" type="text" placeholder="${t('advsearch.keywords_placeholder')}" autocomplete="off"></label>
+                    <label>${t('advsearch.phrase_label')}<input name="phrase" type="text" placeholder="${t('advsearch.phrase_placeholder')}" autocomplete="off"></label>
+                    <fieldset><legend>${t('advsearch.author_legend')}</legend><label>${t('advsearch.author_label')}<input name="from" type="text" placeholder="${t('advsearch.author_placeholder')}" autocomplete="off"></label><label class="advanced-search-checkbox"><input name="excludeFrom" type="checkbox"><span>${t('advsearch.exclude_author')}</span></label></fieldset>
+                    <fieldset><legend>${t('advsearch.date_legend')} <small>UTC</small></legend><label>${t('advsearch.date_range_label')}<select name="dateMode"><option value="any">${t('advsearch.date_any')}</option><option value="day">${t('advsearch.date_specific_day')}</option><option value="range">${t('advsearch.date_range_option')}</option></select></label>
+                        <label data-search-date="day" hidden>${t('advsearch.date_day_label')}<input name="at" type="date"></label>
+                        <div class="advanced-search-date-range" data-search-date="range" hidden><label>${t('advsearch.date_since')}<input name="since" type="date"></label><label>${t('advsearch.date_until')}<input name="until" type="date"></label></div>
                     </fieldset>
                     <fieldset class="advanced-search-filters"><legend>${t('advsearch.content_legend')}</legend>
-                        <label>${t('advsearch.media_label')}<select name="media" class="nui-input"><option value="">${t('advsearch.date_any')}</option><option value="include">${t('advsearch.media_include')}</option><option value="exclude">${t('advsearch.media_exclude')}</option></select></label>
-                        <label>${t('advsearch.links_label')}<select name="links" class="nui-input"><option value="">${t('advsearch.date_any')}</option><option value="include">${t('advsearch.links_include')}</option><option value="exclude">${t('advsearch.links_exclude')}</option></select></label>
-                        ${getCurrentUser() ? `<label class="advanced-search-checkbox"><input name="liked" type="checkbox"><span>${t('advsearch.liked')}</span></label>
+                        <label>${t('advsearch.media_label')}<select name="media"><option value="">${t('advsearch.date_any')}</option><option value="include">${t('advsearch.media_include')}</option><option value="exclude">${t('advsearch.media_exclude')}</option></select></label>
+                        <label>${t('advsearch.links_label')}<select name="links"><option value="">${t('advsearch.date_any')}</option><option value="include">${t('advsearch.links_include')}</option><option value="exclude">${t('advsearch.links_exclude')}</option></select></label>
+                        ${getCurrentUser() || options.reaction_user_id ? `<label class="advanced-search-checkbox"><input name="liked" type="checkbox"><span>${t('advsearch.liked')}</span></label>
                         <label class="advanced-search-checkbox"><input name="bookmarked" type="checkbox"><span>${t('advsearch.bookmarked')}</span></label>` : ''}
-                        <label class="advanced-search-kind">${t('advsearch.kind_label')}<select name="kind" class="nui-input"><option value="">${t('timeline.tab.all')}</option><option value="reply">${t('advsearch.kind_reply')}</option><option value="quote">${t('advsearch.kind_quote')}</option><option value="repost">${t('advsearch.kind_repost')}</option><option value="-reply">${t('advsearch.kind_exclude_reply')}</option><option value="-quote">${t('advsearch.kind_exclude_quote')}</option><option value="-repost">${t('advsearch.kind_exclude_repost')}</option></select></label>
+                        <label class="advanced-search-kind">${t('advsearch.kind_label')}<select name="kind"><option value="">${t('timeline.tab.all')}</option><option value="reply">${t('advsearch.kind_reply')}</option><option value="quote">${t('advsearch.kind_quote')}</option><option value="repost">${t('advsearch.kind_repost')}</option><option value="-reply">${t('advsearch.kind_exclude_reply')}</option><option value="-quote">${t('advsearch.kind_exclude_quote')}</option><option value="-repost">${t('advsearch.kind_exclude_repost')}</option></select></label>
                     </fieldset>
-                    <label>${t('advsearch.order')}<select name="order" class="nui-input"><option value="latest">${t('profile.sort_latest')}</option><option value="oldest">${t('profile.sort_oldest')}</option><option value="recommended">${t('timeline.tab.recommended')}</option></select></label>
+                    ${options.reaction_user_id ? '' : `<label>${t('advsearch.order')}<select name="order"><option value="latest">${t('profile.sort_latest')}</option><option value="oldest">${t('profile.sort_oldest')}</option><option value="recommended">${t('timeline.tab.recommended')}</option></select></label>`}
                     <p class="advanced-search-error" role="alert" hidden></p>
                 </div>
                 <footer class="advanced-search-actions"><button type="button" class="nui-button-secondary" data-search-cancel>${t('common.cancel')}</button><button type="submit" class="nui-button settings-primary-button">${t('settings.account.search_button')}</button></footer>
@@ -373,8 +381,12 @@ export function bindAdvancedSearch(header, context, options = {}) {
             if (input.type === 'checkbox') input.checked = Boolean(value);
             else input.value = value;
         }
+        if (options.reaction_user_id) {
+            form.elements.liked.disabled = true;
+            form.elements.bookmarked.disabled = true;
+        }
         let explicitOrder = Boolean(options.order);
-        form.elements.order.addEventListener('change', () => { explicitOrder = true; });
+        form.elements.order?.addEventListener('change', () => { explicitOrder = true; });
         const readValues = () => Object.fromEntries([...form.elements].filter(input => input.name).map(input => [input.name, input.type === 'checkbox' ? input.checked : input.value]));
         const updateDates = () => {
             form.elements.at.required = form.elements.dateMode.value === 'day';
@@ -414,7 +426,7 @@ export function bindAdvancedSearch(header, context, options = {}) {
             const values = readValues();
             const query = buildAdvancedSearch(values);
             const error = modal.querySelector('.advanced-search-error');
-            const filters = postSearchParams({
+            const filters = options.reaction_user_id ? options : postSearchParams({
                 liked: values.liked,
                 bookmarked: values.bookmarked,
                 order: explicitOrder || values.liked || values.bookmarked ? values.order : null,
@@ -443,13 +455,17 @@ export function bindAdvancedSearch(header, context, options = {}) {
 
 const GROUP_VISIBILITIES = new Set(['open', 'open_invite', 'private', 'invite']);
 
-export function renderSearchHeader(query, tab, title) {
+export function renderSearchHeader(query, tab, title, options = {}) {
+    const heading = title ? t('searchview.results_title', { query: title })
+        : options.liked ? t('nav.likes')
+        : options.bookmarked ? t('nav.stars')
+        : t('settings.search.results');
     DOM.pageHeaderMain.innerHTML = `
         <div class="header-search-bar">
-            <input type="search" id="search-input" class="nui-input" placeholder="${t('settings.account.search_button')}" aria-label="${t('settings.account.search_button')}">
+            <input type="search" id="search-input" class="nui-input" enterkeyhint="search" placeholder="${t('settings.account.search_button')}" aria-label="${t('settings.account.search_button')}">
             ${renderAdvancedSearchButton()}
         </div>
-        <h2 id="page-title">${title ? t('searchview.results_title', { query: title }) : t('settings.search.results')}</h2>
+        <h2 id="page-title">${heading}</h2>
         <div class="search-tabs nui-tabs" id="search-tabs-container" data-nui="tabs">
             <button type="button" class="tab-button nui-tab ${tab === 'posts' ? 'active is-active' : ''}" data-search-tab="posts">${t('composer.submit')}</button>
             <button type="button" class="tab-button nui-tab ${tab === 'users' ? 'active is-active' : ''}" data-search-tab="users">${t('post.user_fallback')}</button>

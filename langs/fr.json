@@ -1371,6 +1371,8 @@
   "profile.relation_friend": "Ami",
   "profile.dm_send_title": "Envoyer un message",
   "profile.menu_title": "Menu du profil",
+  "profile.search_posts": "Rechercher des publications",
+  "profile.search_people": "Rechercher des personnes",
   "profile.edit": "Modifier le profil",
   "profile.load_failed": "Échec du chargement du profil",
   "profile.likes_private": "Les mentions J'aime de cet utilisateur sont privées.",

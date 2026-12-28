@@ -6,7 +6,7 @@ import { ICONS } from '../icons.js';
 import '../iconsExtra.js';
 import { appendCollectionPage, bindCollectionAction, collectionButton, element } from './collectionView.js';
 
-export function mountBookmarkFolders(content, all, search, isCurrent) {
+export function mountBookmarkFolders(content, all, isCurrent) {
     const api = globalThis.NyaitterClientInstance.bookmarkFolders;
     const toolbar = element('div', null, 'bookmark-folder-toolbar');
     const tabs = element('div', null, 'bookmark-folder-tabs');
@@ -167,7 +167,6 @@ export function mountBookmarkFolders(content, all, search, isCurrent) {
         retry.hidden = true;
         const showingAll = id === '';
         all.hidden = !showingAll;
-        search?.classList.remove('hidden');
         const folderSelected = folders.some(folder => String(folder.id) === id);
         manage.hidden = !folderSelected;
         closeMenu();

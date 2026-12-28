@@ -1225,6 +1225,8 @@
   "profile.relation_friend": "Friend",
   "profile.dm_send_title": "Send a message",
   "profile.menu_title": "Profile menu",
+  "profile.search_posts": "Search posts",
+  "profile.search_people": "Search people",
   "profile.edit": "Edit profile",
   "profile.load_failed": "Failed to load the profile",
   "profile.likes_private": "This user's likes are private.",
