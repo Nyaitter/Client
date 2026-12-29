@@ -452,9 +452,7 @@ export async function showMainScreen(showScreenFn) {
             void switchTimelineTab(getCurrentTimelineTab(), { forceRefresh: true });
         }
     }, { signal: screenSignal });
-    setupTimelinePullToRefresh(async () => {
-        await switchTimelineTab(getCurrentTimelineTab(), { forceRefresh: true });
-    });
+    setupTimelinePullToRefresh(() => refreshTimelineInPlace({ tab: getCurrentTimelineTab() }));
     updateRealtimeTimelineIndicator();
     applyDataSaverButtonState();
 
@@ -826,6 +824,8 @@ async function refreshForyouHead() {
 }
 
 let timelineInPlaceInFlight = false;
+let timelineInPlaceQueuedTab = null;
+let timelineInPlacePromise = null;
 
 function timelineFetchTarget(tab) {
     const groupId = parseGroupTimelineTab(tab);
@@ -917,6 +917,60 @@ function createTimelineGapElement({ cursor, tab, type, options, viewerId, contai
 
 // 一覧を消さずに先頭の最新分だけ取得し、まだ表示していない新着を上に重ねる。
 // PTR やタブの再タップで使う。既存の一覧がなければ通常の読み直しに戻す。
+async function refreshTimelineInPlaceOnce(tabAtStart) {
+    const container = DOM.timeline;
+    const request = timelineRequest;
+    const viewerId = getCurrentUser()?.id;
+    const signal = getActiveScreenContext()?.signal;
+    const { type, options } = timelineFetchTarget(tabAtStart);
+    let page;
+    try {
+        page = await fetchOptimizedPostPage(
+            type,
+            { ...options, signal },
+            0,
+            null,
+        );
+    } catch (_) {
+        return false;
+    }
+    if (request !== timelineRequest || viewerId !== getCurrentUser()?.id
+        || getCurrentTimelineTab() !== tabAtStart || (window.location.hash || '#') !== '#'
+        || document.body.dataset.activeScreen !== 'main-screen' || !container?.isConnected) {
+        return false;
+    }
+    for (const user of page?.context?.users || []) cacheUser(user);
+    const fresh = filterBlockedPosts(page?.posts || []);
+    const displayedIds = new Set([...container.querySelectorAll('.post[data-post-id]')]
+        .map((element) => Number(element.dataset.postId)));
+    const { posts: newPosts, connected } = selectLeadingNewPosts(fresh, displayedIds);
+    if (newPosts.length === 0) return true;
+
+    const oldFirst = container.querySelector(':scope > .post[data-post-id]');
+    const inserted = await insertPostsAtTimelineTop(newPosts, {
+        isCurrent: () => viewerId === getCurrentUser()?.id
+            && getCurrentTimelineTab() === tabAtStart
+            && (window.location.hash || '#') === '#'
+            && document.body.dataset.activeScreen === 'main-screen',
+    });
+    if (inserted > 0) {
+        syncRealtimeTimelineCache(newPosts, page?.context?.users || [], tabAtStart);
+        clearRealtimeTimelineUpdate(tabAtStart);
+        if (!connected && page?.hasMore && page?.nextCursor && oldFirst?.parentElement === container) {
+            const gap = createTimelineGapElement({
+                cursor: page.nextCursor,
+                tab: tabAtStart,
+                type,
+                options,
+                viewerId,
+                container,
+            });
+            oldFirst.before(gap);
+        }
+    }
+    return true;
+}
+
 export async function refreshTimelineInPlace({ tab = getCurrentTimelineTab() } = {}) {
     const container = DOM.timeline;
     const onHome = document.body.dataset.activeScreen === 'main-screen'
@@ -926,64 +980,33 @@ export async function refreshTimelineInPlace({ tab = getCurrentTimelineTab() } =
         await switchTimelineTab(tab, { forceRefresh: true, resetScroll: false });
         return false;
     }
-    if (timelineInPlaceInFlight) return false;
-
-    const request = timelineRequest;
-    const viewerId = getCurrentUser()?.id;
-    const tabAtStart = tab;
-    const signal = getActiveScreenContext()?.signal;
-    const { type, options } = timelineFetchTarget(tabAtStart);
-    timelineInPlaceInFlight = true;
-    try {
-        let page;
-        try {
-            page = await fetchOptimizedPostPage(
-                type,
-                { ...options, signal },
-                0,
-                null,
-            );
-        } catch (_) {
-            return false;
-        }
-        if (request !== timelineRequest || viewerId !== getCurrentUser()?.id
-            || getCurrentTimelineTab() !== tabAtStart || (window.location.hash || '#') !== '#'
-            || document.body.dataset.activeScreen !== 'main-screen' || !container.isConnected) {
-            return false;
-        }
-        for (const user of page?.context?.users || []) cacheUser(user);
-        const fresh = filterBlockedPosts(page?.posts || []);
-        const displayedIds = new Set([...container.querySelectorAll('.post[data-post-id]')]
-            .map((element) => Number(element.dataset.postId)));
-        const { posts: newPosts, connected } = selectLeadingNewPosts(fresh, displayedIds);
-        if (newPosts.length === 0) return true;
-
-        const oldFirst = container.querySelector(':scope > .post[data-post-id]');
-        const inserted = await insertPostsAtTimelineTop(newPosts, {
-            isCurrent: () => viewerId === getCurrentUser()?.id
-                && getCurrentTimelineTab() === tabAtStart
-                && (window.location.hash || '#') === '#'
-                && document.body.dataset.activeScreen === 'main-screen',
-        });
-        if (inserted > 0) {
-            syncRealtimeTimelineCache(newPosts, page?.context?.users || [], tabAtStart);
-            clearRealtimeTimelineUpdate(tabAtStart);
-            if (!connected && page?.hasMore && page?.nextCursor && oldFirst?.parentElement === container) {
-                const gap = createTimelineGapElement({
-                    cursor: page.nextCursor,
-                    tab: tabAtStart,
-                    type,
-                    options,
-                    viewerId,
-                    container,
-                });
-                oldFirst.before(gap);
-            }
-        }
-        return true;
-    } finally {
-        timelineInPlaceInFlight = false;
+    if (timelineInPlaceInFlight) {
+        timelineInPlaceQueuedTab = tab;
+        return timelineInPlacePromise;
     }
+
+    timelineInPlaceInFlight = true;
+    timelineInPlaceQueuedTab = null;
+    const run = async () => {
+        let nextTab = tab;
+        let completed = true;
+        while (nextTab) {
+            timelineInPlaceQueuedTab = null;
+            const tabAtStart = nextTab;
+            nextTab = null;
+            const ok = await refreshTimelineInPlaceOnce(tabAtStart);
+            completed = ok && completed;
+            const queued = timelineInPlaceQueuedTab;
+            if (queued && queued === getCurrentTimelineTab()) nextTab = queued;
+        }
+        return completed;
+    };
+    timelineInPlacePromise = run().finally(() => {
+        timelineInPlaceInFlight = false;
+        timelineInPlaceQueuedTab = null;
+        timelineInPlacePromise = null;
+    });
+    return timelineInPlacePromise;
 }
 
 function mergeTimelineUsers(...lists) {

@@ -75,6 +75,27 @@ export function getOfflineTimeline(viewerId, key) {
         : undefined;
 }
 
+export function removeOfflineTimelinePost(postId) {
+    const targetId = String(postId);
+    const data = read();
+    if (!Array.isArray(data.tabs)) return;
+    let changed = false;
+    const tabs = data.tabs.map((tab) => {
+        const posts = Array.isArray(tab?.posts)
+            ? tab.posts.filter((post) => String(post?.id) !== targetId)
+            : tab?.posts;
+        const realtimeIds = Array.isArray(tab?.realtimeIds)
+            ? tab.realtimeIds.filter((id) => String(id) !== targetId)
+            : tab?.realtimeIds;
+        if (posts === tab?.posts && realtimeIds === tab?.realtimeIds) return tab;
+        changed = true;
+        const next = { ...tab, posts };
+        if (realtimeIds !== undefined) next.realtimeIds = realtimeIds;
+        return next;
+    });
+    if (changed) write({ ...data, tabs });
+}
+
 export function getOfflineTimelineGroups(viewerId) {
     const { viewer, tabs = [] } = read();
     if (viewerId == null || viewer?.id !== viewerId) return [];

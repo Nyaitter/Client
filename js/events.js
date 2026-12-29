@@ -47,6 +47,8 @@ import {
     handleMuteMenuToggle,
     openReplyControlModal,
     preloadPostInteractions,
+    preparePostMenuOpen,
+    closePostMenu,
 } from './modules/posts.js';
 const openDmManageModal = async (id) => (await import('./modules/dmModals.js')).openDmManageModal(id);
 // 通知の表示まわりは通知画面か通知の操作でだけ必要なため、使う時点で読み込む。
@@ -77,6 +79,7 @@ let lastPressDistance = 0;
 
 function adjustPostMenuPosition(menu, menuButton) {
     if (!menu) return;
+    preparePostMenuOpen(menu);
     menu.style.inset = '';
     menu.classList.add('post-menu-popover', 'is-visible');
     if (!menuButton) return;
@@ -104,18 +107,15 @@ function adjustPostMenuPosition(menu, menuButton) {
 }
 
 function closePostMenus() {
-    const menus = document.querySelectorAll('.post-menu.is-visible');
-    for (const menu of menus) {
-        menu.classList.remove('is-visible', 'post-menu-popover');
-        menu.style.inset = '';
-    }
+    const menus = document.querySelectorAll('.post-menu.is-visible:not(.is-closing)');
+    for (const menu of menus) closePostMenu(menu);
     return menus.length > 0;
 }
 
 function togglePostMenu(menu, button) {
     if (!menu) return;
     decorateMenuButtons(menu);
-    const visible = menu.classList.contains('is-visible');
+    const visible = menu.classList.contains('is-visible') && !menu.classList.contains('is-closing');
     closePostMenus();
     if (!visible) adjustPostMenuPosition(menu, button);
 }
@@ -298,6 +298,8 @@ function handleGlobalClick(e) {
                 if (post) setZoomOrigin(post.getBoundingClientRect());
             }
             window.location.hash = destinationHash;
+        } else if (hashLink.matches('.nav-item.active[href="#"]')) {
+            void refreshTimelineInPlace({ tab: getCurrentTimelineTab() });
         }
         return;
     }
@@ -453,7 +455,7 @@ function handleGlobalClick(e) {
                 targetId: `${dmId}:${messageId}`,
                 targetLabel: t('events.this_message'),
             });
-            reportDmMessageButton.closest('.post-menu')?.classList.remove('is-visible');
+            closePostMenu(reportDmMessageButton.closest('.post-menu'));
         }
         return;
     }
@@ -521,7 +523,7 @@ function handleGlobalClick(e) {
             return;
         }
         if (target.closest('.activity-btn')) {
-            target.closest('.post-menu')?.classList.remove('is-visible');
+            closePostMenu(target.closest('.post-menu'));
             const targetId = Number(actionTargetPostId || timelinePostId);
             if (targetId) {
                 const hash = `#post/${targetId}/activity`;
@@ -551,7 +553,7 @@ function handleGlobalClick(e) {
         if (target.closest('.reply-control-menu-btn')) {
             const post = postElement._nyaitterPost || { id: Number(timelinePostId) };
             openReplyControlModal(post);
-            target.closest('.post-menu')?.classList.remove('is-visible');
+            closePostMenu(target.closest('.post-menu'));
             return;
         }
         if (target.closest('.report-btn')) {
@@ -560,7 +562,7 @@ function handleGlobalClick(e) {
                 targetId: Number(actionTargetPostId || timelinePostId),
                 targetLabel: t('post.this_post'),
             });
-            target.closest('.post-menu')?.classList.remove('is-visible');
+            closePostMenu(target.closest('.post-menu'));
             return;
         }
         if (target.closest('.edit-btn')) {

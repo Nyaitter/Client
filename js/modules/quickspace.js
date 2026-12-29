@@ -1,6 +1,7 @@
 import { i18nReady, t } from './i18n.js';
 import { beginQuickSpaceToastNavigation, endQuickSpaceToastNavigation } from './quickspaceBridge.js';
 import { internalLinkDestination } from '../utils/internalLink.js';
+import { closePostMenu } from './posts.js';
 
 const ENABLED_KEY = 'nyaitter-quickspace';
 const DETAIL_KEY = 'nyaitter-quickspace-detail';
@@ -398,9 +399,8 @@ function onDetailLinkClick(event) {
     event.preventDefault();
     event.stopPropagation();
     if (event.target instanceof Element && event.target.closest('.activity-btn')) {
-        for (const menu of document.querySelectorAll('.post-menu.is-visible')) {
-            menu.classList.remove('is-visible', 'post-menu-popover');
-            menu.style.inset = '';
+        for (const menu of document.querySelectorAll('.post-menu.is-visible:not(.is-closing)')) {
+            closePostMenu(menu);
         }
     }
 }

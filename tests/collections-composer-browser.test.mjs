@@ -314,7 +314,8 @@ test('More contains Lists and Analytics with distinct icons, and Lists supports 
     const listIcon = await panel.locator('a[href="#lists"] svg').evaluate(svg => svg.innerHTML);
     const analyticsIcon = await panel.locator('a[href="#analytics"] svg').evaluate(svg => svg.innerHTML);
     assert.notEqual(listIcon, analyticsIcon);
-    assert.equal(await page.locator('a.nav-item[href="#hub"], a.nav-item[href*="bookmark-folders"]').count(), 0);
+    assert.equal(await panel.locator('a.nav-item[href="#hub"]').count(), 1);
+    assert.equal(await page.locator('a.nav-item[href*="bookmark-folders"]').count(), 0);
     await page.keyboard.press('Escape');
     await panel.waitFor({ state: 'hidden' });
     await page.locator('#mobile-sidebar-overlay').waitFor({ state: 'visible' });

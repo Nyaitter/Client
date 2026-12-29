@@ -145,13 +145,34 @@ function blockedIdsFor(currentUser) {
     return blockedIdsCache;
 }
 
-export function filterBlockedPosts(posts) {
+const hiddenPostIdsByViewer = new Map();
+
+function hiddenPostIdsForViewer(viewerId) {
+    const key = viewerId ?? 'guest';
+    let ids = hiddenPostIdsByViewer.get(key);
+    if (!ids) hiddenPostIdsByViewer.set(key, ids = new Set());
+    return ids;
+}
+
+export function hidePost(postId) {
+    const id = Number(postId);
+    if (!Number.isInteger(id) || id <= 0) return;
+    hiddenPostIdsForViewer(getCurrentUser()?.id ?? 'guest').add(id);
+}
+
+export function filterBlockedPosts(posts, { includeHidden = true } = {}) {
     const currentUser = getCurrentUser();
-    if (!currentUser || !Array.isArray(posts)) return posts || [];
+    if (!Array.isArray(posts)) return [];
+    if (!currentUser) return posts;
     const blockedIds = blockedIdsFor(currentUser);
+    const hiddenIds = includeHidden ? hiddenPostIdsForViewer(currentUser.id ?? 'guest') : null;
     return posts.filter((post) => {
         const authorId = Number(post?.author?.id ?? post?.userid);
-        return !blockedIds.has(authorId);
+        if (blockedIds.has(authorId)) return false;
+        if (!hiddenIds?.size) return true;
+        if (hiddenIds.has(Number(post?.id))) return false;
+        const repostTargetId = Number(post?.repost_to ?? post?.reposted_post?.id);
+        return !hiddenIds.has(repostTargetId);
     });
 }
 
@@ -452,7 +473,7 @@ function clonePostSkeleton() {
 export async function renderPost(post, author, options = {}) {
     if (!post) return null;
     if (post.unknown) return renderUnknownPostReference(post);
-    if (filterBlockedPosts([post]).length === 0) return null;
+    if (filterBlockedPosts([post], { includeHidden: false }).length === 0) return null;
     const postAttachmentsLoad = Array.isArray(post.attachments) && post.attachments.length > 0
         ? loadPostAttachments().catch(() => null)
         : null;
@@ -1506,6 +1527,36 @@ export function removePostFromTimeline(postId) {
     const displayed = getDisplayedPostElements(normalizedPostId)
         ?? document.querySelectorAll(`.post[data-post-id="${normalizedPostId}"]`);
     displayed.forEach((postElement) => postElement.remove());
+}
+
+const postMenuCloseTimers = new WeakMap();
+const POST_MENU_CLOSE_MS = 260;
+
+export function preparePostMenuOpen(menu) {
+    if (!menu?.classList) return;
+    const timer = postMenuCloseTimers.get(menu);
+    if (timer) {
+        clearTimeout(timer);
+        postMenuCloseTimers.delete(menu);
+    }
+    menu.classList.remove('is-closing');
+}
+
+export function closePostMenu(menu) {
+    if (!menu?.classList || !menu.classList.contains('is-visible') || menu.classList.contains('is-closing')) return;
+    menu.classList.add('is-closing');
+    const finish = () => {
+        postMenuCloseTimers.delete(menu);
+        menu.classList.remove('is-visible', 'is-closing', 'post-menu-popover');
+        menu.style.inset = '';
+    };
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+        finish();
+        return;
+    }
+    const timer = postMenuCloseTimers.get(menu);
+    if (timer) clearTimeout(timer);
+    postMenuCloseTimers.set(menu, setTimeout(finish, POST_MENU_CLOSE_MS));
 }
 
 export function handleReplyClick(postId, username, isPrivate = false) {

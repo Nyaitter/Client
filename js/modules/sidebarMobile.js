@@ -3,6 +3,8 @@ import { ICONS, renderNyaitterLogo } from '../icons.js';
 import { t } from './i18n.js';
 import { openPostModal } from './posts.js';
 import { openAccountSwitcherModal } from './auth.js';
+import { getCurrentTimelineTab } from '../state.js';
+import { refreshTimelineInPlace } from '../screens/timelineScreen.js';
 import {
     bindHoldableNav,
     detachPanelToViewport,
@@ -288,6 +290,9 @@ export function openMobileSidebar({ opener = document.activeElement } = {}) {
         const change = destinationHash !== (window.location.hash || '#');
         consumeSidebarHistoryEntry({ restoreFocus: !change });
         if (change) window.location.hash = destinationHash;
+        else if (destinationHash === '#') {
+            void refreshTimelineInPlace({ tab: getCurrentTimelineTab() });
+        }
     }
     const sidebarMenu = overlay.querySelector('.mobile-sidebar-menu');
     const sidebarPost = sidebarMenu?.querySelector('.nav-item-post');

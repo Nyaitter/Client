@@ -646,6 +646,12 @@ html:root .post-schedule-menu {
         transform: none;
     }
 
+    html:root .post-menu.is-visible.is-closing {
+        opacity: 0;
+        transform: translateY(-4.8px) scale(0.94);
+        pointer-events: none;
+    }
+
     @starting-style {
         html:root .post-menu.is-visible {
             opacity: 0;

@@ -9,6 +9,7 @@ import { updateCachedPost, deleteCachedPost } from './cacheIndex.js';
 import '../iconsExtra.js';
 
 import {
+    closePostMenu,
     openReportModal,
     openModerationModal,
     openCommunityNoteModal,
@@ -24,7 +25,7 @@ export function buildRepostMenu(postHeader, post) {
     activityBtn.textContent = t('post.show_activity');
     activityBtn.onclick = (e) => {
         e.stopPropagation();
-        menu.classList.remove('is-visible');
+        closePostMenu(menu);
         const targetId = post.repost_to || post.repostTo || post.id;
         window.location.hash = `#post/${targetId}/activity`;
     };
@@ -64,7 +65,7 @@ export function buildPostMenu(context) {
     activityBtn.textContent = t('post.show_activity');
     activityBtn.onclick = (e) => {
         e.stopPropagation();
-        menu.classList.remove('is-visible');
+        closePostMenu(menu);
         const targetId = Number(post?.id ?? post?.postId ?? post?.post_id);
         if (targetId) {
             window.location.hash = `#post/${targetId}/activity`;
@@ -78,7 +79,7 @@ export function buildPostMenu(context) {
     communityNoteMenuBtn.textContent = t('post.note_add');
     communityNoteMenuBtn.addEventListener('click', (e) => {
         e.stopPropagation();
-        menu.classList.remove('is-visible');
+        closePostMenu(menu);
         const target = isSimpleRepost && post.reposted_post ? post.reposted_post : post;
         const targetBody = postEl.querySelector('.post-body');
         openCommunityNoteModal(
@@ -140,7 +141,7 @@ export function buildPostMenu(context) {
                     targetLabel: t('post.this_post'),
                 });
             }
-            menu.classList.remove('is-visible');
+            closePostMenu(menu);
         };
         menu.appendChild(reportBtn);
     } else {
@@ -176,7 +177,7 @@ export function buildPostMenu(context) {
         moderateBtn.textContent = t('admin.start_moderation');
         moderateBtn.onclick = (event) => {
             event.stopPropagation();
-            menu.classList.remove('is-visible');
+            closePostMenu(menu);
             openModerationModal({
                 post,
                 onDone: async (applied) => {

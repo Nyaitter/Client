@@ -868,9 +868,9 @@ export async function updateNavAndSidebars() {
     const matchedEntry = allEntries.find((entry) =>
         isNavItemActive(navItemHref(entry.item), hash),
     );
-    // ドックに項目のない画面（ステージ・Hub・ルール・ドキュメント・管理）は、
+    // ドックに項目のない画面（ルール・ドキュメント・管理など）は、
     // 前の画面の項目を点けたままにしない。
-    const standaloneScreen = /^#(?:stages|stage\/|hub|rule|docs|admin)/.test(hash);
+    const standaloneScreen = /^#(?:stages|stage\/|rule|docs|admin)/.test(hash);
     if (matchedEntry) lastActiveNavHref = navItemHref(matchedEntry.item);
     else if (standaloneScreen) lastActiveNavHref = null;
     const entryHrefs = new Set(
@@ -1182,6 +1182,16 @@ export const ALL_SIDEBAR_ITEMS = Object.freeze([
         mobileBarDefault: false,
     }),
     Object.freeze({
+        key: 'hub',
+        name: t('nav.hub'),
+        labelKey: 'nav.hub',
+        hash: '#hub',
+        icon: ICONS.hub,
+        auth: true,
+        admin: false,
+        mobileBarDefault: false,
+    }),
+    Object.freeze({
         key: 'admin_reports',
         name: t('dm.request_suffix'),
         labelKey: 'nav.admin_reports',
@@ -1210,8 +1220,8 @@ const MOBILE_MORE_KEYS = Object.freeze(
 
 export const DEFAULT_SIDEBAR = Object.freeze({
     pc: Object.freeze({
-        bar: Object.freeze(SIDEBAR_ITEM_KEYS.filter((key) => key !== 'lists' && key !== 'analytics')),
-        more: Object.freeze(['lists', 'analytics']),
+        bar: Object.freeze(SIDEBAR_ITEM_KEYS.filter((key) => !['lists', 'analytics', 'hub'].includes(key))),
+        more: Object.freeze(['lists', 'analytics', 'hub']),
     }),
     mobile: Object.freeze({
         bar: Object.freeze([...MOBILE_BAR_KEYS]),

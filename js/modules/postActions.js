@@ -39,12 +39,15 @@ const markNotificationsReadForPost = async (...args) =>
     (await import('./notifications.js')).markNotificationsReadForPost(...args);
 
 import {
+    closePostMenu,
     finalizePostSizes,
     getActionCount,
+    hidePost,
     removePostFromTimeline,
     renderPost,
     setActionCountAnimated,
 } from './posts.js';
+import { removeOfflineTimelinePost } from './offlineTimeline.js';
 
 export async function copyPost(postId, button) {
     const customBase =
@@ -60,14 +63,7 @@ export async function copyPost(postId, button) {
         postUrl = `${window.location.origin}${window.location.pathname}#post/${postId}`;
     }
     await copyTextToClipboard(postUrl);
-    const menu = button?.closest('.post-menu');
-    if (menu) {
-        menu.classList.remove('is-visible', 'post-menu-popover');
-        menu.style.top = '';
-        menu.style.bottom = '';
-        menu.style.left = '';
-        menu.style.right = '';
-    }
+    closePostMenu(button?.closest('.post-menu'));
     showToast(t('post.link_copied'));
 }
 
@@ -315,11 +311,42 @@ export async function deletePost(postId) {
     }
 }
 
+function postCardsForId(postId) {
+    const cards = new Set();
+    for (const element of getDisplayedPostElements(postId) || []) cards.add(element);
+    for (const element of getDisplayedPostActionElements(postId) || []) cards.add(element);
+    for (const element of document.querySelectorAll(
+        `.post[data-post-id="${postId}"], .post[data-action-target-id="${postId}"], .post-card[data-post-id="${postId}"], .post-card[data-action-target-id="${postId}"]`,
+    )) cards.add(element);
+    return cards;
+}
+
+function leaveHiddenDetailPost() {
+    if (document.body.dataset.activeScreen !== 'post-detail-screen') return;
+    if (window.history.length === 1 || window.navigation?.canGoBack === false) {
+        window.location.replace('#');
+    } else {
+        window.history.back();
+    }
+}
+
 export async function handleDislikePost(postId, menu = null) {
     if (!getCurrentUser()) return showAppAlert(t('common.login_required'));
-    menu?.classList.remove('is-visible');
+    closePostMenu(menu);
+    const targetId = Number(postId);
     try {
         await globalThis.NyaitterClientInstance.posts.dislike(String(postId));
+        hidePost(targetId);
+        deleteCachedPost(targetId);
+        invalidateTimelinePageCache();
+        removeOfflineTimelinePost(targetId);
+        const cards = postCardsForId(targetId);
+        let removedDetailMain = false;
+        for (const card of cards) {
+            if (card.classList.contains('post-detail-main')) removedDetailMain = true;
+            card.remove();
+        }
+        if (removedDetailMain) leaveHiddenDetailPost();
         showToast(t('post.low_relevance_toast'));
     } catch (e) {
         console.error('Dislike error:', e);
@@ -330,7 +357,7 @@ export async function handleDislikePost(postId, menu = null) {
 export async function handleFollowMenuToggle(author, menu = null) {
     const currentUser = getCurrentUser();
     if (!currentUser || !author?.id) return showAppAlert(t('common.login_required'));
-    menu?.classList.remove('is-visible');
+    closePostMenu(menu);
     const targetUserId = Number(author.id);
     const isFollowing = Array.isArray(currentUser.follow) && currentUser.follow.some((id) => Number(id) === targetUserId);
     const originalFollows = Array.isArray(currentUser.follow) ? [...currentUser.follow] : [];
@@ -357,7 +384,7 @@ export async function handleFollowMenuToggle(author, menu = null) {
 export async function handleBlockMenuToggle(author, menu = null) {
     const currentUser = getCurrentUser();
     if (!currentUser || !author?.id) return showAppAlert(t('common.login_required'));
-    menu?.classList.remove('is-visible');
+    closePostMenu(menu);
     const targetUserId = Number(author.id);
     const isBlocked = Array.isArray(currentUser.block) && currentUser.block.some((id) => Number(id) === targetUserId);
 
@@ -397,7 +424,7 @@ export async function handleBlockMenuToggle(author, menu = null) {
 export async function handleMuteMenuToggle(author, menu = null) {
     const currentUser = getCurrentUser();
     if (!currentUser || !author?.id) return showAppAlert(t('common.login_required'));
-    menu?.classList.remove('is-visible');
+    closePostMenu(menu);
     const targetUserId = Number(author.id);
     const isMuted = author.is_muted === true
         || (Array.isArray(currentUser.mute) && currentUser.mute.some((id) => Number(id) === targetUserId));
