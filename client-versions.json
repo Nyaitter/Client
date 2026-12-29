@@ -1,6 +1,14 @@
 {
   "versions": [
     {
+      "commit": "da59d2c947d76714b6f207e9f6224eb5f3a1884f",
+      "short": "da59d2c",
+      "date": "2026-12-30T08:45:08+09:00",
+      "branch": "main",
+      "message": "通話・ステージ参加中の画面スリープを防止",
+      "dist": "dist/79d923a48ceb7319"
+    },
+    {
       "commit": "db287934634a0469accd23f36f6b15804124419c",
       "short": "db28793",
       "date": "2026-12-30T08:35:28+09:00",
