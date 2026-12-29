@@ -1,6 +1,14 @@
 {
   "versions": [
     {
+      "commit": "b03124e03bd3867de6cef8e87ad8224ed4d24e05",
+      "short": "b03124e",
+      "date": "2026-12-30T06:02:54+09:00",
+      "branch": "main",
+      "message": "予約システムユーザーIDのプロフィールと履歴投稿参照に対応",
+      "dist": "dist/12591028e149705c"
+    },
+    {
       "commit": "19215c40b17656ab7893ef6c2ed030d81b49207a",
       "short": "19215c4",
       "date": "2026-12-30T01:11:54+09:00",
@@ -231,22 +239,6 @@
       "branch": "main",
       "message": "Smooth the mobile Quick Post morph to and from the dock",
       "dist": "dist/1ea09933067f741f"
-    },
-    {
-      "commit": "b8b1482a57aab4b2ec93f14710f82b7d5979f97d",
-      "short": "b8b1482",
-      "date": "2026-12-28T19:40:22+09:00",
-      "branch": "main",
-      "message": "Play the outgoing calling tone when starting a group call alone",
-      "dist": "dist/fc3611f9ad27d083"
-    },
-    {
-      "commit": "58e168951613cd930e36f5ab03c2e35995c2fcf5",
-      "short": "58e1689",
-      "date": "2026-12-28T19:34:01+09:00",
-      "branch": "main",
-      "message": "Keep the own-message menu button centered while it is pressed",
-      "dist": "dist/22059e8aed1fcc33"
     }
   ]
 }
