@@ -1,3 +1,4 @@
+import { isUserId } from '../utils/userIds.js';
 import { t } from '../modules/i18n.js';
 import { playModernActionMotion, stopModernActionMotion } from '../modules/modernActionMotion.js';
 import { DOM } from '../dom.js';
@@ -533,7 +534,7 @@ function isFullUserProfile(user) {
 
 export async function getPublicProfile(userId, { forceRefresh = false } = {}) {
     const normalizedId = Number(userId);
-    if (!Number.isInteger(normalizedId) || normalizedId < 0) {
+    if (!isUserId(normalizedId)) {
         return { data: null, error: new Error('Invalid user id') };
     }
     const cacheKey = getPublicProfileCacheKey(normalizedId);

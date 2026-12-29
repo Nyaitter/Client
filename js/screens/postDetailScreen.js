@@ -1,3 +1,4 @@
+import { isUserId } from '../utils/userIds.js';
 import { t } from '../modules/i18n.js';
 import { DOM } from '../dom.js';
 import { ICONS } from '../icons.js';
@@ -913,7 +914,7 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             if (threadRepliesById.has(replyId) || listState.replyIds.has(replyId)) return;
             if (listContainer.querySelector(`.post[data-post-id="${replyId}"]`)) return;
             // 自分の返信は投稿時の反映に任せ、ブロック中の相手の返信は出さない。
-            if (Number.isInteger(authorId) && authorId > 0) {
+            if (isUserId(authorId)) {
                 const viewer = getCurrentUser();
                 if (Number(viewer?.id) === authorId) return;
                 const blockedIds = Array.isArray(viewer?.block) ? viewer.block.map(Number) : [];

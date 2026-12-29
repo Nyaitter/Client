@@ -1,6 +1,7 @@
+import { isUserId } from '../utils/userIds.js';
 // メンションの書き直し。サーバー側の normalizeMentions と同じ扱い。
 // 解決は呼び出し側が渡す関数に任せ、ここでは本文の走査と置き換えだけを行う。
-const NUMERIC_HASHTAG_REGEX = /#(\d+)(?=$|[<>\/@#\s])/g;
+const NUMERIC_HASHTAG_REGEX = /#(-?\d+)(?=$|[<>\/@#\s])/g;
 const MENTION_HANDLE_PATTERN = /@([A-Za-z0-9._~!$()*,-]{1,32})/y;
 const NUMERIC_HASHTAG_PATTERN = new RegExp(NUMERIC_HASHTAG_REGEX.source, 'y');
 const URL_PATTERN = /https?:\/\/[^\s<>"']+/y;
@@ -64,14 +65,14 @@ export function scanMentionOccurrences(source) {
                     continue;
                 }
                 const token = match[1];
-                if (/^\d+$/.test(token)) {
+                if (/^-?\d+$/.test(token)) {
                     index += match[0].length;
                     continue;
                 }
                 let end = index + match[0].length;
                 let number = null;
                 if (line[end] === '#') {
-                    const digits = /^#(\d+)/.exec(line.slice(end));
+                    const digits = /^#(-?\d+)/.exec(line.slice(end));
                     if (digits) {
                         number = Number(digits[1]);
                         end += digits[0].length;
@@ -119,15 +120,15 @@ export function normalizeMentionsWithResolvers(content, resolveHandleId, resolve
         let replacement = null;
         if (occurrence.kind === 'handle') {
             const id = resolveHandleId(occurrence.handle.toLowerCase());
-            if (id !== undefined) replacement = `@${id}`;
+            if (isUserId(id)) replacement = `@${id}`;
         } else if (occurrence.kind === 'numeric') {
-            if (resolveExistingId(occurrence.number)) replacement = `@${occurrence.number}`;
+            if (isUserId(occurrence.number) && resolveExistingId(occurrence.number)) replacement = `@${occurrence.number}`;
         } else if (occurrence.kind === 'combined') {
             const id = resolveHandleId(occurrence.handle.toLowerCase());
-            if (id !== undefined) {
+            if (isUserId(id)) {
                 // 番号が別の実在ユーザーを指す場合は曖昧なためそのまま残す。
                 if (occurrence.number === id || !resolveExistingId(occurrence.number)) replacement = `@${id}`;
-            } else if (resolveExistingId(occurrence.number)) {
+            } else if (isUserId(occurrence.number) && resolveExistingId(occurrence.number)) {
                 replacement = `@${occurrence.number}`;
             }
         }

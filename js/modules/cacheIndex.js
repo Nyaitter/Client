@@ -1,3 +1,4 @@
+import { isUserId } from '../utils/userIds.js';
 import {
     timelinePageCaches,
     profilePostPageCaches,
@@ -101,7 +102,7 @@ function buildCacheIndex() {
     const addUserCarrier = (post, type) => {
         if (!post || typeof post !== 'object') return;
         const authorId = Number(post.userId ?? post.user_id ?? post.author?.id ?? post.user?.id);
-        if (!Number.isInteger(authorId) || authorId <= 0) return;
+        if (!isUserId(authorId)) return;
         let carriers = userPostIndex.get(authorId);
         if (!carriers) {
             carriers = [];

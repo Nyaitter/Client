@@ -1,3 +1,4 @@
+import { isUserId } from '../utils/userIds.js';
 import { getCurrentUser } from '../state.js';
 import {
     profilePostPageCaches,
@@ -27,7 +28,7 @@ export function getProfilePostPageCache(userId, subType, pinId = '') {
 
 export function invalidateProfileTabPageCache(userId, subpage) {
     const normalizedUserId = Number(userId);
-    if (!Number.isInteger(normalizedUserId) || normalizedUserId < 0)
+    if (!isUserId(normalizedUserId))
         return;
 
     const normalizedTab = String(subpage || 'posts');

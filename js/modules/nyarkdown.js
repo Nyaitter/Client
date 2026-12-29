@@ -1,3 +1,4 @@
+import { isUserId } from '../utils/userIds.js';
 import { lazyModule } from '../utils/lazyModule.js';
 import { getUrlAttachments, splitUrlAttachmentMode } from '../utils/urlAttachment.js';
 import { clientBase } from '../utils/clientBase.js';
@@ -343,9 +344,9 @@ function mentionAt(text, index, userCache) {
         return { blocked: true };
     }
     const rest = text.slice(index + 1, index + 80);
-    const digits = /^\d+/.exec(rest);
+    const digits = /^-?\d+/.exec(rest);
     if (digits) {
-        if (digits[0].length > 10) return { blocked: true };
+        if (!isUserId(digits[0]) || digits[0].replace(/^-/,"").length > 10) return { blocked: true };
         const user = getCachedUser(Number(digits[0]), userCache);
         if (user) return { length: 1 + digits[0].length, user };
         return null;
@@ -484,7 +485,7 @@ function inlineTokenHtml(kind, match, userCache) {
         return inlineLinkHtml(url, escapePlainText(url));
     }
     if (kind === 'hashtag') {
-        if (/^\d+$/.test(content) && getCachedUser(Number(content), userCache)) return null;
+        if (/^-?\d+$/.test(content) && isUserId(content) && getCachedUser(Number(content), userCache)) return null;
         return `<a href="#search/${encodeURIComponent(content)}">#${content}</a>`;
     }
     if (!inlineContentOk(content)) return null;

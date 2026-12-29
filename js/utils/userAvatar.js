@@ -1,3 +1,4 @@
+import { isUserId } from './userIds.js';
 import { clientBase } from './clientBase.js';
 import {
     escapeHTML,
@@ -30,7 +31,7 @@ export function getUserIconUrl(user) {
     }
 
     const userId = Number(user?.id);
-    if (Number.isSafeInteger(userId) && userId > 0) {
+    if (isUserId(userId)) {
         const fallbackUrl = globalThis.NyaitterClientConfig?.apiUrl?.(
             `/server/api/users/${encodeURIComponent(String(userId))}/icon`,
         );

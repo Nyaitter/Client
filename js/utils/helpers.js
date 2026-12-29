@@ -1,3 +1,4 @@
+import { isUserId, isSystemUserId } from './userIds.js';
 import { lazyModule } from './lazyModule.js';
 import { createUrlCardSkeletonElement } from './urlAttachment.js';
 import { preserveViewportAround } from '../modules/scrollAnchor.js';
@@ -147,7 +148,8 @@ export function formatNyaitterId(user) {
         .replace(/^#/, '')
         .split('@', 1)[0];
     const rawId = Number(sourceId);
-    if (!Number.isSafeInteger(rawId) || rawId < 0) return '#?';
+    if (!isUserId(rawId)) return '#?';
+    if (isSystemUserId(rawId)) return `#${rawId}`;
     return `#${String(rawId).padStart(4, '0')}`;
 }
 

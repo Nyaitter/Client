@@ -1,3 +1,4 @@
+import { isUserId } from '../utils/userIds.js';
 import { clearOfflineTimelineViewer } from './offlineTimeline.js';
 import { updateRankAvatarUser, syncRankAvatarSession } from './rankAvatarIntegration.js';
 import {
@@ -60,7 +61,7 @@ export function timelineSubscribeStreamForTab(tab) {
 export function markRealtimeForyouNewArrival(authorId = null) {
     foryouNewArrivalPending = true;
     const id = Number(authorId);
-    if (Number.isInteger(id) && id > 0) {
+    if (isUserId(id)) {
         foryouNewArrivalAuthors = [id, ...foryouNewArrivalAuthors.filter((a) => a !== id)].slice(0, 10);
     }
     updateRealtimeTimelineIndicator(getCurrentTimelineTab());
@@ -351,7 +352,7 @@ const VIEWER_DEPENDENT_USER_FIELDS = ['follows_viewer', 'is_muted', 'relationshi
 
 export function cacheUser(user) {
     const userId = Number(user?.id);
-    if (!Number.isInteger(userId) || userId < 0) return null;
+    if (!isUserId(userId)) return null;
     const cache = getAllUsersCache();
     const existing = cache.get(userId) || cache.get(String(userId)) || {};
     const cachedUser = {
@@ -416,7 +417,7 @@ export function getCachedUserByHandleId(handleId, userCache = null) {
 
 export function getCachedUser(userId, userCache = null) {
     const normalizedUserId = Number(userId);
-    if (!Number.isInteger(normalizedUserId) || normalizedUserId < 0)
+    if (!isUserId(normalizedUserId))
         return null;
     return (
         userCache?.get(normalizedUserId) ||
@@ -630,7 +631,7 @@ export function invalidateTimelinePageCache() {
 
 export function invalidateUserProfilePageCaches(userId) {
     const normalizedUserId = Number(userId);
-    if (!Number.isInteger(normalizedUserId) || normalizedUserId < 0)
+    if (!isUserId(normalizedUserId))
         return;
 
     let changed = false;
@@ -678,7 +679,7 @@ export function invalidateScreenCachesForRoute(hash) {
         }
     } else if (normalizedHash.startsWith('#profile/')) {
         const userId = parseInt(normalizedHash.substring(9), 10);
-        if (Number.isInteger(userId) && userId >= 0) {
+        if (isUserId(userId)) {
             invalidateUserProfilePageCaches(userId);
             deleteMatching(userPageCaches, `:profile-users:${userId}:`);
             getPublicProfileCache().delete(getPublicProfileCacheKey(userId));

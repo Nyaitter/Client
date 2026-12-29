@@ -1,3 +1,4 @@
+import { isUserId } from '../utils/userIds.js';
 import { lazyModule, lazyAction, dispatchLazy } from '../utils/lazyModule.js';
 import { splitUrlAttachmentMode, createUrlCardSkeletonElement } from '../utils/urlAttachment.js';
 import { preserveViewportAround } from './scrollAnchor.js';
@@ -262,9 +263,9 @@ function fetchUsersByIds(userIds) {
 }
 
 export async function ensureMentionedUsersCached(contents = []) {
-    const mentionRegex = /@(\d+)/g;
+    const mentionRegex = /@(-?\d+)/g;
     const handleMentionRegex = /@([A-Za-z0-9._~!$()*,-]{1,32})/g;
-    const numericHashtagRegex = /#(\d+)(?=$|[<>\/@#\s])/g;
+    const numericHashtagRegex = /#(-?\d+)(?=$|[<>\/@#\s])/g;
     const missingUserIds = new Set();
     const missingHandles = new Set();
 
@@ -281,7 +282,7 @@ export async function ensureMentionedUsersCached(contents = []) {
             while ((match = regex.exec(content)) !== null) {
                 const userId = parseInt(match[1], 10);
                 if (
-                    Number.isInteger(userId)
+                    isUserId(userId)
                     && !getCachedUser(userId)
                     && !isMentionUnresolved(`id:${userId}`)
                 ) {
@@ -294,7 +295,7 @@ export async function ensureMentionedUsersCached(contents = []) {
         let handleMatch;
         while ((handleMatch = handleMentionRegex.exec(content)) !== null) {
             const token = handleMatch[1];
-            if (/^\d+$/.test(token)) continue;
+            if (/^-?\d+$/.test(token)) continue;
             if (
                 !getCachedUserByHandleId(token)
                 && !isMentionUnresolved(`handle:${token.toLowerCase()}`)

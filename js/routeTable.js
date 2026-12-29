@@ -1,3 +1,4 @@
+import { parseUserId } from './utils/userIds.js';
 /**
  * Declarative hash route definitions.
  *
@@ -37,16 +38,16 @@ export const ROUTES = [
     route('profile', (hash) => hash.startsWith('#profile/'), {
         parse: (hash) => {
             const path = hash.substring(9);
-            const userId = parseInt(path, 10);
+            const userId = parseUserId(path.split("/")[0]);
             const subpageMatch = path.match(/\/(.+)/);
             return {
-                userId: Number.isNaN(userId) ? null : userId,
+                userId,
                 subpage: subpageMatch ? subpageMatch[1] : 'posts',
             };
         },
     }),
-    route('profile', /^#\/?user\/(\d+)$/i, {
-        parse: (match) => ({ userId: Number(match[1]), subpage: 'posts' }),
+    route('profile', /^#\/?user\/(-?\d+)$/i, {
+        parse: (match) => ({ userId: parseUserId(match[1]), subpage: 'posts' }),
     }),
     route('profile', /^#\/?user\/([^/?#]+)$/i, {
         parse: (match) => ({ userId: null, handle: decodeURIComponent(match[1]).replace(/^@/, ''), subpage: 'posts' }),

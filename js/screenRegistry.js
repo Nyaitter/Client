@@ -1,3 +1,4 @@
+import { isUserId } from './utils/userIds.js';
 import { getActiveScreenContext } from './screenManager.js';
 import { getCurrentUser, getCurrentSearchTab } from './state.js';
 import { resolveRoute } from './routeTable.js';
@@ -58,12 +59,12 @@ const screenHandlers = {
                 .get(`@${params.handle}`)
                 .catch(() => null);
             userId = Number(data?.user?.id);
-            if (Number.isInteger(userId) && userId >= 0) {
+            if (isUserId(userId)) {
                 const subpage = params.subpage && params.subpage !== 'posts' ? `/${params.subpage}` : '';
                 window.history.replaceState(window.history.state, '', `#profile/${userId}${subpage}`);
             }
         }
-        if (userId === null || userId === undefined || !Number.isInteger(Number(userId))) {
+        if (!isUserId(userId)) {
             window.location.hash = '#';
             return undefined;
         }
