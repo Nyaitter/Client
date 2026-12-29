@@ -1,4 +1,5 @@
 import { t } from './modules/i18n.js';
+import { reloadAfterChunkFailure } from './modules/staleChunkReload.js';
 import { mountAppShell, ensureMainJsErrorOverlay } from './appShell.js';
 
 // DOM がまだ生成されていない場合は自動的にシェルをマウント
@@ -54,13 +55,17 @@ export const DOM = {
 export function openImageModal(...args) {
     void import('./modules/imageModal.js')
         .then((module) => module.openImageModal(...args))
-        .catch(console.error);
+        .catch((error) => {
+            if (!reloadAfterChunkFailure(error)) console.error(error);
+        });
 }
 
 export function closeImageModal(...args) {
     if (!DOM.imagePreviewModal || DOM.imagePreviewModal.classList.contains('hidden')) return;
     void import('./modules/imageModal.js').then((module) => {
         module.closeImageModal(...args);
+    }).catch((error) => {
+        if (!reloadAfterChunkFailure(error)) console.error(error);
     });
 }
 
@@ -96,6 +101,10 @@ window.addEventListener('error', (event) => {
     showMainJsError(t('dom.js_error', { message: event.message || t('post.unknown_error') }));
 });
 window.addEventListener('unhandledrejection', (event) => {
+    if (reloadAfterChunkFailure(event.reason) || globalThis.__nyaitterChunkReloading) {
+        event.preventDefault();
+        return;
+    }
     const reason =
         event.reason instanceof Error
             ? event.reason.message

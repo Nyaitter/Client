@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, readdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import bundles, { compatibilityStylesheets } from './stylesheetBundles.mjs';
@@ -47,6 +47,7 @@ execFileSync(esbuild, [
     '--bundle', '--format=iife', '--minify', '--loader=js', '--sourcemap', '--sourcefile=boot-globals.js', `--outfile=${globalFile}`,
 ], { input: globalSource });
 
+const RETAIN_PREVIOUS_BUILDS = 2;
 const stage = 'dist/.build';
 rmSync(stage, { recursive: true, force: true });
 mkdirSync(stage, { recursive: true });
@@ -111,8 +112,21 @@ try {
     rmSync(directory, { recursive: true, force: true });
     renameSync(stage, directory);
     for (const file of readdirSync('dist')) {
-        if (`dist/${file}` !== directory && (/^[a-f0-9]{16}$/.test(file) || /\.js(?:\.map)?$/.test(file))) {
-            rmSync(`dist/${file}`, { recursive: true });
+        if (`dist/${file}` !== directory && /\.js(?:\.map)?$/.test(file)) {
+            rmSync(`dist/${file}`, { recursive: true, force: true });
+        }
+    }
+    // 配信中に開いているタブが古いビルドの遅延チャンクを読み込めるよう、直近のビルドは残す。
+    const recentBuilds = readdirSync('dist')
+        .filter(file => /^[a-f0-9]{16}$/.test(file) && `dist/${file}` !== directory)
+        .map(file => `dist/${file}`)
+        .sort((a, b) => statSync(`${b}/startup.js`).mtimeMs - statSync(`${a}/startup.js`).mtimeMs)
+        .slice(0, RETAIN_PREVIOUS_BUILDS);
+    const keptBuilds = new Set([directory, ...recentBuilds]);
+    for (const file of readdirSync('dist')) {
+        const path = `dist/${file}`;
+        if (/^[a-f0-9]{16}$/.test(file) && !keptBuilds.has(path)) {
+            rmSync(path, { recursive: true, force: true });
         }
     }
     const builtFiles = new Set(readdirSync(directory));
@@ -127,19 +141,27 @@ try {
 } finally {
     rmSync(stage, { recursive: true, force: true });
 }
-for (const file of readdirSync('.')) {
-    if (/^boot-globals\.[a-f0-9]{16}\.js(?:\.map)?$/.test(file) &&
-        file !== globalFile && file !== `${globalFile}.map`) unlinkSync(file);
-}
+const previousGlobals = readdirSync('.')
+    .filter(file => /^boot-globals\.[a-f0-9]{16}\.js(?:\.map)?$/.test(file) && file !== globalFile && file !== `${globalFile}.map`)
+    .sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs);
+for (const file of previousGlobals.slice(RETAIN_PREVIOUS_BUILDS * 2)) unlinkSync(file);
 const index = readFileSync('index.html', 'utf8');
 writeFileSync('index.html', index
     .replace(/(id="shell-styles" href="\.\/css\/)[^"]+/, `$1${assets.shell}`)
     .replace(/(id="boot-globals" src="\.\/)[^"]+/, `$1${globalFile}`)
     .replace(/(id="boot-module" src="\.\/)[^"]+/, `$1${entry}`));
 
+const keptCss = new Set(Object.values(assets));
+const cssByBundle = new Map();
 for (const file of readdirSync('css')) {
-    if (/\.[a-f0-9]{16}\.min\.css$/.test(file) && !Object.values(assets).includes(file)) {
-        unlinkSync(`css/${file}`);
-    }
+    const match = /^(.+)\.[a-f0-9]{16}\.min\.css$/.test(file);
+    if (!match || keptCss.has(file)) continue;
+    const list = cssByBundle.get(match[1]) || [];
+    list.push(file);
+    cssByBundle.set(match[1], list);
+}
+for (const list of cssByBundle.values()) {
+    list.sort((a, b) => statSync(`css/${b}`).mtimeMs - statSync(`css/${a}`).mtimeMs);
+    for (const file of list.slice(RETAIN_PREVIOUS_BUILDS)) unlinkSync(`css/${file}`);
 }
 console.table(sizes);

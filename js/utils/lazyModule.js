@@ -1,3 +1,5 @@
+import { reloadAfterChunkFailure } from '../modules/staleChunkReload.js';
+
 export function lazyModule(importer) {
     let pending;
     function load() {
@@ -6,6 +8,7 @@ export function lazyModule(importer) {
             return module;
         }, error => {
             pending = null;
+            reloadAfterChunkFailure(error);
             throw error;
         });
         return pending;
@@ -18,5 +21,7 @@ export const lazyAction = (load, name) => async (...args) => (await load())[name
 
 export function dispatchLazy(load, name, ...args) {
     if (load.current) return load.current[name](...args);
-    return load().then(module => module[name](...args), console.error);
+    return load().then(module => module[name](...args), error => {
+        if (!reloadAfterChunkFailure(error)) console.error(error);
+    });
 }
