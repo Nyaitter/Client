@@ -154,6 +154,23 @@ html[data-ui-style="modern"] .mcs-msg-thread .mcs-msg-input:focus-visible {
     min-width: 0;
 }
 
+.mcs-msg-listheader [hidden] {
+    display: none !important;
+}
+
+.mcs-msg-listheader #page-title {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.mcs-msg-listheader-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+    min-width: 0;
+}
+
 .mcs-msg-listheader .mcs-msg-newbtn {
     flex-shrink: 0;
     display: inline-grid;
@@ -162,12 +179,220 @@ html[data-ui-style="modern"] .mcs-msg-thread .mcs-msg-input:focus-visible {
     height: var(--mcs-touch);
     min-height: var(--mcs-touch);
     padding: 0;
+    border: 1px solid transparent;
     border-radius: var(--mcs-radius-pill);
+    /* テーマのアクセント色の上に載る文字・アイコンは専用のインク色を使い、
+       明るいアクセントでも 4.5:1 以上のコントラストを確保する。 */
+    background: var(--mcs-accent);
+    color: var(--mcs-on-accent);
+}
+
+.mcs-msg-listheader .mcs-msg-newbtn:hover:not(:disabled) {
+    background: var(--mcs-accent-hover);
+    color: var(--mcs-on-accent);
+}
+
+/* modern テーマの汎用 .nui-button は白文字を固定で持つため、
+   それを上回る指定で塗りと文字色を固定する。 */
+.mcs-msg-listheader .mcs-msg-newbtn.nui-button {
+    background: var(--mcs-accent);
+    color: var(--mcs-on-accent);
+}
+
+.mcs-msg-listheader .mcs-msg-newbtn.nui-button:hover:not(:disabled) {
+    background: var(--mcs-accent-hover);
+    color: var(--mcs-on-accent);
 }
 
 .mcs-msg-listheader .mcs-msg-newbtn svg {
     width: 18px;
     height: 18px;
+}
+
+/* ---- filter button + menu ---------------------------------------------- */
+
+.mcs-msg-filterwrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+    min-width: 0;
+}
+
+.mcs-msg-filterbtn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-height: 36px;
+    padding: 0 8px 0 14px;
+    border: 1px solid color-mix(in srgb, var(--mcs-text) 10%, var(--mcs-border));
+    border-radius: var(--mcs-radius-pill);
+    background: var(--mcs-surface);
+    color: var(--mcs-text);
+    font-size: 0.9rem;
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background var(--mcs-motion), border-color var(--mcs-motion);
+}
+
+/* 見た目はコンパクトなまま、押せる領域は 44px 角以上に広げる。 */
+.mcs-msg-filterbtn::before {
+    content: '';
+    position: absolute;
+    inset: -5px -2px;
+}
+
+.mcs-msg-filterbtn:hover:not(:disabled) {
+    background: var(--mcs-msg-hover);
+    border-color: color-mix(in srgb, var(--mcs-text) 18%, var(--mcs-border));
+}
+
+.mcs-msg-filterbtn:active:not(:disabled) {
+    background: color-mix(in srgb, var(--mcs-text) 9%, var(--mcs-surface));
+}
+
+.mcs-msg-filterbtn-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.mcs-msg-filterbtn-chev {
+    display: inline-grid;
+    place-items: center;
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+    color: var(--mcs-text-muted);
+    transition: transform var(--mcs-motion);
+}
+
+.mcs-msg-filterbtn-chev svg {
+    width: 16px;
+    height: 16px;
+}
+
+.mcs-msg-filterbtn[aria-expanded="true"] .mcs-msg-filterbtn-chev {
+    transform: rotate(180deg);
+}
+
+.mcs-msg-filtermenu {
+    position: absolute;
+    top: calc(100% + 14px);
+    right: 0;
+    z-index: 60;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    width: min(224px, calc(100vw - 24px));
+    max-height: calc(100dvh - 96px);
+    overflow-y: auto;
+    padding: 6px;
+    border: 1px solid var(--mcs-msg-line);
+    border-radius: 16px;
+    background: var(--mcs-surface);
+    box-shadow: 0 12px 32px rgb(0 0 0 / 14%), 0 2px 8px rgb(0 0 0 / 6%);
+    color: var(--mcs-text);
+    text-align: left;
+}
+
+body.dark .mcs-msg-filtermenu {
+    box-shadow: 0 12px 32px rgb(0 0 0 / 45%), 0 2px 8px rgb(0 0 0 / 30%);
+}
+
+.mcs-msg-filteritem {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 42px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--mcs-text);
+    font-family: inherit;
+    font-size: 0.98rem;
+    font-weight: 500;
+    line-height: 1.25;
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background var(--mcs-motion);
+}
+
+.mcs-msg-filteritem:hover,
+.mcs-msg-filteritem:focus-visible {
+    background: var(--mcs-msg-hover);
+}
+
+.mcs-msg-filteritem:focus-visible {
+    outline: 2px solid var(--mcs-msg-focus);
+    outline-offset: -2px;
+}
+
+.mcs-msg-filteritem-icon {
+    display: inline-grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+    color: var(--mcs-text);
+}
+
+.mcs-msg-filteritem-icon svg {
+    width: 18px;
+    height: 18px;
+}
+
+.mcs-msg-filteritem-label {
+    flex: 1 1 auto;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.mcs-msg-filteritem-count {
+    flex-shrink: 0;
+    display: inline-grid;
+    place-items: center;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: var(--mcs-radius-pill);
+    background: color-mix(in srgb, var(--mcs-text) 9%, transparent);
+    color: var(--mcs-text);
+    font-size: 0.7rem;
+    font-weight: 600;
+    line-height: 1;
+}
+
+.mcs-msg-filteritem-check {
+    display: inline-grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+    color: var(--mcs-text);
+    visibility: hidden;
+}
+
+.mcs-msg-filteritem-check svg {
+    width: 16px;
+    height: 16px;
+}
+
+.mcs-msg-filteritem[aria-checked="true"] .mcs-msg-filteritem-check {
+    visibility: visible;
+}
+
+.mcs-msg-filterdivider {
+    height: 1px;
+    margin: 5px 6px;
+    background: var(--mcs-msg-line);
 }
 
 .mcs-msg-topbar {
@@ -244,7 +469,7 @@ html[data-ui-style="modern"] .mcs-msg-thread .mcs-msg-input:focus-visible {
 .mcs-thread-tools {
     display: grid;
     gap: 6px;
-    padding: 8px 12px;
+    padding: 10px 12px 6px;
     flex-shrink: 0;
 }
 
@@ -315,6 +540,11 @@ html[data-ui-style="modern"] .mcs-msg-thread .mcs-msg-input:focus-visible {
 
 .mcs-thread-search .mcs-msg-input {
     padding-left: 36px;
+    border-radius: var(--mcs-radius-pill);
+}
+
+.mcs-thread-search .mcs-msg-input.nui-input {
+    border-radius: var(--mcs-radius-pill);
 }
 
 .mcs-msg-input::placeholder {
@@ -327,66 +557,6 @@ html[data-ui-style="modern"] .mcs-msg-thread .mcs-msg-input:focus-visible {
     border-color: transparent;
 }
 
-.mcs-thread-tabs.mcs-segmented {
-    display: flex;
-    align-self: stretch;
-    width: 100%;
-    gap: 4px;
-    padding: 0;
-    border: 0;
-    border-radius: 0;
-    background: transparent;
-}
-
-.mcs-thread-tabs .mcs-seg-btn {
-    flex: 1 1 0;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    min-width: 0;
-    min-height: var(--mcs-touch);
-    padding: 0 14px;
-    border: 1px solid var(--mcs-border);
-    border-radius: var(--mcs-radius-pill);
-    background: var(--mcs-surface);
-    color: var(--mcs-text);
-    font-size: var(--mcs-fs-md);
-    font-weight: 600;
-    transition: background var(--mcs-motion), color var(--mcs-motion), border-color var(--mcs-motion);
-}
-
-.mcs-thread-tabs .mcs-seg-btn.is-active {
-    border-color: var(--mcs-accent);
-    background: var(--mcs-accent);
-    color: var(--mcs-on-accent);
-}
-
-.mcs-thread-tabs .mcs-seg-btn:hover:not(.is-active) {
-    color: var(--mcs-text);
-    background: var(--mcs-msg-hover);
-}
-
-.mcs-thread-tabs .mcs-seg-btn:active:not(.is-active) {
-    background: color-mix(in srgb, var(--mcs-text) 10%, transparent);
-}
-
-.mcs-thread-tabs .mcs-count {
-    min-width: 18px;
-    height: 18px;
-    padding: 0 5px;
-    font-size: 0.68rem;
-    font-weight: 600;
-    font-variant-numeric: normal;
-    background: color-mix(in srgb, var(--mcs-text) 10%, transparent);
-    color: inherit;
-}
-
-.mcs-thread-tabs .mcs-seg-btn.is-active .mcs-count {
-    background: color-mix(in srgb, var(--mcs-on-accent) 26%, transparent);
-    color: var(--mcs-on-accent);
-}
-
 .mcs-thread-list {
     flex: 1 1 0;
     min-height: 0;
@@ -395,18 +565,15 @@ html[data-ui-style="modern"] .mcs-msg-thread .mcs-msg-input:focus-visible {
 }
 
 .mcs-thread-item {
+    position: relative;
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 8px 4px 8px 12px;
-    min-height: 64px;
+    gap: 12px;
+    padding: 12px 10px 12px 14px;
+    min-height: 72px;
     cursor: pointer;
-    border-bottom: 1px solid color-mix(in srgb, var(--mcs-border) 70%, transparent);
+    border-bottom: 0;
     transition: background var(--mcs-motion);
-}
-
-.mcs-thread-item:last-child {
-    border-bottom-color: transparent;
 }
 
 .mcs-thread-item:hover {
@@ -434,13 +601,14 @@ html[data-ui-style="modern"] .mcs-msg-thread .mcs-msg-input:focus-visible {
     position: relative;
     display: inline-grid;
     place-items: center;
-    width: 44px;
-    height: 44px;
+    width: 48px;
+    height: 48px;
     flex-shrink: 0;
     border-radius: 50%;
     overflow: hidden;
     background: color-mix(in srgb, var(--mcs-accent) 14%, var(--mcs-surface));
     color: var(--mcs-text);
+    font-size: 1rem;
     font-weight: 600;
 }
 
@@ -450,8 +618,8 @@ html[data-ui-style="modern"] .mcs-msg-thread .mcs-msg-input:focus-visible {
 
 .mcs-thread-avatar img,
 .mcs-thread-avatar .mcs-thread-initial {
-    width: 44px;
-    height: 44px;
+    width: 48px;
+    height: 48px;
     border-radius: inherit;
     object-fit: cover;
     display: grid;
@@ -463,13 +631,13 @@ html[data-ui-style="modern"] .mcs-msg-thread .mcs-msg-input:focus-visible {
     flex-shrink: 0;
     display: inline-grid;
     place-items: center;
-    min-width: 20px;
-    height: 20px;
+    min-width: 19px;
+    height: 19px;
     padding: 0 6px;
     border-radius: var(--mcs-radius-pill);
     background: var(--mcs-accent);
     color: var(--mcs-on-accent);
-    font-size: 0.7rem;
+    font-size: 0.68rem;
     font-weight: 700;
     line-height: 1;
 }
@@ -479,19 +647,19 @@ html[data-ui-style="modern"] .mcs-msg-thread .mcs-msg-input:focus-visible {
     flex-direction: column;
     flex: 1 1 auto;
     min-width: 0;
-    gap: 1px;
+    gap: 3px;
 }
 
 .mcs-thread-top {
     display: flex;
-    align-items: baseline;
-    justify-content: space-between;
+    align-items: center;
     gap: 8px;
     min-width: 0;
 }
 
 .mcs-thread-title {
-    font-size: 0.95rem;
+    flex: 0 1 auto;
+    font-size: 1.04rem;
     font-weight: 600;
     line-height: 1.35;
     color: var(--mcs-text);
@@ -505,24 +673,52 @@ html[data-ui-style="modern"] .mcs-msg-thread .mcs-msg-input:focus-visible {
     font-weight: 700;
 }
 
+.mcs-thread-tag {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    height: 18px;
+    padding: 0 6px;
+    border-radius: var(--mcs-radius-pill);
+    background: color-mix(in srgb, var(--mcs-accent) 12%, transparent);
+    color: var(--mcs-msg-link);
+    font-size: 0.66rem;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+}
+
+.mcs-thread-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-left: auto;
+    flex-shrink: 0;
+    color: var(--mcs-text-muted);
+}
+
+.mcs-thread-pin {
+    display: inline-grid;
+    place-items: center;
+    width: 14px;
+    height: 14px;
+    color: var(--mcs-text-muted);
+}
+
+.mcs-thread-pin svg {
+    width: 14px;
+    height: 14px;
+}
+
 .mcs-thread-time {
     flex-shrink: 0;
-    font-size: 0.72rem;
+    font-size: 0.76rem;
     color: var(--mcs-text-muted);
 }
 
 .mcs-thread-item.is-unread .mcs-thread-time {
     color: var(--mcs-msg-link);
     font-weight: 600;
-}
-
-.mcs-thread-sub {
-    font-size: 0.75rem;
-    line-height: 1.4;
-    color: var(--mcs-text-muted);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
 }
 
 .mcs-thread-preview-row {
@@ -540,7 +736,7 @@ html[data-ui-style="modern"] .mcs-msg-thread .mcs-msg-input:focus-visible {
 .mcs-thread-typing {
     flex: 1 1 auto;
     min-width: 0;
-    font-size: 0.84rem;
+    font-size: 0.92rem;
     line-height: 1.4;
     white-space: nowrap;
     overflow: hidden;
@@ -556,9 +752,45 @@ html[data-ui-style="modern"] .mcs-msg-thread .mcs-msg-input:focus-visible {
     color: var(--mcs-msg-link);
 }
 
+/* 行の右端メニューは通常は見せず、PC のホバー／フォーカス時だけ控えめに出す。
+   タッチ端末では長押し（contextmenu）と会話画面のメニューから同じ操作に届く。 */
 .mcs-thread-manage {
+    display: none;
     flex-shrink: 0;
+    width: 32px;
+    height: 32px;
+    margin: -4px 0;
     color: var(--mcs-text-muted);
+}
+
+.mcs-thread-manage svg {
+    width: 18px;
+    height: 18px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .mcs-thread-item {
+        padding-right: 6px;
+    }
+
+    .mcs-thread-manage {
+        display: inline-grid;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity var(--mcs-motion), background var(--mcs-motion), color var(--mcs-motion);
+    }
+
+    .mcs-thread-item:hover .mcs-thread-manage,
+    .mcs-thread-item:focus-within .mcs-thread-manage,
+    .mcs-thread-manage:focus-visible {
+        opacity: 1;
+        pointer-events: auto;
+    }
+
+    .mcs-thread-manage:focus-visible {
+        opacity: 1;
+        pointer-events: auto;
+    }
 }
 
 .mcs-thread-empty {
@@ -2443,8 +2675,10 @@ html[data-ui-style="modern"] .mcs-msg-topbar .mcs-icon-button::after {
     .mcs-msg-att-load,
     .mcs-msg-send,
     .mcs-msg-thread .mcs-icon-button,
-    .mcs-thread-tabs .mcs-seg-btn,
-    .mcs-msg-linkpreview {
+    .mcs-msg-linkpreview,
+    .mcs-msg-filterbtn,
+    .mcs-msg-filterbtn-chev,
+    .mcs-msg-filteritem {
         transition: none;
     }
 

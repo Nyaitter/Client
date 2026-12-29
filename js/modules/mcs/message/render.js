@@ -28,7 +28,6 @@ export function threadItemClass(vm) {
 
 export function threadItemInner(vm) {
     const title = escapeHTML(vm.title || t('dm.fallback_title'));
-    const subtitle = vm.subtitle ? `<span class="mcs-thread-sub">${escapeHTML(vm.subtitle)}</span>` : '';
     const preview = `<span class="mcs-thread-preview" data-role="preview">${escapeHTML(vm.preview || t('dm.new_message_received'))}</span>`;
     const avatarSrc = vm.avatarUrl ? sanitizeMediaUrl(vm.avatarUrl) : '';
     const avatar = avatarSrc
@@ -36,6 +35,12 @@ export function threadItemInner(vm) {
         : `<span class="mcs-thread-initial" aria-hidden="true">${escapeHTML(vm.avatarInitial || getInitial(vm.title))}</span>`;
     const badge = vm.unread > 0
         ? `<span class="mcs-thread-badge" aria-hidden="true">${vm.unread > 99 ? '99+' : vm.unread}</span>`
+        : '';
+    const requestTag = vm.showRequestTag
+        ? `<span class="mcs-thread-tag">${escapeHTML(t('dm.tab_requests'))}</span>`
+        : '';
+    const pin = vm.pinned
+        ? `<span class="mcs-thread-pin" aria-hidden="true">${ICONS.pin}</span>`
         : '';
     const time = vm.timeText ? `<time class="mcs-thread-time">${escapeHTML(vm.timeText)}</time>` : '';
     const typing = vm.typingText
@@ -45,9 +50,9 @@ export function threadItemInner(vm) {
         <span class="mcs-thread-main">
             <span class="mcs-thread-top">
                 <span class="mcs-thread-title">${title}</span>
-                ${time}
+                ${requestTag}
+                <span class="mcs-thread-meta">${pin}${time}</span>
             </span>
-            ${subtitle}
             <span class="mcs-thread-preview-row">${typing || preview}${badge}</span>
         </span>
         <button type="button" class="mcs-icon-button mcs-thread-manage" data-action="open-dm-manage" data-dm-id="${escapeAttr(vm.id)}" aria-label="${escapeAttr(t('dm.manage'))}" title="${escapeAttr(t('dm.manage'))}">${ICONS.more}</button>`;

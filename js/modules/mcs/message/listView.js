@@ -4,6 +4,7 @@ import { t } from '../../i18n.js';
 import { ICONS } from '../../../icons.js';
 import {
     filterThreads,
+    normalizeThreadFilter,
     isPendingDm,
     threadIdentity,
     normalizePreviewText,
@@ -47,6 +48,8 @@ export function mountThreadList(host, {
     onOpen = null,
     onNew = null,
     onError = null,
+    onPendingCount = null,
+    initialFilter = 'all',
     pageSize = 50,
 } = {}) {
     let rawThreads = Array.isArray(initialThreads) ? [...initialThreads] : [];
@@ -54,7 +57,9 @@ export function mountThreadList(host, {
     let offset = rawThreads.length;
     let loading = false;
     let query = '';
-    let tab = 'inbox';
+    let filter = normalizeThreadFilter(initialFilter);
+    let filterChanged = false;
+    let reportedPendingCount = -1;
     let activeId = activeDmId != null ? String(activeDmId) : '';
     let destroyed = false;
     let listVersion = 0;
@@ -69,10 +74,6 @@ export function mountThreadList(host, {
                 <div class="mcs-thread-search">
                     <span class="mcs-thread-search-icon" aria-hidden="true">${ICONS.search}</span>
                     <input type="search" class="mcs-msg-input nui-input mcs-thread-search-input" data-role="thread-search" placeholder="${escapeHTML(t('mcsmsg.search_threads'))}" aria-label="${escapeHTML(t('mcsmsg.search_threads'))}" autocomplete="off">
-                </div>
-                <div class="mcs-segmented mcs-thread-tabs" role="tablist" aria-label="${escapeHTML(t('nav.dm'))}">
-                    <button type="button" class="mcs-seg-btn is-active" role="tab" aria-selected="true" data-thread-tab="inbox">${escapeHTML(t('nav.dm'))}</button>
-                    <button type="button" class="mcs-seg-btn" role="tab" aria-selected="false" data-thread-tab="requests">${escapeHTML(t('dm.tab_requests'))} <span class="mcs-count" data-role="request-count" hidden>0</span></button>
                 </div>
             </div>
             <div class="mcs-thread-list" data-role="thread-list" role="list"></div>
@@ -89,8 +90,6 @@ export function mountThreadList(host, {
     const emptyTextEl = host.querySelector('[data-role="thread-empty-text"]');
     const emptyNewBtn = host.querySelector('[data-role="thread-empty-new"]');
     const sentinel = host.querySelector('[data-role="thread-sentinel"]');
-    const requestCountEl = host.querySelector('[data-role="request-count"]');
-    const tabs = [...host.querySelectorAll('[data-thread-tab]')];
 
     const getIcon = (user) => userIconUrl(user);
 
@@ -137,9 +136,12 @@ export function mountThreadList(host, {
             timeText: formatThreadTime(dm?.latest_message?.created_at || dm?.updated_at || ''),
             unread: Math.max(0, Number(dm.unread_count || 0)),
             pending,
+            pinned: Boolean(dm?.pinned ?? dm?.is_pinned ?? dm?.pin ?? dm?.pinned_at),
+            showRequestTag: pending && filter !== 'requests',
             typingText: [...(typingByRoom.get(String(dm.id))?.values() || [])].at(-1)?.text || '',
             avatarUrl: threadAvatarFor(dm, identity, currentUser, getIcon),
             avatarInitial: getInitial(title),
+            kind: identity.kind,
             isGroup: identity.kind === 'group',
             active: String(dm.id) === activeId,
             raw: dm,
@@ -180,19 +182,16 @@ export function mountThreadList(host, {
     const render = () => {
         if (destroyed) return;
         // 再描画（新しい並び・未読数・復号プレビュー）でスクロール位置を失わない。
-        const scrollTopBefore = listEl.scrollTop;
+        // 表示フィルタを切り替えたときだけ先頭に戻す。
+        const scrollTopBefore = filterChanged ? 0 : listEl.scrollTop;
+        filterChanged = false;
         const all = currentVMs();
         const pendingCount = all.filter((vm) => vm.pending).length;
-        if (requestCountEl) {
-            requestCountEl.hidden = pendingCount === 0;
-            requestCountEl.textContent = String(pendingCount);
+        if (pendingCount !== reportedPendingCount) {
+            reportedPendingCount = pendingCount;
+            onPendingCount?.(pendingCount);
         }
-        for (const button of tabs) {
-            const isActive = button.dataset.threadTab === tab;
-            button.classList.toggle('is-active', isActive);
-            button.setAttribute('aria-selected', String(isActive));
-        }
-        const visible = filterThreads(all, { query, tab, pendingPredicate: (vm) => vm.pending });
+        const visible = filterThreads(all, { query, filter, pendingPredicate: (vm) => vm.pending });
         visibleIds = visible.map((vm) => String(vm.id));
         patchKeyed(listEl, visible, {
             keyOf: (vm) => vm.key,
@@ -205,8 +204,9 @@ export function mountThreadList(host, {
         if (isEmpty) {
             emptyTextEl.textContent = query.trim()
                 ? t('mcsmsg.no_search_results')
-                : (tab === 'requests' ? t('dm.no_requests') : t('dm.empty'));
-            emptyNewBtn.hidden = tab === 'requests' || Boolean(query.trim());
+                : (filter === 'requests' ? t('dm.no_requests')
+                    : (filter === 'all' ? t('dm.empty') : t('mcsmsg.no_filter_results')));
+            emptyNewBtn.hidden = filter === 'requests' || Boolean(query.trim());
         }
         listEl.hidden = visible.length === 0;
         if (!listEl.hidden && listEl.scrollTop !== scrollTopBefore) {
@@ -268,42 +268,87 @@ export function mountThreadList(host, {
             searchInput.blur();
         }
     };
-    const handleTabClick = (event) => {
-        const button = event.currentTarget;
-        tab = button.dataset.threadTab === 'requests' ? 'requests' : 'inbox';
-        render();
-    };
     const handleEmptyNewClick = () => onNew?.();
     searchInput?.addEventListener('input', handleSearchInput);
     searchInput?.addEventListener('keydown', handleSearchKeydown);
-    for (const button of tabs) {
-        button.addEventListener('click', handleTabClick);
-    }
     emptyNewBtn?.addEventListener('click', handleEmptyNewClick);
     // 指スクロール中は押した行の :active 背景を固着させない。
     // タッチスクロールが始まるとブラウザが pointercancel を出すため、
     // scroll でも印を付けて、スクロールが止まって少し経ったら外す。
     let dragStart = null;
     let dragClearTimer = null;
+    let longPressTimer = null;
+    let longPressInfo = null;
+    let longPressFiredAt = 0;
+    let suppressClickUntil = 0;
     const markListDragging = () => {
         listEl.classList.add('is-dragging');
         clearTimeout(dragClearTimer);
         dragClearTimer = setTimeout(() => listEl.classList.remove('is-dragging'), 160);
     };
+    const cancelLongPress = () => {
+        clearTimeout(longPressTimer);
+        longPressTimer = null;
+        longPressInfo = null;
+    };
+    const openManageFor = (dmId) => {
+        if (dmId == null || dmId === '') return;
+        void import('../../dmModals.js')
+            .then((mod) => mod?.openDmManageModal?.(String(dmId)))
+            .catch(() => {});
+    };
     const handleListPointerDown = (event) => {
         if (event.pointerType === 'mouse') return;
         dragStart = { id: event.pointerId, x: event.clientX, y: event.clientY };
+        if (event.pointerType === 'touch' || event.pointerType === 'pen') {
+            cancelLongPress();
+            const item = event.target.closest?.('.mcs-thread-item');
+            if (item && item.dataset.dmId != null) {
+                const dmId = item.dataset.dmId;
+                longPressInfo = { id: event.pointerId, x: event.clientX, y: event.clientY, dmId };
+                longPressTimer = setTimeout(() => {
+                    if (!longPressInfo) return;
+                    const info = longPressInfo;
+                    cancelLongPress();
+                    if (Date.now() - longPressFiredAt < 900) return;
+                    longPressFiredAt = Date.now();
+                    suppressClickUntil = Date.now() + 700;
+                    openManageFor(info.dmId);
+                }, 480);
+            }
+        }
     };
     const handleListPointerMove = (event) => {
+        if (longPressInfo && event.pointerId === longPressInfo.id
+            && Math.hypot(event.clientX - longPressInfo.x, event.clientY - longPressInfo.y) > 8) {
+            cancelLongPress();
+        }
         if (!dragStart || event.pointerId !== dragStart.id) return;
         if (Math.hypot(event.clientX - dragStart.x, event.clientY - dragStart.y) > 5) {
             markListDragging();
         }
     };
-    const endListDrag = () => {
+    const endListDrag = (event) => {
+        if (longPressInfo && (event?.pointerId == null || event.pointerId === longPressInfo.id)) {
+            cancelLongPress();
+        }
         dragStart = null;
     };
+    const handleListContextMenu = (event) => {
+        const item = event.target.closest?.('.mcs-thread-item');
+        if (!item) return;
+        event.preventDefault();
+        if (Date.now() - longPressFiredAt < 900) return;
+        longPressFiredAt = Date.now();
+        suppressClickUntil = Date.now() + 700;
+        openManageFor(item.dataset.dmId);
+    };
     const handleListClick = (event) => {
+        if (Date.now() < suppressClickUntil) {
+            event.preventDefault();
+            event.stopPropagation();
+            return;
+        }
         const manage = event.target.closest?.('[data-action="open-dm-manage"]');
         if (manage) return; // グローバル側の DM 管理モーダルに任せる
         const item = event.target.closest?.('.mcs-thread-item');
@@ -329,6 +374,7 @@ export function mountThreadList(host, {
     };
     listEl.addEventListener('click', handleListClick);
     listEl.addEventListener('keydown', handleListKey);
+    listEl.addEventListener('contextmenu', handleListContextMenu);
     listEl.addEventListener('pointerdown', handleListPointerDown, { passive: true });
     listEl.addEventListener('pointermove', handleListPointerMove, { passive: true });
     listEl.addEventListener('pointerup', endListDrag, { passive: true });
@@ -366,8 +412,21 @@ export function mountThreadList(host, {
             activeId = dmId != null ? String(dmId) : '';
             render();
         },
+        setFilter(nextFilter) {
+            const next = normalizeThreadFilter(nextFilter);
+            if (next === filter) return;
+            filter = next;
+            filterChanged = true;
+            render();
+        },
+        getFilter() {
+            return filter;
+        },
         setTab(nextTab) {
-            tab = nextTab === 'requests' ? 'requests' : 'inbox';
+            const next = nextTab === 'requests' ? 'requests' : 'all';
+            if (next === filter) return;
+            filter = next;
+            filterChanged = true;
             render();
         },
         setQuery(nextQuery) {
@@ -460,15 +519,16 @@ export function mountThreadList(host, {
             searchInput?.removeEventListener('input', handleSearchInput);
             searchInput?.removeEventListener('keydown', handleSearchKeydown);
             emptyNewBtn?.removeEventListener('click', handleEmptyNewClick);
-            for (const button of tabs) button.removeEventListener('click', handleTabClick);
             listEl.removeEventListener('click', handleListClick);
             listEl.removeEventListener('keydown', handleListKey);
+            listEl.removeEventListener('contextmenu', handleListContextMenu);
             listEl.removeEventListener('pointerdown', handleListPointerDown);
             listEl.removeEventListener('pointermove', handleListPointerMove);
             listEl.removeEventListener('pointerup', endListDrag);
             listEl.removeEventListener('pointercancel', endListDrag);
             listEl.removeEventListener('scroll', markListDragging);
             clearTimeout(dragClearTimer);
+            cancelLongPress();
             host.innerHTML = '';
         },
     };

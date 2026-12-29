@@ -161,13 +161,32 @@ export function normalizePreviewText(content, getUser = null) {
     return text;
 }
 
-// スレッド一覧のフィルタ（タブ + 検索語）。検索語は複数語の AND。
-export function filterThreads(threads, { query = '', tab = 'inbox', pendingPredicate = null } = {}) {
+export const THREAD_FILTERS = Object.freeze(['all', 'unread', 'direct', 'group', 'requests']);
+
+export function normalizeThreadFilter(value) {
+    if (value === 'inbox') return 'all';
+    return THREAD_FILTERS.includes(value) ? value : 'all';
+}
+
+// スレッド一覧のフィルタ（表示フィルタ + 検索語）。検索語は複数語の AND。
+// tab は旧タブ（inbox / requests）からの呼び出し互換。
+export function filterThreads(threads, { query = '', filter = null, tab = null, pendingPredicate = null } = {}) {
+    const mode = normalizeThreadFilter(filter ?? tab);
     const isPending = pendingPredicate || ((thread) => Boolean(thread?.pending));
     const tokens = normalizeSearchText(query).split(' ').filter(Boolean);
     return (threads || []).filter((thread) => {
         const pending = Boolean(isPending(thread));
-        if (tab === 'requests' ? !pending : pending) return false;
+        if (mode === 'requests') {
+            if (!pending) return false;
+        } else if (mode === 'unread') {
+            if (Math.max(0, Number(thread?.unread || 0)) < 1) return false;
+        } else if (mode === 'direct') {
+            if (pending || thread?.kind !== 'single') return false;
+        } else if (mode === 'group') {
+            if (pending || thread?.kind !== 'group') return false;
+        } else if (pending) {
+            return false;
+        }
         if (tokens.length === 0) return true;
         const haystack = normalizeSearchText([
             thread?.title,
@@ -490,6 +509,9 @@ export function threadListSignature(thread) {
         thread?.timeText,
         thread?.unread,
         thread?.pending ? 1 : 0,
+        thread?.kind || '',
+        thread?.pinned ? 1 : 0,
+        thread?.showRequestTag ? 1 : 0,
         thread?.typingText,
         thread?.active ? 1 : 0,
         thread?.avatarUrl,
