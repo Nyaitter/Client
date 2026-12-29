@@ -1,5 +1,5 @@
 import { normalizeDmRealtimeSend } from '../../modules/dmTyping.js';
-import { getSafeColorPalette, normalizeColorTheme, normalizeUiStyle } from '../../modules/theme.js';
+import { getSafeColorPalette, normalizeColorTheme } from '../../modules/theme.js';
 import { normalizePostTimestampFormat, normalizeToastDurationSeconds } from '../../utils/helpers.js';
 import { normalizeDmInvitation, normalizeLargePostDisplay, normalizePostActionLayout } from './config.js';
 
@@ -11,6 +11,7 @@ export function readSettingsForm(form, currentSettings = {}) {
     });
     const badgeShownList = form.querySelector('[data-badge-shown-list]');
     const settings = { ...currentSettings };
+    delete settings.ui_style;
     if (badgeShownList?.dataset.selection) {
         const { badgeShownList: key, selection } = badgeShownList.dataset;
         if (key === 'display_badges') delete settings.display_group_badges;
@@ -50,9 +51,6 @@ export function readSettingsForm(form, currentSettings = {}) {
                 form.querySelector('#setting-show-community-notes')?.checked ??
                 (currentSettings.show_community_notes !== false),
             theme: form.querySelector('#setting-theme')?.value || 'light',
-            ui_style: normalizeUiStyle(
-                form.querySelector('#setting-ui-style')?.value ?? currentSettings.ui_style,
-            ),
             color_theme: normalizeColorTheme(form.querySelector('#setting-color-theme')?.value),
             custom_colors: getCustomColorsFromInputs(form),
             ng_words: ngWordsInput

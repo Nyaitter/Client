@@ -24,7 +24,7 @@ async function openClient(t, { mobile = true, display = 'shrink', posts = [] } =
         isMobile: mobile, hasTouch: mobile, locale: 'ja', serviceWorkers: 'block', reducedMotion: 'reduce',
     });
     page.setDefaultTimeout(10_000);
-    const account = { id: 17, name: 'Viewer', handle_id: 'viewer', settings: { theme: 'light', ui_style: 'modern', large_post_display: display } };
+    const account = { id: 17, name: 'Viewer', handle_id: 'viewer', settings: { theme: 'light', large_post_display: display } };
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.route('**/*', async route => {

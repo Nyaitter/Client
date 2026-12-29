@@ -179,10 +179,6 @@ function navVisualMove(fromId, toId, menuEl) {
     return { axis: horizontal ? 'x' : 'y', dir: diff > 0 ? 1 : -1 };
 }
 
-function isModernStyle() {
-    return document.documentElement.dataset.uiStyle === 'modern';
-}
-
 function prefersReducedMotion() {
     return (
         typeof window !== 'undefined' &&
@@ -206,7 +202,6 @@ function computeDockSpaceNeeds() {
     const area = document.getElementById('content-area');
     const dock = document.getElementById('left-nav');
     if (
-        !isModernStyle() ||
         !window.matchMedia('(max-width: 544px)').matches ||
         !area ||
         !dock
@@ -350,7 +345,7 @@ function applyZoomOrigin(next, kind, outgoingRect) {
 // 同じ画面の中で項目を開くときのズーム。画面の切り替えではないため、
 // 画面のライフサイクルには触れず、入場の動きだけを付ける。
 export function playScreenZoom(screenId, originRect = null) {
-    if (!isModernStyle() || prefersReducedMotion()) return;
+    if (prefersReducedMotion()) return;
     const next = document.getElementById(screenId);
     if (!next || next.classList.contains('hidden')) return;
     setZoomOrigin(originRect);
@@ -432,7 +427,6 @@ export function activateScreen(screenId, { restart = false, transition = 'peer' 
         outgoing &&
         document.getElementById(screenId) &&
         (kind === 'peer' || kind === 'back') &&
-        isModernStyle() &&
         !prefersReducedMotion() &&
         fromIndex >= 0 &&
         toIndex >= 0 &&
@@ -458,7 +452,6 @@ export function activateScreen(screenId, { restart = false, transition = 'peer' 
         kind === 'zoom-out' &&
         outgoing &&
         outgoing !== incoming &&
-        isModernStyle() &&
         !prefersReducedMotion();
 
     // 潜り込みで画面を進めるたびに、その段へ入る起点を積む。

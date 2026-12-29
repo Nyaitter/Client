@@ -28,7 +28,7 @@ async function openClient(t, { reducedMotion = 'no-preference' } = {}) {
         if (path.startsWith('/fixture-api/')) {
             let json = {};
             if (path === '/fixture-api/status') json = { client_limits: {}, client_config: {} };
-            if (path === '/fixture-api/auth/me') json = { user: { id: 17, name: 'テストユーザー', handle_id: 'fixture', settings: { ui_style: 'modern' } } };
+            if (path === '/fixture-api/auth/me') json = { user: { id: 17, name: 'テストユーザー', handle_id: 'fixture', settings: {} } };
             if (path === '/fixture-api/auth/providers') json = { providers: [], guestBrowsingAllowed: true };
             return route.fulfill({ json });
         }

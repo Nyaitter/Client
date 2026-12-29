@@ -311,7 +311,6 @@ export async function checkSession({
             if (restricted) await i18nReady;
             if (generation !== sessionCheckGeneration) return getCurrentUser();
             guestStageAllowedPolicy = policy.stageGuestAllowed === true;
-            root.dataset.stageGuestAllowed = guestStageAllowedPolicy ? 'true' : 'false';
             guestPostProfileAllowedPolicy = policy.postProfileGuestAllowed === true;
             root.dataset.postProfileGuestAllowed = guestPostProfileAllowedPolicy ? 'true' : 'false';
             if (restricted && isGuestLimitedRouteHash(window.location.hash || '')) {

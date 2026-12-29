@@ -21,12 +21,11 @@ const post = {
 };
 const actions = ['reply-button', 'repost-button', 'like-button', 'impression-button', 'star-button'];
 
-async function openTimeline(context, style, theme) {
+async function openTimeline(context, theme) {
     const user = {
         id: 1, name: 'みけ', handle_id: 'mike', scid: 'mike', like: [], star: [], follow: [author.id],
         settings: {
-            language: 'ja', ui_style: style, theme,
-            color_theme: style === 'nyax' ? 'nyax' : 'nyaitter', home_tabs: ['foryou', 'following'],
+            language: 'ja', theme, color_theme: 'nyaitter', home_tabs: ['foryou', 'following'],
         },
     };
     const timeline = { posts: [post], has_more: false, context: { users: [user, author] } };
@@ -62,7 +61,6 @@ async function openTimeline(context, style, theme) {
     const row = page.locator('#timeline .post-actions').first();
     await row.waitFor();
     await page.locator('#loading-overlay.hidden').waitFor({ state: 'attached' });
-    assert.equal(await page.locator('html').getAttribute('data-ui-style'), style);
     return row;
 }
 
@@ -116,10 +114,8 @@ test('post action icons and reaction fills stay centered', { timeout: 90_000 }, 
     });
     t.after(() => browser.close());
 
-    for (const style of ['modern', 'nyax']) {
-        for (const [width, height] of [[390, 844], [1440, 900]]) {
-            await t.test(`${style} ${width}×${height}`, async (t) => {
-                const modern = style === 'modern';
+    for (const [width, height] of [[390, 844], [1440, 900]]) {
+            await t.test(`${width}×${height}`, async (t) => {
                 const mobile = width === 390;
                 const theme = mobile ? 'light' : 'dark';
                 const context = await browser.newContext({
@@ -127,7 +123,7 @@ test('post action icons and reaction fills stay centered', { timeout: 90_000 }, 
                     reducedMotion: 'no-preference', colorScheme: theme, serviceWorkers: 'block',
                 });
                 t.after(() => context.close());
-                const row = await openTimeline(context, style, theme);
+                const row = await openTimeline(context, theme);
                 const cdp = await context.newCDPSession(row.page());
                 const { root: { nodeId } } = await cdp.send('DOM.getDocument');
                 const idleCenters = new Map();
@@ -135,7 +131,7 @@ test('post action icons and reaction fills stay centered', { timeout: 90_000 }, 
                 for (const action of actions) {
                     const boxes = await actionBoxes(cdp, nodeId, action);
                     assertCentered(boxes.before, boxes.button, `${action} idle icon`);
-                    if (modern) assertCentered(boxes.after, boxes.button, `${action} idle tap area`);
+                    assertCentered(boxes.after, boxes.button, `${action} idle tap area`);
                     idleCenters.set(action, boxes.button);
                 }
 
@@ -148,37 +144,31 @@ test('post action icons and reaction fills stay centered', { timeout: 90_000 }, 
                     const outline = await button.evaluate((el) => getComputedStyle(el, '::before').maskImage);
                     await (mobile ? button.tap() : button.click());
                     await row.locator(`.${action}.${activeClass}:enabled`).waitFor();
-                    if (modern) {
-                        await row.locator(`.${action}[data-modern-action="${effect}"]`).waitFor();
-                        for (const progress of [0.25, 0.5, 0.75]) {
-                            const masks = await button.evaluate((el, progress) => {
-                                const motion = el.getAnimations({ subtree: true })
-                                    .find(({ animationName }) => animationName === `modern-action-${el.dataset.modernAction}`);
-                                motion.currentTime = motion.effect.getTiming().duration * progress;
-                                return [getComputedStyle(el, '::before').maskImage, getComputedStyle(el, '::after').maskImage];
-                            }, progress);
-                            assert.equal(masks[0], outline);
-                            assert.notEqual(masks[1], 'none');
-                            const boxes = await actionBoxes(cdp, nodeId, action);
-                            assertCentered(boxes.before, boxes.button, `${action} icon at ${progress}`);
-                            assertCentered(boxes.after, boxes.before, `${action} fill at ${progress}`);
-                        }
-                        await button.evaluate((el) => el.getAnimations({ subtree: true })
-                            .find(({ animationName }) => animationName === `modern-action-${el.dataset.modernAction}`).finish());
-                        await row.locator(`.${action}:not([data-modern-action])`).waitFor();
-                    } else {
-                        assert.equal(await button.getAttribute('data-modern-action'), null);
+                    await row.locator(`.${action}[data-modern-action="${effect}"]`).waitFor();
+                    for (const progress of [0.25, 0.5, 0.75]) {
+                        const masks = await button.evaluate((el, progress) => {
+                            const motion = el.getAnimations({ subtree: true })
+                                .find(({ animationName }) => animationName === `modern-action-${el.dataset.modernAction}`);
+                            motion.currentTime = motion.effect.getTiming().duration * progress;
+                            return [getComputedStyle(el, '::before').maskImage, getComputedStyle(el, '::after').maskImage];
+                        }, progress);
+                        assert.equal(masks[0], outline);
+                        assert.notEqual(masks[1], 'none');
+                        const boxes = await actionBoxes(cdp, nodeId, action);
+                        assertCentered(boxes.before, boxes.button, `${action} icon at ${progress}`);
+                        assertCentered(boxes.after, boxes.before, `${action} fill at ${progress}`);
                     }
+                    await button.evaluate((el) => el.getAnimations({ subtree: true })
+                        .find(({ animationName }) => animationName === `modern-action-${el.dataset.modernAction}`).finish());
+                    await row.locator(`.${action}:not([data-modern-action])`).waitFor();
                     const boxes = await actionBoxes(cdp, nodeId, action);
                     assertCentered(boxes.button, idleCenters.get(action), `${action} active button`);
                     assertCentered(boxes.before, boxes.button, `${action} active icon`);
-                    if (modern) assertCentered(boxes.after, boxes.button, `${action} active tap area`);
-                    else assert.equal(boxes.after, undefined);
+                    assertCentered(boxes.after, boxes.button, `${action} active tap area`);
                     const fill = await button.evaluate((el) => getComputedStyle(el, '::before').maskImage);
                     assert.notEqual(fill, 'none');
                     assert.notEqual(fill, outline);
                 }
             });
-        }
     }
 });

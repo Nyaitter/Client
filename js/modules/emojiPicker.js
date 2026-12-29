@@ -223,10 +223,11 @@ export async function emoji_picker_create({
         });
     };
 
-    let scrollAnimation = null;
+    let scrollSpySuppressed = false;
+    let scrollSpyTimer = null;
 
     const updateActiveFromScroll = () => {
-        if (scrollAnimation) return;
+        if (scrollSpySuppressed) return;
         const body = picker.querySelector('.emoji-panel-body');
         if (!body || !picker.isConnected || body.clientHeight === 0) return;
         const sections = [...body.querySelectorAll('.emoji-panel-section')];
@@ -261,21 +262,31 @@ export async function emoji_picker_create({
         return Math.min(Math.max(0, top), maxScroll);
     };
 
-    const stopScrollAnimation = () => {
-        if (!scrollAnimation) return;
-        cancelAnimationFrame(scrollAnimation.frame);
-        scrollAnimation = null;
+    const clearScrollSpy = () => {
+        scrollSpySuppressed = false;
+        if (scrollSpyTimer !== null) {
+            clearTimeout(scrollSpyTimer);
+            scrollSpyTimer = null;
+        }
+    };
+
+    const resumeScrollSpy = () => {
+        if (!scrollSpySuppressed) return;
+        scrollSpySuppressed = false;
+        if (scrollSpyTimer !== null) {
+            clearTimeout(scrollSpyTimer);
+            scrollSpyTimer = null;
+        }
+        updateActiveFromScroll();
     };
 
     const handleBodyScroll = () => {
-        if (scrollAnimation) return;
+        if (scrollSpySuppressed) return;
         updateActiveFromScroll();
     };
 
     const cancelScrollAnimation = () => {
-        if (!scrollAnimation) return;
-        stopScrollAnimation();
-        updateActiveFromScroll();
+        resumeScrollSpy();
     };
 
     const scrollToSection = (key) => {
@@ -285,29 +296,16 @@ export async function emoji_picker_create({
             : null;
         if (!body || !section) return;
         setActiveTab(key);
-        stopScrollAnimation();
-        if (Math.abs(body.scrollTop - sectionScrollTarget(body, section)) <= 1) {
-            body.scrollTop = sectionScrollTarget(body, section);
+        clearScrollSpy();
+        const target = sectionScrollTarget(body, section);
+        if (Math.abs(body.scrollTop - target) <= 1) {
+            body.scrollTop = target;
             return;
         }
-        const animation = { frame: 0, start: performance.now(), last: performance.now() };
-        scrollAnimation = animation;
-        const step = (now) => {
-            if (scrollAnimation !== animation) return;
-            const dt = Math.min(50, Math.max(1, now - animation.last));
-            animation.last = now;
-            // 目標は毎フレーム取り直し、途中のレイアウト変化を同じ動きの中で吸収する。
-            const target = sectionScrollTarget(body, section);
-            const remaining = target - body.scrollTop;
-            if (Math.abs(remaining) <= 1 || now - animation.start > 1500) {
-                body.scrollTop = target;
-                scrollAnimation = null;
-                return;
-            }
-            body.scrollTop += remaining * (1 - Math.exp(-dt / 60));
-            animation.frame = requestAnimationFrame(step);
-        };
-        animation.frame = requestAnimationFrame(step);
+        // 選んだタブを保ったまま、画面のスムーズスクロールで目的の節へ移る。
+        scrollSpySuppressed = true;
+        scrollSpyTimer = setTimeout(resumeScrollSpy, 700);
+        body.scrollTo({ top: target, behavior: 'smooth' });
     };
 
     const renderPicker = () => {
@@ -330,7 +328,7 @@ export async function emoji_picker_create({
         <div class="emoji-panel-body">${keys.map((key) => sectionHtml(key)).join('')}</div>`;
         const body = picker.querySelector('.emoji-panel-body');
         if (body) {
-            stopScrollAnimation();
+            clearScrollSpy();
             body.scrollTop = scrollTop;
             body.addEventListener('scroll', handleBodyScroll, { passive: true });
             body.addEventListener('pointerdown', cancelScrollAnimation);
@@ -378,6 +376,7 @@ export async function emoji_picker_create({
         cleanup: () => {
             document.removeEventListener('pointerdown', handleOutsidePointer, true);
             classObserver?.disconnect();
+            clearScrollSpy();
         },
     };
     const handleOutsidePointer = (event) => {

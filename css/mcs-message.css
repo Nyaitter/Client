@@ -7,7 +7,6 @@
 .mcs-msg-modal,
 .mcs-msg-menu,
 .mcs-msg-sheet,
-.mcs-msg-lightbox,
 .mcs-msg-privacy-panel,
 .mcs-msg-topbar,
 .mcs-msg-listheader {
@@ -29,7 +28,6 @@ body.dark .mcs-msg-thread,
 body.dark .mcs-msg-modal,
 body.dark .mcs-msg-menu,
 body.dark .mcs-msg-sheet,
-body.dark .mcs-msg-lightbox,
 body.dark .mcs-msg-privacy-panel,
 body.dark .mcs-msg-topbar,
 body.dark .mcs-msg-listheader {
@@ -56,7 +54,6 @@ body.dark .mcs-msg-listheader {
 .mcs-msg-thread :focus-visible,
 .mcs-msg-menu :focus-visible,
 .mcs-msg-modal :focus-visible,
-.mcs-msg-lightbox :focus-visible,
 .mcs-msg-privacy-panel :focus-visible,
 .mcs-msg-topbar :focus-visible,
 .mcs-msg-listheader :focus-visible {
@@ -91,8 +88,8 @@ body.dark .mcs-msg-listheader {
 
 /* modern テーマの汎用フォーカス枠は outline-offset が外側に付き、MCS の枠と
    二重になる。MCS 内の入力欄は 1 本のテーマ色リングに揃える。 */
-html[data-ui-style="modern"] .mcs-msg-app .mcs-msg-input:focus-visible,
-html[data-ui-style="modern"] .mcs-msg-thread .mcs-msg-input:focus-visible {
+html:root .mcs-msg-app .mcs-msg-input:focus-visible,
+html:root .mcs-msg-thread .mcs-msg-input:focus-visible {
     outline: 2px solid var(--mcs-msg-focus);
     outline-offset: -2px;
     border-color: transparent;
@@ -1911,14 +1908,14 @@ body.dark .mcs-msg-row.is-own .mcs-msg-text a {
 
 /* ---- composer ----------------------------------------------------------- */
 
-html[data-ui-style="modern"] .mcs-msg-topbar .mcs-msg-back,
-html[data-ui-style="modern"] .mcs-msg-topbar .mcs-icon-button {
+html:root .mcs-msg-topbar .mcs-msg-back,
+html:root .mcs-msg-topbar .mcs-icon-button {
     position: relative;
     min-height: 48px;
 }
 
-html[data-ui-style="modern"] .mcs-msg-topbar .mcs-msg-back::after,
-html[data-ui-style="modern"] .mcs-msg-topbar .mcs-icon-button::after {
+html:root .mcs-msg-topbar .mcs-msg-back::after,
+html:root .mcs-msg-topbar .mcs-icon-button::after {
     content: '';
     position: absolute;
     inset: -4px;
@@ -2433,32 +2430,6 @@ html[data-ui-style="modern"] .mcs-msg-topbar .mcs-icon-button::after {
     stroke: currentColor;
 }
 
-/* ---- lightbox ----------------------------------------------------------- */
-
-.mcs-msg-lightbox {
-    position: absolute;
-    inset: 0;
-    z-index: 60;
-    display: grid;
-    place-items: center;
-    padding: 16px;
-    background: var(--mcs-msg-scrim);
-}
-
-.mcs-msg-lightbox img {
-    max-width: 100%;
-    max-height: 100%;
-    object-fit: contain;
-    border-radius: var(--mcs-radius-sm);
-}
-
-.mcs-msg-lightbox-close {
-    position: absolute;
-    top: 8px;
-    right: 8px;
-    color: var(--d-text-color);
-}
-
 /* ---- placeholder -------------------------------------------------------- */
 
 .mcs-msg-placeholder {
@@ -2631,7 +2602,7 @@ html[data-ui-style="modern"] .mcs-msg-topbar .mcs-icon-button::after {
        一覧が縮まないよう、ここでは結合子を重ねて確実に 0 にする。 */
     body[data-active-screen='dm-screen'][data-mcs-view='list'] .app-container,
     body[data-active-screen='dm-screen'][data-mcs-view='list'] #content-area,
-    html[data-ui-style="modern"].modern-dock-space body[data-active-screen='dm-screen'][data-mcs-view='list'] #content-area {
+    html:root.modern-dock-space body[data-active-screen='dm-screen'][data-mcs-view='list'] #content-area {
         padding-bottom: 0;
     }
 
@@ -2639,7 +2610,7 @@ html[data-ui-style="modern"] .mcs-msg-topbar .mcs-icon-button::after {
         padding-bottom: calc(40px + env(safe-area-inset-bottom, 0px));
     }
 
-    html[data-ui-style="modern"] body[data-active-screen='dm-screen'][data-mcs-view='list'] .mcs-thread-list {
+    html:root body[data-active-screen='dm-screen'][data-mcs-view='list'] .mcs-thread-list {
         padding-bottom: calc(60.8px + env(safe-area-inset-bottom, 0px));
     }
     body[data-active-screen='dm-screen'][data-mcs-view='thread'] #page-header > #account-button {
@@ -2746,7 +2717,7 @@ html[data-ui-style="modern"] .mcs-msg-topbar .mcs-icon-button::after {
     .mcs-msg-topbar-actions .mcs-icon-button { width: 36px; }
 }
 
-html[data-ui-style="modern"] .mcs-msg-composer {
+html:root .mcs-msg-composer {
     background: var(--nui-glass);
     -webkit-backdrop-filter: var(--nui-glass-bar-filter);
     backdrop-filter: var(--nui-glass-bar-filter);

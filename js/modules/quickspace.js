@@ -140,7 +140,7 @@ function copyThemeToFrame() {
     const parentBody = document.body;
     const childRoot = doc.documentElement;
     const childBody = doc.body;
-    for (const attr of ['data-theme', 'data-nui-theme', 'data-ui-style', 'data-color-theme', 'lang']) {
+    for (const attr of ['data-theme', 'data-nui-theme', 'data-color-theme', 'lang']) {
         const value = parentRoot.getAttribute(attr);
         if (value == null) childRoot.removeAttribute(attr);
         else childRoot.setAttribute(attr, value);
@@ -155,7 +155,7 @@ function copyThemeToFrame() {
 function watchTheme() {
     themeObserver?.disconnect();
     themeObserver = new MutationObserver(() => copyThemeToFrame());
-    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-nui-theme', 'data-ui-style', 'data-color-theme', 'style', 'lang'] });
+    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-nui-theme', 'data-color-theme', 'style', 'lang'] });
     if (document.body) {
         themeObserver.observe(document.body, { attributes: true, attributeFilter: ['class'] });
     }

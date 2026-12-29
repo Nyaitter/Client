@@ -1,5 +1,5 @@
 // モバイルの下部メニュー（ドック）のジェスチャ。
-//   左スワイプ: 診断ファイルを保存（NyaX でも利用可）
+//   左スワイプ: 診断ファイルを保存
 //   上スワイプ: ドックがその場で縦に広がり、ポストエディタになる
 //   下スワイプ・右スワイプ: サイドメニューを開く
 //   エディタが開いている間の下スワイプ: ドックへ戻す
@@ -27,16 +27,12 @@ const prefersReducedMotion = () =>
     typeof window.matchMedia === 'function' &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-function isModern() {
-    return document.documentElement.dataset.uiStyle === 'modern';
-}
-
 function isMobile() {
     return window.matchMedia(MOBILE_QUERY).matches;
 }
 
 function isEnabled() {
-    return isModern() && isMobile();
+    return isMobile();
 }
 
 // ピルを長押しで掴んで引っ張っている間は、ドックのスワイプを始めない。
@@ -95,11 +91,7 @@ function onDockTouchMove(event) {
         if (Math.hypot(dx, dy) < 8) return;
         gesture.locked = true;
         gesture.axis = Math.abs(dx) > Math.abs(dy) * 1.2 ? 'x' : 'y';
-        if (!isModern() && (gesture.axis !== 'x' || dx >= 0)) {
-            gesture = null;
-            return;
-        }
-        if (isModern()) document.documentElement.classList.add('modern-dock-dragging');
+        document.documentElement.classList.add('modern-dock-dragging');
     }
     // 背後のページは動かさない。スクロールも引っ張り更新もここで止める。
     if (event.cancelable) event.preventDefault();
@@ -179,9 +171,8 @@ function cancelDockHeightAnimation() {
         nav.style.clipPath = '';
         nav.style.height = '';
         nav.style.borderRadius = '';
-        const host = nav.querySelector(':scope > .modern-dock-composer');
-        if (host) host.style.opacity = '';
-        for (const item of dockItems()) item.style.opacity = '';
+        nav.style.removeProperty('--dock-items-from');
+        nav.querySelector(':scope > .modern-dock-composer')?.style.removeProperty('--dock-composer-from');
     }
 }
 
@@ -210,24 +201,20 @@ function readVisibleShape() {
     return { height: rect.height, radius: readRadiusPx(nav) };
 }
 
-// ドックとエディタの間を、高さ・角丸・中身の濃さを一緒に動かす。
+// ドックとエディタの間を、高さ・角丸を一緒に動かす。
 // 高さは下端を固定したまま変え、角丸は高さの半分（ピル）と
-// エディタの角丸の間を行き来する。
+// エディタの角丸の間を行き来する。中身の濃さは CSS のアニメーションが受け持つ。
 function animateDockMorph({
     fromHeight,
     toHeight,
     fromRadius,
     toRadius,
     duration,
-    composer,
-    itemFrames,
     fromShiftPx = 0,
 }) {
     if (!nav || typeof nav.animate !== 'function' || prefersReducedMotion()) {
         return Promise.resolve();
     }
-    const host = nav.querySelector(':scope > .modern-dock-composer');
-    const items = dockItems();
     const animations = [];
     nav.style.height = `${fromHeight}px`;
     nav.style.borderRadius = `${fromRadius}px`;
@@ -240,14 +227,6 @@ function animateDockMorph({
             ],
             { duration, easing: MORPH_EASING, fill: 'forwards' },
         ));
-        if (host && composer) {
-            animations.push(host.animate(composer, { duration, easing: 'ease', fill: 'forwards' }));
-        }
-        if (itemFrames) {
-            for (const item of items) {
-                animations.push(item.animate(itemFrames, { duration, easing: 'ease', fill: 'forwards' }));
-            }
-        }
     } catch (_) {
         return Promise.resolve();
     }
@@ -272,9 +251,8 @@ function clearDockMorphStyles() {
     nav.style.height = '';
     nav.style.borderRadius = '';
     nav.style.clipPath = '';
-    const host = nav.querySelector(':scope > .modern-dock-composer');
-    if (host) host.style.opacity = '';
-    for (const item of dockItems()) item.style.opacity = '';
+    nav.style.removeProperty('--dock-items-from');
+    nav.querySelector(':scope > .modern-dock-composer')?.style.removeProperty('--dock-composer-from');
 }
 
 async function openComposerFromDock() {
@@ -311,6 +289,9 @@ async function openComposerFromDock() {
     const token = ++dockTransitionToken;
     cancelDockHeightAnimation();
     nav.style.removeProperty('--dock-drag');
+    nav.querySelector(':scope > .modern-dock-composer')
+        ?.style.setProperty('--dock-composer-from', String(resuming ? currentComposerOpacity() : 0));
+    nav.style.setProperty('--dock-items-from', String(resuming ? currentItemsOpacity() : 1));
     root.classList.add('modern-dock-composer-animating');
     root.classList.add('modern-dock-composer-open');
     nav.style.height = '';
@@ -324,15 +305,6 @@ async function openComposerFromDock() {
         toRadius,
         fromShiftPx,
         duration: 300,
-        composer: [
-            { opacity: resuming ? currentComposerOpacity() : 0, offset: 0 },
-            { opacity: 1, offset: 1 },
-        ],
-        itemFrames: [
-            { opacity: resuming ? currentItemsOpacity() : 1, offset: 0 },
-            { opacity: 0, offset: 0.45 },
-            { opacity: 0, offset: 1 },
-        ],
     });
     if (token !== dockTransitionToken) return;
     clearDockMorphStyles();
@@ -363,11 +335,13 @@ async function closeComposerFromDock() {
     const collapsed = dockRestHeight || 0;
     const fromHeight = visible.height;
     const fromRadius = visible.radius;
-    root.classList.add('modern-dock-composer-open');
-    root.classList.add('modern-dock-composer-animating');
     const host = nav.querySelector(':scope > .modern-dock-composer');
     const composerFrom = host ? Number(getComputedStyle(host).opacity) : 1;
     const itemsFrom = currentItemsOpacity();
+    host?.style.setProperty('--dock-composer-from', String(composerFrom));
+    nav.style.setProperty('--dock-items-from', String(itemsFrom));
+    root.classList.add('modern-dock-composer-open');
+    root.classList.add('modern-dock-composer-animating');
     if (collapsed > 0 && Math.abs(fromHeight - collapsed) > 0.5) {
         await animateDockMorph({
             fromHeight,
@@ -375,16 +349,6 @@ async function closeComposerFromDock() {
             fromRadius,
             toRadius: collapsed / 2,
             duration: 280,
-            composer: [
-                { opacity: composerFrom, offset: 0 },
-                { opacity: 0, offset: 0.72 },
-                { opacity: 0, offset: 1 },
-            ],
-            itemFrames: [
-                { opacity: itemsFrom, offset: 0 },
-                { opacity: itemsFrom, offset: 0.5 },
-                { opacity: 1, offset: 1 },
-            ],
         });
         if (token !== dockTransitionToken) return;
     }

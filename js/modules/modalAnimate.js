@@ -3,7 +3,7 @@
 // 開くときに押したボタンの枠を控え、閉じるときはその枠へ縮む。
 
 const ENTER_MS = 300;
-const EASE = 'cubic-bezier(0.05, 0.7, 0.1, 1)';
+const MOTION_STEPS = 24;
 
 let enabled = false;
 let observer = null;
@@ -12,7 +12,7 @@ let originAt = 0;
 
 const overlayState = new WeakMap();
 const overlayOrigin = new WeakMap();
-const flipState = new WeakMap();
+const activeAnimations = new WeakMap();
 
 function prefersReducedMotion() {
     return (
@@ -21,10 +21,16 @@ function prefersReducedMotion() {
     );
 }
 
+// 角丸は、その要素の半分より大きい値は見た目が変わらない。
+// 丸ピル（9999px）などをそのまま使わず、実際に見える半径へ丸める。
 function readRadius(element) {
-    const raw = getComputedStyle(element).borderRadius.split(' ')[0] || '0';
-    const value = parseFloat(raw);
-    return Number.isFinite(value) ? value : 0;
+    const rect = element.getBoundingClientRect();
+    const size = Math.min(rect.width, rect.height);
+    const raw = (getComputedStyle(element).borderTopLeftRadius || '').split(' ')[0];
+    const parsed = parseFloat(raw);
+    if (!Number.isFinite(parsed) || size <= 0) return 0;
+    const value = raw.endsWith('%') ? (parsed / 100) * size : parsed;
+    return Math.max(0, Math.min(value, size / 2));
 }
 
 function recordOriginFromElement(element) {
@@ -103,58 +109,88 @@ function centerOrigin(target) {
     };
 }
 
-function runFlip(content, from, to, onDone) {
-    const state = flipState.get(content) || {};
-    if (state.flipTimer) window.clearTimeout(state.flipTimer);
-    if (state.flipEnd) content.removeEventListener('transitionend', state.flipEnd);
-    // 途中で閉じるときも、最後は動きを付ける前の見た目へ戻す。
-    // 途中の値を控えてしまうと、その場で止まった見た目が後へ残る。
-    const prev = state.base || {
-        transform: content.style.transform,
-        transition: content.style.transition,
-        opacity: content.style.opacity,
-        borderRadius: content.style.borderRadius,
+// 開閉の動きは cubic-bezier(0.05, 0.7, 0.1, 1)。進み具合を計算するため、
+// 同じ曲線を関数にする。
+const easeCurve = (() => {
+    const [x1, y1, x2, y2] = [0.05, 0.7, 0.1, 1];
+    const cx = 3 * x1;
+    const bx = 3 * (x2 - x1) - cx;
+    const ax = 1 - cx - bx;
+    const cy = 3 * y1;
+    const by = 3 * (y2 - y1) - cy;
+    const ay = 1 - cy - by;
+    const sampleX = (t) => ((ax * t + bx) * t + cx) * t;
+    const sampleY = (t) => ((ay * t + by) * t + cy) * t;
+    const slopeX = (t) => (3 * ax * t + 2 * bx) * t + cx;
+    return (x) => {
+        let t = x;
+        for (let i = 0; i < 8; i += 1) {
+            const dx = sampleX(t) - x;
+            if (Math.abs(dx) < 1e-5) break;
+            const slope = slopeX(t);
+            if (Math.abs(slope) < 1e-5) break;
+            t -= dx / slope;
+        }
+        t = Math.max(0, Math.min(1, t));
+        return sampleY(t);
     };
-    state.base = prev;
-    content.style.transition = 'none';
-    content.style.transform =
-        `translate(${from.dx.toFixed(2)}px, ${from.dy.toFixed(2)}px) ` +
-        `scale(${from.sx.toFixed(3)}, ${from.sy.toFixed(3)})`;
-    content.style.opacity = String(from.opacity);
-    content.style.borderRadius = `${from.radius}px`;
-    void content.offsetWidth;
-    content.style.transition =
-        `transform ${ENTER_MS}ms ${EASE}, ` +
-        `opacity ${ENTER_MS}ms ${EASE}, ` +
-        `border-radius ${ENTER_MS}ms ${EASE}`;
-    content.style.transform =
-        `translate(${to.dx.toFixed(2)}px, ${to.dy.toFixed(2)}px) ` +
-        `scale(${to.sx.toFixed(3)}, ${to.sy.toFixed(3)})`;
-    content.style.opacity = String(to.opacity);
-    content.style.borderRadius = `${to.radius}px`;
-    let done = false;
-    const finish = (event) => {
-        // 中身のボタンなどの遷移が先に終わっても、モーダルの動きは止めない。
-        if (event && event.target !== content) return;
-        if (done) return;
-        done = true;
-        content.removeEventListener('transitionend', finish);
-        content.style.transform = prev.transform;
-        content.style.transition = prev.transition;
-        content.style.opacity = prev.opacity;
-        content.style.borderRadius = prev.borderRadius;
-        flipState.delete(content);
-        onDone();
+})();
+
+const lerp = (from, to, p) => from + (to - from) * p;
+
+function parseTransform(value) {
+    const matrix = value?.match(/^matrix\(([^)]+)\)$/);
+    if (!matrix) return { sx: 1, sy: 1, tx: 0, ty: 0 };
+    const [a, , , d, e, f] = matrix[1].split(',').map(Number);
+    return { sx: a, sy: d, tx: e, ty: f };
+}
+
+// 今見えている見た目（途中の動きも含む）を、次の動きの始点にする。
+function readPose(content) {
+    const style = getComputedStyle(content);
+    const { sx, sy, tx, ty } = parseTransform(style.transform);
+    const [rxRaw, ryRaw] = (style.borderTopLeftRadius || '0px').split(' ');
+    const rx = parseFloat(rxRaw) || 0;
+    const ry = parseFloat(ryRaw ?? rxRaw) || rx;
+    return {
+        tx, ty, sx, sy,
+        opacity: Number(style.opacity),
+        visualRadius: (rx * sx + ry * sy) / 2,
     };
-    state.flipEnd = finish;
-    state.flipTimer = window.setTimeout(finish, ENTER_MS + 80);
-    flipState.set(content, state);
-    content.addEventListener('transitionend', finish);
+}
+
+// 拡大・縮小と角丸を同じ進み具合で動かす。角丸は画面に見える半径を揃え、
+// 拡大率で割った値を指定する。
+function playModalMotion(content, start, end, onDone) {
+    activeAnimations.get(content)?.cancel();
+    const frames = [];
+    for (let i = 0; i <= MOTION_STEPS; i += 1) {
+        const offset = i / MOTION_STEPS;
+        const p = easeCurve(offset);
+        const sx = lerp(start.sx, end.sx, p);
+        const sy = lerp(start.sy, end.sy, p);
+        const radius = lerp(start.visualRadius, end.visualRadius, p);
+        frames.push({
+            offset,
+            transform: `translate(${lerp(start.tx, end.tx, p).toFixed(2)}px, ` +
+                `${lerp(start.ty, end.ty, p).toFixed(2)}px) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`,
+            opacity: lerp(start.opacity, end.opacity, p),
+            borderRadius: `${(radius / sx).toFixed(2)}px / ${(radius / sy).toFixed(2)}px`,
+        });
+    }
+    const animation = content.animate(frames, { duration: ENTER_MS, easing: 'linear', fill: 'both' });
+    activeAnimations.set(content, animation);
+    animation.finished.then(() => {
+        if (activeAnimations.get(content) !== animation) return;
+        activeAnimations.delete(content);
+        animation.cancel();
+        onDone?.();
+    }, () => {});
 }
 
 function animateOpen(overlay, content) {
     const state = overlayState.get(overlay) || {};
-    if (state.opened || state.closing) return;
+    if (state.opened || state.closing || activeAnimations.has(content)) return;
     const target = content.getBoundingClientRect();
     if (!(target.width > 0 && target.height > 0)) return;
     const origin = takeOrigin() || centerOrigin(target);
@@ -163,10 +199,10 @@ function animateOpen(overlay, content) {
     overlayState.set(overlay, state);
     overlay.classList.add('modal-animate-enter');
     const flip = flipRects(origin, target);
-    runFlip(
+    playModalMotion(
         content,
-        { ...flip, opacity: 0.35, radius: origin.radius },
-        { dx: 0, dy: 0, sx: 1, sy: 1, opacity: 1, radius: readRadius(content) },
+        { ...flip, tx: flip.dx, ty: flip.dy, opacity: 0.35, visualRadius: origin.radius },
+        { tx: 0, ty: 0, sx: 1, sy: 1, opacity: 1, visualRadius: readRadius(content) },
         () => overlay.classList.remove('modal-animate-enter'),
     );
 }
@@ -181,10 +217,10 @@ function animateClose(overlay, content, finish) {
     overlay.classList.remove('modal-animate-enter');
     overlay.classList.add('modal-animate-leave');
     const flip = flipRects(origin, target);
-    runFlip(
+    playModalMotion(
         content,
-        { dx: 0, dy: 0, sx: 1, sy: 1, opacity: 1, radius: readRadius(content) },
-        { ...flip, opacity: 0.25, radius: origin.radius },
+        readPose(content),
+        { ...flip, tx: flip.dx, ty: flip.dy, opacity: 0.25, visualRadius: origin.radius },
         () => {
             overlay.classList.remove('modal-animate-leave');
             finish();
@@ -199,13 +235,8 @@ export function cancelModalClose(overlay) {
     if (!state?.closing) return;
     const content = modalContentOf(overlay);
     if (!content) return;
-    const flip = flipState.get(content);
-    if (flip) {
-        window.clearTimeout(flip.flipTimer);
-        content.removeEventListener('transitionend', flip.flipEnd);
-        Object.assign(content.style, flip.base);
-        flipState.delete(content);
-    }
+    activeAnimations.get(content)?.cancel();
+    activeAnimations.delete(content);
     state.closing = false;
     state.opened = true;
     overlay.classList.remove('modal-animate-leave', 'modal-animate-enter');

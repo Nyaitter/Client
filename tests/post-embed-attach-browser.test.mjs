@@ -24,7 +24,7 @@ async function openClient(t, mobile) {
         serviceWorkers: 'block', reducedMotion: 'reduce',
     });
     page.setDefaultTimeout(8_000);
-    const account = { ...viewer, settings: { theme: mobile ? 'dark' : 'light', ui_style: 'modern' } };
+    const account = { ...viewer, settings: { theme: mobile ? 'dark' : 'light' } };
     const posts = [{
         id: 1, userid: viewer.id, content: base + '/legacy', author: viewer, created_at: '2026-12-27T00:00:00Z',
     }, {

@@ -97,22 +97,18 @@ export function getActionCount(span) {
     return Number.parseInt(span.getAttribute('data-count') ?? span.textContent, 10);
 }
 
-const actionCountAnimations = new WeakMap();
 function animateActionCountChange(span) {
-    // 進行中のアニメーションは破棄して作り直す。
-    actionCountAnimations.get(span)?.cancel();
-    // 中央寄せの translateY(-50%) を保ったまま動かす。
-    const animation = span.animate(
-        [
-            { opacity: 0.25, transform: 'translateY(calc(-50% + 3.2px))' },
-            { opacity: 1, transform: 'translateY(-50%)' },
-        ],
-        { duration: 250, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' },
-    );
-    actionCountAnimations.set(span, animation);
-    animation.onfinish = () => {
-        if (actionCountAnimations.get(span) === animation) actionCountAnimations.delete(span);
-    };
+    span.classList.remove('is-count-updated');
+    void span.offsetWidth;
+    span.classList.add('is-count-updated');
+}
+
+function bindActionCountAnimationEnd(span) {
+    if (span.dataset.countAnimationBound) return;
+    span.dataset.countAnimationBound = 'true';
+    span.addEventListener('animationend', (event) => {
+        if (event.animationName === 'post-action-count-pop') span.classList.remove('is-count-updated');
+    });
 }
 
 export function setActionCountAnimated(span, value) {
@@ -121,6 +117,7 @@ export function setActionCountAnimated(span, value) {
     setActionCount(span, value);
     const nextCount = getActionCount(span);
     if (Number.isFinite(previousCount) && Number.isFinite(nextCount) && previousCount !== nextCount) {
+        bindActionCountAnimationEnd(span);
         animateActionCountChange(span);
     }
 }

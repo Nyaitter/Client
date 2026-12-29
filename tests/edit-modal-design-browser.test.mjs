@@ -24,7 +24,7 @@ async function builtPostsModule() {
     throw new Error('built posts module not found');
 }
 
-async function openClient(t, { mobile, theme, style }) {
+async function openClient(t, { mobile, theme }) {
     const { chromium } = await import(pathToFileURL(join(deps, 'playwright-core/index.mjs')));
     const browser = await chromium.launch({
         executablePath: process.env.NYAITTER_CHROMIUM_PATH || '/usr/bin/google-chrome',
@@ -40,7 +40,7 @@ async function openClient(t, { mobile, theme, style }) {
         reducedMotion: 'reduce',
     });
     page.setDefaultTimeout(12_000);
-    const account = { ...viewer, settings: { theme, ui_style: style, language: 'ja' } };
+    const account = { ...viewer, settings: { theme, language: 'ja' } };
     const posts = [{
         id: 2, userid: viewer.id, content: '編集前の本文', author: viewer,
         created_at: '2026-12-27T00:00:00Z', lock: false, mask: false, reply_control: 'everyone', attachments: [],
@@ -136,10 +136,10 @@ async function openEditFromMenu(page, postsModule) {
 }
 
 for (const scenario of [
-    { name: 'mobile Modern light', mobile: true, theme: 'light', style: 'modern' },
-    { name: 'desktop Modern light', mobile: false, theme: 'light', style: 'modern' },
-    { name: 'mobile NyaX dark', mobile: true, theme: 'dark', style: 'nyax' },
-    { name: 'desktop NyaX dark', mobile: false, theme: 'dark', style: 'nyax' },
+    { name: 'mobile light', mobile: true, theme: 'light' },
+    { name: 'desktop light', mobile: false, theme: 'light' },
+    { name: 'mobile dark', mobile: true, theme: 'dark' },
+    { name: 'desktop dark', mobile: false, theme: 'dark' },
 ]) {
     test('edit modal matches the composer and saves on ' + scenario.name, async (t) => {
         const postsModule = await builtPostsModule();

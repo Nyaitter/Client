@@ -24,13 +24,6 @@ async function startApp() {
 }
 
 try {
-    document.documentElement.dataset.uiStyle =
-        localStorage.getItem('nyaitter-ui-style') === 'nyax' ? 'nyax' : 'modern';
-} catch {
-    document.documentElement.dataset.uiStyle = 'modern';
-}
-
-try {
     const embed = window !== window.top
         || new URLSearchParams(location.search).get('quickspace') === '1';
     if (embed) document.documentElement.dataset.quickspaceEmbed = '1';

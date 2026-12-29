@@ -756,10 +756,7 @@ function handleGlobalClick(e) {
         }
         clearRealtimeTimelineUpdate();
         // タップでの切り替えも、スワイプと同じ向きにスクロールで動く。
-        if (
-            document.documentElement.dataset.uiStyle === 'modern' &&
-            !window.matchMedia('(prefers-reduced-motion: reduce)').matches
-        ) {
+        if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
             const tabs = [...document.querySelectorAll('.timeline-tab-button')]
                 .filter((btn) => !btn.classList.contains('hidden') && btn.offsetParent !== null);
             const prevIndex = tabs.findIndex((btn) => btn.classList.contains('active'));

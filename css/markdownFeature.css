@@ -924,7 +924,7 @@ body.table-drag-cols * {
 }
 
 .community-note-submit:disabled,
-html[data-ui-style='modern'] .community-note-card .community-note-submit:disabled {
+html:root .community-note-card .community-note-submit:disabled {
     border: 1px solid var(--nui-border);
     background: color-mix(in srgb, var(--nui-text) 8%, var(--nui-surface));
     color: var(--nui-muted);
@@ -1135,6 +1135,6 @@ html[data-ui-style='modern'] .community-note-card .community-note-submit:disable
     display: block;
 }
 
-html[data-ui-style="modern"] .post-url-attachment > .url-card {
+html:root .post-url-attachment > .url-card {
     color: inherit;
 }

@@ -14,7 +14,7 @@ const mime = {
 
 async function openSettings(t, mobile) {
     const { chromium } = await import(pathToFileURL(join(deps, 'playwright-core/index.mjs')));
-    const viewer = { id: 17, name: 'テストユーザー', handle_id: 'fixture', settings: { ui_style: 'modern' } };
+    const viewer = { id: 17, name: 'テストユーザー', handle_id: 'fixture', settings: {} };
     const server = createServer(async (req, res) => {
         const path = new URL(req.url, 'http://127.0.0.1').pathname;
         if (path.startsWith('/fixture-api/')) {

@@ -91,7 +91,6 @@ export function beginTabScroll(container, direction, fromOffset = null) {
     if (
         !el ||
         !el.parentElement ||
-        document.documentElement.dataset.uiStyle !== 'modern' ||
         window.matchMedia('(prefers-reduced-motion: reduce)').matches
     ) {
         return null;
@@ -483,10 +482,7 @@ export function initTabGroup(options = {}) {
 let isListening = false;
 
 function canFollowFinger() {
-    return (
-        document.documentElement.dataset.uiStyle === 'modern' &&
-        !window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    );
+    return !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
 function getVisibleTabButtons(selector) {

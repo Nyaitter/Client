@@ -684,7 +684,7 @@
     align-items: center;
 }
 
-html[data-ui-style="modern"] .sidebar-search-widget {
+html:root .sidebar-search-widget {
     box-sizing: border-box;
     min-height: 44px;
     margin: 0 0 16px;
@@ -695,7 +695,7 @@ html[data-ui-style="modern"] .sidebar-search-widget {
     box-shadow: none;
 }
 
-html[data-ui-style="modern"] .sidebar-search-widget:focus-within {
+html:root .sidebar-search-widget:focus-within {
     border-color: var(--primary-color);
 }
 
@@ -707,7 +707,7 @@ html[data-ui-style="modern"] .sidebar-search-widget:focus-within {
     color: var(--text-color);
 }
 
-html[data-ui-style="modern"] .sidebar-search-widget input {
+html:root .sidebar-search-widget input {
     min-width: 0;
 }
 
@@ -914,7 +914,7 @@ html[data-ui-style="modern"] .sidebar-search-widget input {
 .advanced-search-button svg { width: 16px; height: 16px; stroke: currentColor; }
 
 /* 高度な検索: 上に有効な条件、下に条件を追加するボトムシート型フィルター。 */
-html[data-ui-style] .advanced-search-overlay {
+html:root .advanced-search-overlay {
     box-sizing: border-box;
     width: 100vw;
     height: 100dvh;
@@ -926,7 +926,7 @@ html[data-ui-style] .advanced-search-overlay {
     background: var(--nui-scrim, color-mix(in srgb, var(--nui-text) 32%, transparent));
 }
 
-html[data-ui-style] .advanced-search-overlay > .advanced-search-sheet.nui-modal {
+html:root .advanced-search-overlay > .advanced-search-sheet.nui-modal {
     position: relative;
     box-sizing: border-box;
     display: flex;
@@ -949,8 +949,8 @@ html[data-ui-style] .advanced-search-overlay > .advanced-search-sheet.nui-modal 
     animation: adv-sheet-rise 0.22s ease-out both;
 }
 
-html[data-ui-style] .advanced-search-overlay .advanced-search-sheet:focus,
-html[data-ui-style] .advanced-search-editor-overlay .advanced-search-editor:focus {
+html:root .advanced-search-overlay .advanced-search-sheet:focus,
+html:root .advanced-search-editor-overlay .advanced-search-editor:focus {
     outline: none;
 }
 
@@ -965,7 +965,7 @@ html[data-ui-style] .advanced-search-editor-overlay .advanced-search-editor:focu
     }
 }
 
-html[data-ui-style] :is(.advanced-search-sheet, .advanced-search-editor) .adv-sheet-heading {
+html:root :is(.advanced-search-sheet, .advanced-search-editor) .adv-sheet-heading {
     display: flex;
     flex: none;
     align-items: center;
@@ -975,7 +975,7 @@ html[data-ui-style] :is(.advanced-search-sheet, .advanced-search-editor) .adv-sh
     border-bottom: 0.8px solid var(--nui-border);
 }
 
-html[data-ui-style] :is(.advanced-search-sheet, .advanced-search-editor) .adv-sheet-heading .adv-sheet-title {
+html:root :is(.advanced-search-sheet, .advanced-search-editor) .adv-sheet-heading .adv-sheet-title {
     margin: 0;
     min-width: 0;
     color: var(--nui-text);
@@ -986,8 +986,8 @@ html[data-ui-style] :is(.advanced-search-sheet, .advanced-search-editor) .adv-sh
     line-height: 1.4;
 }
 
-html[data-ui-style] .advanced-search-overlay .adv-icon-button,
-html[data-ui-style] .advanced-search-editor-overlay .adv-icon-button {
+html:root .advanced-search-overlay .adv-icon-button,
+html:root .advanced-search-editor-overlay .adv-icon-button {
     display: inline-flex;
     flex: none;
     align-items: center;
@@ -1005,19 +1005,19 @@ html[data-ui-style] .advanced-search-editor-overlay .adv-icon-button {
     transition: background-color 0.15s, color 0.15s;
 }
 
-html[data-ui-style] .advanced-search-overlay .adv-icon-button svg,
-html[data-ui-style] .advanced-search-editor-overlay .adv-icon-button svg {
+html:root .advanced-search-overlay .adv-icon-button svg,
+html:root .advanced-search-editor-overlay .adv-icon-button svg {
     width: 20px;
     height: 20px;
 }
 
-html[data-ui-style] .advanced-search-overlay .adv-icon-button:hover,
-html[data-ui-style] .advanced-search-editor-overlay .adv-icon-button:hover {
+html:root .advanced-search-overlay .adv-icon-button:hover,
+html:root .advanced-search-editor-overlay .adv-icon-button:hover {
     background: var(--nui-surface);
     color: var(--nui-text);
 }
 
-html[data-ui-style] .advanced-search-sheet .advanced-search-body {
+html:root .advanced-search-sheet .advanced-search-body {
     display: flex;
     flex: 1 1 auto;
     flex-direction: column;
@@ -1028,7 +1028,7 @@ html[data-ui-style] .advanced-search-sheet .advanced-search-body {
     overscroll-behavior: contain;
 }
 
-html[data-ui-style] .advanced-search-sheet .advanced-search-summary {
+html:root .advanced-search-sheet .advanced-search-summary {
     position: sticky;
     top: 0;
     z-index: 2;
@@ -1041,30 +1041,30 @@ html[data-ui-style] .advanced-search-sheet .advanced-search-summary {
     background: var(--nui-bg);
 }
 
-html[data-ui-style] .advanced-search-sheet .advanced-search-add-section {
+html:root .advanced-search-sheet .advanced-search-add-section {
     margin-top: 16px;
 }
 
-html[data-ui-style] .advanced-search-sheet .advanced-search-order[hidden],
-html[data-ui-style] .advanced-search-sheet [hidden],
-html[data-ui-style] .advanced-search-editor [hidden] {
+html:root .advanced-search-sheet .advanced-search-order[hidden],
+html:root .advanced-search-sheet [hidden],
+html:root .advanced-search-editor [hidden] {
     display: none !important;
 }
 
-html[data-ui-style] .advanced-search-sheet .adv-order {
+html:root .advanced-search-sheet .adv-order {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     gap: 10px;
 }
 
-html[data-ui-style] .advanced-search-sheet .adv-order-label {
+html:root .advanced-search-sheet .adv-order-label {
     color: var(--nui-muted);
     font-size: 0.82rem;
     font-weight: 600;
 }
 
-html[data-ui-style] .advanced-search-sheet .adv-segment {
+html:root .advanced-search-sheet .adv-segment {
     display: inline-flex;
     gap: 2px;
     padding: 2px;
@@ -1073,7 +1073,7 @@ html[data-ui-style] .advanced-search-sheet .adv-segment {
     background: var(--nui-surface);
 }
 
-html[data-ui-style] .advanced-search-sheet .adv-segment-button {
+html:root .advanced-search-sheet .adv-segment-button {
     min-height: 44px;
     padding: 0 16px;
     border: 0;
@@ -1089,25 +1089,25 @@ html[data-ui-style] .advanced-search-sheet .adv-segment-button {
     transition: background-color 0.15s, color 0.15s;
 }
 
-html[data-ui-style] .advanced-search-sheet .adv-segment-button:hover {
+html:root .advanced-search-sheet .adv-segment-button:hover {
     color: var(--nui-text);
 }
 
-html[data-ui-style] .advanced-search-sheet .adv-segment-button.is-active {
+html:root .advanced-search-sheet .adv-segment-button.is-active {
     background: color-mix(in srgb, var(--nui-accent) 16%, var(--nui-bg));
     color: var(--nui-text);
     font-weight: 700;
     box-shadow: inset 0 0 0 0.8px color-mix(in srgb, var(--nui-accent) 45%, transparent);
 }
 
-html[data-ui-style] .advanced-search-sheet .adv-section {
+html:root .advanced-search-sheet .adv-section {
     display: flex;
     flex-direction: column;
     gap: 8px;
     min-width: 0;
 }
 
-html[data-ui-style] .advanced-search-sheet .adv-section-label {
+html:root .advanced-search-sheet .adv-section-label {
     margin: 0;
     color: var(--nui-muted);
     font-family: var(--nui-font);
@@ -1116,21 +1116,21 @@ html[data-ui-style] .advanced-search-sheet .adv-section-label {
     letter-spacing: 0.02em;
 }
 
-html[data-ui-style] .advanced-search-sheet .adv-empty {
+html:root .advanced-search-sheet .adv-empty {
     margin: 0;
     padding: 2px 0;
     color: var(--nui-muted);
     font-size: 0.86rem;
 }
 
-html[data-ui-style] .advanced-search-sheet .adv-active-list {
+html:root .advanced-search-sheet .adv-active-list {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
     min-width: 0;
 }
 
-html[data-ui-style] .advanced-search-sheet .adv-condition {
+html:root .advanced-search-sheet .adv-condition {
     display: inline-flex;
     align-items: stretch;
     max-width: 100%;
@@ -1141,7 +1141,7 @@ html[data-ui-style] .advanced-search-sheet .adv-condition {
     background: color-mix(in srgb, var(--nui-accent) 10%, var(--nui-bg));
 }
 
-html[data-ui-style] .advanced-search-sheet .adv-condition-main {
+html:root .advanced-search-sheet .adv-condition-main {
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -1159,18 +1159,18 @@ html[data-ui-style] .advanced-search-sheet .adv-condition-main {
     cursor: pointer;
 }
 
-html[data-ui-style] .advanced-search-sheet .adv-condition-main:not(.adv-condition-static):hover {
+html:root .advanced-search-sheet .adv-condition-main:not(.adv-condition-static):hover {
     background: color-mix(in srgb, var(--nui-accent) 10%, transparent);
 }
 
-html[data-ui-style] .advanced-search-sheet .adv-condition-label {
+html:root .advanced-search-sheet .adv-condition-label {
     flex: none;
     color: var(--nui-muted);
     font-weight: 500;
     white-space: nowrap;
 }
 
-html[data-ui-style] .advanced-search-sheet .adv-condition-value {
+html:root .advanced-search-sheet .adv-condition-value {
     min-width: 0;
     overflow: hidden;
     font-weight: 700;
@@ -1178,12 +1178,12 @@ html[data-ui-style] .advanced-search-sheet .adv-condition-value {
     white-space: nowrap;
 }
 
-html[data-ui-style] .advanced-search-sheet .adv-condition-static {
+html:root .advanced-search-sheet .adv-condition-static {
     padding-right: 14px;
     cursor: default;
 }
 
-html[data-ui-style] .advanced-search-sheet .adv-condition-remove {
+html:root .advanced-search-sheet .adv-condition-remove {
     display: inline-flex;
     flex: none;
     align-items: center;
@@ -1199,42 +1199,42 @@ html[data-ui-style] .advanced-search-sheet .adv-condition-remove {
     transition: background-color 0.15s, color 0.15s;
 }
 
-html[data-ui-style] .advanced-search-sheet .adv-condition-remove svg {
+html:root .advanced-search-sheet .adv-condition-remove svg {
     width: 14px;
     height: 14px;
 }
 
-html[data-ui-style] .advanced-search-sheet .adv-condition-remove:hover {
+html:root .advanced-search-sheet .adv-condition-remove:hover {
     background: color-mix(in srgb, var(--nui-text) 8%, transparent);
     color: var(--nui-text);
 }
 
-html[data-ui-style] .advanced-search-sheet .adv-groups {
+html:root .advanced-search-sheet .adv-groups {
     display: flex;
     flex-direction: column;
     gap: 14px;
 }
 
-html[data-ui-style] .advanced-search-sheet .adv-group {
+html:root .advanced-search-sheet .adv-group {
     display: flex;
     flex-direction: column;
     gap: 6px;
     min-width: 0;
 }
 
-html[data-ui-style] .advanced-search-sheet .adv-group-label {
+html:root .advanced-search-sheet .adv-group-label {
     color: var(--nui-text);
     font-size: 0.8rem;
     font-weight: 700;
 }
 
-html[data-ui-style] .advanced-search-sheet .adv-chip-row {
+html:root .advanced-search-sheet .adv-chip-row {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
 }
 
-html[data-ui-style] .advanced-search-sheet .adv-add-chip {
+html:root .advanced-search-sheet .adv-add-chip {
     display: inline-flex;
     align-items: center;
     gap: 5px;
@@ -1254,7 +1254,7 @@ html[data-ui-style] .advanced-search-sheet .adv-add-chip {
     transition: background-color 0.15s, border-color 0.15s, color 0.15s, opacity 0.15s;
 }
 
-html[data-ui-style] .advanced-search-sheet .adv-add-icon {
+html:root .advanced-search-sheet .adv-add-icon {
     display: inline-flex;
     flex: none;
     align-items: center;
@@ -1264,22 +1264,22 @@ html[data-ui-style] .advanced-search-sheet .adv-add-icon {
     color: var(--nui-accent);
 }
 
-html[data-ui-style] .advanced-search-sheet .adv-add-icon svg {
+html:root .advanced-search-sheet .adv-add-icon svg {
     width: 14px;
     height: 14px;
 }
 
-html[data-ui-style] .advanced-search-sheet .adv-add-chip:hover:not(:disabled) {
+html:root .advanced-search-sheet .adv-add-chip:hover:not(:disabled) {
     border-color: var(--nui-accent);
     background: var(--nui-surface);
 }
 
-html[data-ui-style] .advanced-search-sheet .adv-add-chip:active:not(:disabled) {
+html:root .advanced-search-sheet .adv-add-chip:active:not(:disabled) {
     background: color-mix(in srgb, var(--nui-text) 10%, var(--nui-surface));
 }
 
-html[data-ui-style] .advanced-search-sheet .adv-add-chip.is-selected,
-html[data-ui-style] .advanced-search-sheet .adv-add-chip:disabled {
+html:root .advanced-search-sheet .adv-add-chip.is-selected,
+html:root .advanced-search-sheet .adv-add-chip:disabled {
     border-color: var(--nui-border);
     background: transparent;
     color: var(--nui-muted);
@@ -1287,17 +1287,17 @@ html[data-ui-style] .advanced-search-sheet .adv-add-chip:disabled {
     cursor: default;
 }
 
-html[data-ui-style] .advanced-search-sheet .adv-add-chip:disabled .adv-add-icon {
+html:root .advanced-search-sheet .adv-add-chip:disabled .adv-add-icon {
     color: var(--nui-muted);
 }
 
-html[data-ui-style] .advanced-search-sheet .advanced-search-error {
+html:root .advanced-search-sheet .advanced-search-error {
     margin: 12px 0 0;
     color: var(--nui-danger);
     font-size: 0.85rem;
 }
 
-html[data-ui-style] .advanced-search-sheet .advanced-search-actions {
+html:root .advanced-search-sheet .advanced-search-actions {
     display: flex;
     flex: none;
     align-items: center;
@@ -1308,14 +1308,14 @@ html[data-ui-style] .advanced-search-sheet .advanced-search-actions {
     background: var(--nui-bg);
 }
 
-html[data-ui-style] .advanced-search-sheet .advanced-search-actions .adv-clear {
+html:root .advanced-search-sheet .advanced-search-actions .adv-clear {
     margin-right: auto;
 }
 
-html[data-ui-style] .advanced-search-sheet .advanced-search-actions .nui-button,
-html[data-ui-style] .advanced-search-sheet .advanced-search-actions .nui-button-secondary,
-html[data-ui-style] .advanced-search-editor-overlay .nui-button,
-html[data-ui-style] .advanced-search-editor-overlay .nui-button-danger {
+html:root .advanced-search-sheet .advanced-search-actions .nui-button,
+html:root .advanced-search-sheet .advanced-search-actions .nui-button-secondary,
+html:root .advanced-search-editor-overlay .nui-button,
+html:root .advanced-search-editor-overlay .nui-button-danger {
     min-height: 44px;
     padding: 0 20px;
     border-radius: 999px;
@@ -1323,13 +1323,13 @@ html[data-ui-style] .advanced-search-editor-overlay .nui-button-danger {
     font-size: 0.92rem;
 }
 
-html[data-ui-style] .advanced-search-overlay .nui-button,
-html[data-ui-style] .advanced-search-editor-overlay .nui-button {
+html:root .advanced-search-overlay .nui-button,
+html:root .advanced-search-editor-overlay .nui-button {
     color: var(--adv-accent-text, var(--nui-text));
 }
 
-html[data-ui-style] .advanced-search-overlay .nui-button:disabled,
-html[data-ui-style] .advanced-search-editor-overlay .nui-button:disabled {
+html:root .advanced-search-overlay .nui-button:disabled,
+html:root .advanced-search-editor-overlay .nui-button:disabled {
     background: var(--nui-surface);
     color: var(--nui-muted);
     box-shadow: inset 0 0 0 0.8px var(--nui-border);
@@ -1338,7 +1338,7 @@ html[data-ui-style] .advanced-search-editor-overlay .nui-button:disabled {
 }
 
 /* 条件を編集するボトムシート */
-html[data-ui-style] .advanced-search-editor-overlay {
+html:root .advanced-search-editor-overlay {
     position: fixed;
     inset: 0;
     z-index: 1100;
@@ -1351,7 +1351,7 @@ html[data-ui-style] .advanced-search-editor-overlay {
     overscroll-behavior: contain;
 }
 
-html[data-ui-style] .advanced-search-editor-overlay > .advanced-search-editor.nui-modal {
+html:root .advanced-search-editor-overlay > .advanced-search-editor.nui-modal {
     position: relative;
     box-sizing: border-box;
     display: flex;
@@ -1374,7 +1374,7 @@ html[data-ui-style] .advanced-search-editor-overlay > .advanced-search-editor.nu
     animation: adv-sheet-rise 0.22s ease-out both;
 }
 
-html[data-ui-style] .advanced-search-editor .adv-editor-body {
+html:root .advanced-search-editor .adv-editor-body {
     display: flex;
     flex: 1 1 auto;
     flex-direction: column;
@@ -1385,21 +1385,21 @@ html[data-ui-style] .advanced-search-editor .adv-editor-body {
     overscroll-behavior: contain;
 }
 
-html[data-ui-style] .advanced-search-editor [data-editor-content] {
+html:root .advanced-search-editor [data-editor-content] {
     display: flex;
     flex-direction: column;
     gap: 14px;
     min-width: 0;
 }
 
-html[data-ui-style] .advanced-search-editor .adv-field {
+html:root .advanced-search-editor .adv-field {
     display: flex;
     flex-direction: column;
     gap: 6px;
     min-width: 0;
 }
 
-html[data-ui-style] .advanced-search-editor .adv-field-label {
+html:root .advanced-search-editor .adv-field-label {
     display: flex;
     align-items: baseline;
     gap: 6px;
@@ -1408,13 +1408,13 @@ html[data-ui-style] .advanced-search-editor .adv-field-label {
     font-weight: 600;
 }
 
-html[data-ui-style] .advanced-search-editor .adv-field-hint {
+html:root .advanced-search-editor .adv-field-hint {
     color: var(--nui-muted);
     font-size: 0.72rem;
     font-weight: 500;
 }
 
-html[data-ui-style] .advanced-search-editor .nui-input {
+html:root .advanced-search-editor .nui-input {
     box-sizing: border-box;
     width: 100%;
     min-height: 44px;
@@ -1428,18 +1428,18 @@ html[data-ui-style] .advanced-search-editor .nui-input {
     line-height: 1.4;
 }
 
-html[data-ui-style] .advanced-search-editor .nui-input:focus-visible {
+html:root .advanced-search-editor .nui-input:focus-visible {
     border-color: var(--nui-accent);
     outline: var(--nui-focus-ring) solid var(--nui-accent);
     outline-offset: 0;
 }
 
-html[data-ui-style] .advanced-search-editor .nui-input::placeholder {
+html:root .advanced-search-editor .nui-input::placeholder {
     color: var(--nui-muted);
     opacity: 1;
 }
 
-html[data-ui-style] .advanced-search-editor .nui-toggle {
+html:root .advanced-search-editor .nui-toggle {
     display: inline-flex;
     align-items: center;
     align-self: flex-start;
@@ -1451,31 +1451,31 @@ html[data-ui-style] .advanced-search-editor .nui-toggle {
     cursor: pointer;
 }
 
-html[data-ui-style] .advanced-search-editor .nui-toggle-label {
+html:root .advanced-search-editor .nui-toggle-label {
     color: var(--nui-text);
     font-size: 0.9rem;
     font-weight: 500;
 }
 
-html[data-ui-style] .advanced-search-editor .nui-toggle-track {
+html:root .advanced-search-editor .nui-toggle-track {
     background: color-mix(in srgb, var(--nui-muted) 32%, var(--nui-border));
 }
 
-html[data-ui-style] .advanced-search-editor .nui-toggle-input:checked + .nui-toggle-track {
+html:root .advanced-search-editor .nui-toggle-input:checked + .nui-toggle-track {
     background: var(--nui-accent);
 }
 
-html[data-ui-style] .advanced-search-editor .adv-choice-grid {
+html:root .advanced-search-editor .adv-choice-grid {
     display: grid;
     gap: 8px;
     min-width: 0;
 }
 
-html[data-ui-style] .advanced-search-editor .adv-choice-grid--two {
+html:root .advanced-search-editor .adv-choice-grid--two {
     grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-html[data-ui-style] .advanced-search-editor .adv-choice {
+html:root .advanced-search-editor .adv-choice {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -1496,16 +1496,16 @@ html[data-ui-style] .advanced-search-editor .adv-choice {
     transition: background-color 0.15s, border-color 0.15s;
 }
 
-html[data-ui-style] .advanced-search-editor .adv-choice:hover {
+html:root .advanced-search-editor .adv-choice:hover {
     background: var(--nui-surface);
 }
 
-html[data-ui-style] .advanced-search-editor .adv-choice[aria-pressed="true"] {
+html:root .advanced-search-editor .adv-choice[aria-pressed="true"] {
     border-color: var(--nui-accent);
     background: color-mix(in srgb, var(--nui-accent) 14%, var(--nui-bg));
 }
 
-html[data-ui-style] .advanced-search-editor .adv-choice-check {
+html:root .advanced-search-editor .adv-choice-check {
     display: none;
     flex: none;
     align-items: center;
@@ -1515,32 +1515,32 @@ html[data-ui-style] .advanced-search-editor .adv-choice-check {
     color: var(--nui-accent);
 }
 
-html[data-ui-style] .advanced-search-editor .adv-choice-check svg {
+html:root .advanced-search-editor .adv-choice-check svg {
     width: 16px;
     height: 16px;
 }
 
-html[data-ui-style] .advanced-search-editor .adv-choice[aria-pressed="true"] .adv-choice-check {
+html:root .advanced-search-editor .adv-choice[aria-pressed="true"] .adv-choice-check {
     display: inline-flex;
 }
 
-html[data-ui-style] .advanced-search-editor .adv-date-range {
+html:root .advanced-search-editor .adv-date-range {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
 }
 
-html[data-ui-style] .advanced-search-editor .adv-date-input {
+html:root .advanced-search-editor .adv-date-input {
     color-scheme: inherit;
 }
 
-html[data-ui-style] .advanced-search-editor .adv-editor-error {
+html:root .advanced-search-editor .adv-editor-error {
     margin: 0;
     color: var(--nui-danger);
     font-size: 0.85rem;
 }
 
-html[data-ui-style] .advanced-search-editor .adv-editor-actions {
+html:root .advanced-search-editor .adv-editor-actions {
     display: flex;
     flex: none;
     align-items: center;
@@ -1550,38 +1550,38 @@ html[data-ui-style] .advanced-search-editor .adv-editor-actions {
     background: var(--nui-bg);
 }
 
-html[data-ui-style] .advanced-search-editor .adv-editor-done {
+html:root .advanced-search-editor .adv-editor-done {
     margin-left: auto;
 }
 
-html[data-ui-style] :is(.advanced-search-overlay, .advanced-search-editor-overlay) :is(.adv-icon-button, .adv-segment-button, .adv-condition-main, .adv-condition-remove, .adv-add-chip, .adv-choice):focus-visible {
+html:root :is(.advanced-search-overlay, .advanced-search-editor-overlay) :is(.adv-icon-button, .adv-segment-button, .adv-condition-main, .adv-condition-remove, .adv-add-chip, .adv-choice):focus-visible {
     outline: var(--nui-focus-ring) solid var(--nui-accent);
     outline-offset: -2px;
 }
 
-html[data-ui-style] .advanced-search-overlay .adv-condition-remove:focus-visible {
+html:root .advanced-search-overlay .adv-condition-remove:focus-visible {
     outline-offset: -3px;
 }
 
 @media (min-width: 641px) {
-    html[data-ui-style] .advanced-search-overlay {
+    html:root .advanced-search-overlay {
         align-items: center;
         padding: 16px;
     }
 
-    html[data-ui-style] .advanced-search-overlay > .advanced-search-sheet.nui-modal {
+    html:root .advanced-search-overlay > .advanced-search-sheet.nui-modal {
         max-width: 520px;
         max-height: min(86dvh, 760px);
         border: 0.8px solid var(--nui-border);
         border-radius: var(--nui-radius-lg);
     }
 
-    html[data-ui-style] .advanced-search-editor-overlay {
+    html:root .advanced-search-editor-overlay {
         align-items: center;
         padding: 16px;
     }
 
-    html[data-ui-style] .advanced-search-editor-overlay > .advanced-search-editor.nui-modal {
+    html:root .advanced-search-editor-overlay > .advanced-search-editor.nui-modal {
         max-width: 420px;
         max-height: min(82dvh, 640px);
         border: 0.8px solid var(--nui-border);
@@ -1590,34 +1590,34 @@ html[data-ui-style] .advanced-search-overlay .adv-condition-remove:focus-visible
 }
 
 @media (max-width: 360px) {
-    html[data-ui-style] .advanced-search-sheet .advanced-search-body {
+    html:root .advanced-search-sheet .advanced-search-body {
         padding: 0 14px 16px;
     }
 
-    html[data-ui-style] .advanced-search-sheet .advanced-search-summary {
+    html:root .advanced-search-sheet .advanced-search-summary {
         margin: 0 -14px;
         padding: 12px 14px 10px;
     }
 
-    html[data-ui-style] .advanced-search-sheet .advanced-search-actions,
-    html[data-ui-style] .advanced-search-editor .adv-editor-actions {
+    html:root .advanced-search-sheet .advanced-search-actions,
+    html:root .advanced-search-editor .adv-editor-actions {
         padding-left: 14px;
         padding-right: 14px;
     }
 
-    html[data-ui-style] .advanced-search-editor .adv-editor-body {
+    html:root .advanced-search-editor .adv-editor-body {
         padding-left: 14px;
         padding-right: 14px;
     }
 
-    html[data-ui-style] .advanced-search-editor .adv-date-range {
+    html:root .advanced-search-editor .adv-date-range {
         grid-template-columns: 1fr;
     }
 }
 
 @media (prefers-reduced-motion: reduce) {
-    html[data-ui-style] .advanced-search-overlay > .advanced-search-sheet.nui-modal,
-    html[data-ui-style] .advanced-search-editor-overlay > .advanced-search-editor.nui-modal {
+    html:root .advanced-search-overlay > .advanced-search-sheet.nui-modal,
+    html:root .advanced-search-editor-overlay > .advanced-search-editor.nui-modal {
         animation: none;
     }
 }

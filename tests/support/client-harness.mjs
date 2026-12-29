@@ -99,7 +99,7 @@ export async function openClient({
         id: 17,
         name: 'Viewer',
         handle_id: 'viewer',
-        settings: { theme, ui_style: 'modern', large_post_display: 'clamp' },
+        settings: { theme, large_post_display: 'clamp' },
     };
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));

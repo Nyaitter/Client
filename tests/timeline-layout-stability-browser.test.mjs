@@ -122,6 +122,5 @@ test('dark theme keeps URL card skeletons and cards without errors (mobile)', { 
     await page.waitForFunction(() => document.querySelectorAll('#timeline .url-card-skeleton').length === 6);
     await page.waitForFunction(() => document.querySelectorAll('#timeline .url-card').length === 6
         && document.querySelectorAll('#timeline .url-card-skeleton').length === 0);
-    assert.equal(await page.locator('html').getAttribute('data-ui-style'), 'modern');
     assert.deepEqual(errors, []);
 });

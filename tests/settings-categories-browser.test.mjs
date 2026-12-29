@@ -38,7 +38,7 @@ async function openClient(t, initialHash = '#settings', mobile = true) {
         isMobile: mobile, hasTouch: mobile, locale: 'ja', serviceWorkers: 'block', reducedMotion: 'reduce',
     });
     page.setDefaultTimeout(8_000);
-    const viewer = { id: 17, name: 'テストユーザー', handle_id: 'fixture', settings: { ui_style: 'modern' } };
+    const viewer = { id: 17, name: 'テストユーザー', handle_id: 'fixture', settings: {} };
     const saves = [];
     await page.route('**/*', async route => {
         const request = route.request();

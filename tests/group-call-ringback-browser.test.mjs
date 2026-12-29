@@ -19,7 +19,7 @@ const mime = {
     '.webmanifest': 'application/manifest+json',
 };
 
-const me = { id: 1, name: 'みけねこ', handle_id: 'mikeneko', scid: 'mikeneko', icon_url: null, admin: false, star: [], like: [], follow: [], settings: { language: 'ja', theme: 'light', ui_style: 'modern' } };
+const me = { id: 1, name: 'みけねこ', handle_id: 'mikeneko', scid: 'mikeneko', icon_url: null, admin: false, star: [], like: [], follow: [], settings: { language: 'ja', theme: 'light' } };
 const aoi = { id: 6, name: 'あおい', handle_id: 'aoi', scid: 'aoi' };
 const botan = { id: 7, name: 'ぼたん', handle_id: 'botan', scid: 'botan' };
 const members = [me, aoi, botan];

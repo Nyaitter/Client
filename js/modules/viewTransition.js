@@ -4,7 +4,6 @@ export function circularViewTransition(origin, update, { durationMs = 500 } = {}
     const supported =
         typeof document !== 'undefined' &&
         typeof document.startViewTransition === 'function' &&
-        root.dataset.uiStyle === 'modern' &&
         !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (!supported) {
         update();

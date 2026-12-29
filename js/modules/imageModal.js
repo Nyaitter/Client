@@ -8,6 +8,13 @@ import {
     resetPreviewAnimation,
 } from './imageModalTransition.js';
 
+// 端末内で復号・生成した画像は blob: で表示するため、その URL も受け付ける。
+function safeImageUrl(value) {
+    const raw = typeof value === 'string' ? value : '';
+    if (raw.startsWith('blob:') && !/[\u0000-\u001F\u007F]/.test(raw)) return raw;
+    return getSafeHttpUrl(value);
+}
+
 let imageModalOpen = false;
 let imageModalClosing = false;
 let currentImageModalList = [];
@@ -212,13 +219,13 @@ export function openImageModal(sourceUrl, options = {}) {
     let initialIndex = 0;
 
     if (Array.isArray(options.images) && options.images.length > 0) {
-        images = options.images.map(getSafeHttpUrl).filter(Boolean);
+        images = options.images.map(safeImageUrl).filter(Boolean);
         initialIndex = Number.isInteger(options.index) ? options.index : 0;
     } else if (Array.isArray(sourceUrl)) {
-        images = sourceUrl.map(getSafeHttpUrl).filter(Boolean);
+        images = sourceUrl.map(safeImageUrl).filter(Boolean);
         initialIndex = Number.isInteger(options.index) ? options.index : 0;
     } else {
-        const safeUrl = getSafeHttpUrl(sourceUrl);
+        const safeUrl = safeImageUrl(sourceUrl);
         if (safeUrl) images = [safeUrl];
     }
 

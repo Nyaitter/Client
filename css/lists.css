@@ -381,7 +381,7 @@
     box-shadow: var(--nui-shadow-md);
 }
 
-html[data-ui-style="modern"] .lists-search-dialog {
+html:root .lists-search-dialog {
     background: var(--nui-popover-bg);
     backdrop-filter: var(--nui-popover-filter);
 }

@@ -69,8 +69,7 @@ export function setupPostTranslationNow(post, postBody, userCache) {
             showingTranslation = !showingTranslation;
             apply();
             // 背景が透明な本文は旧スナップショットを残さず、新しい内容だけを表示する。
-            if (document.documentElement.dataset.uiStyle === 'modern'
-                && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
                 reveal = contentEl.animate?.([{ opacity: 0.72 }, { opacity: 1 }], {
                     duration: 160,
                     easing: 'ease-out',

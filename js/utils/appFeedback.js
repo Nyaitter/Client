@@ -174,8 +174,6 @@ export async function downloadUserFile(key, fileName) {
 
 let toastContainer = null;
 const activeToasts = new Set();
-let toastLoopId = null;
-let toastLastTick = 0;
 const TOAST_VIBRATE_MS = 20;
 
 function vibrateForToast(el) {
@@ -197,6 +195,24 @@ function ensureToastContainer() {
         document.body.appendChild(toastContainer);
     }
     return toastContainer;
+}
+
+// 表示中のトーストだけ、進行バーのアニメーションを進める。
+// 重なった束では一番手前、ホバー中は半分の速さ。
+function syncToastAnimations() {
+    const deck = isToastDeckMode();
+    for (const entry of activeToasts) {
+        if (entry.leaving || !entry.animation) continue;
+        const shouldRun = !entry.dragging && !entry.el.hidden
+            && (!deck || entry.el.classList.contains('is-front'));
+        if (!shouldRun) {
+            entry.animation.pause();
+            continue;
+        }
+        if (entry.animation.playState === 'finished') continue;
+        entry.animation.updatePlaybackRate(entry.hovered ? 0.5 : 1);
+        entry.animation.play();
+    }
 }
 
 function layoutToasts() {
@@ -223,6 +239,7 @@ function layoutToasts() {
         });
         toastContainer.style.height = '';
     }
+    syncToastAnimations();
 }
 
 function runToastNavigation(handler) {
@@ -239,6 +256,7 @@ function dismissToast(entry) {
     if (entry.leaving) return;
     entry.leaving = true;
     activeToasts.delete(entry);
+    entry.animation?.cancel();
     entry.el.classList.add('is-leaving');
     entry.el.inert = true;
     if (entry.el.classList.contains('is-call')) {
@@ -251,33 +269,6 @@ function dismissToast(entry) {
         layoutToasts();
     }, 260);
     layoutToasts();
-}
-
-function tickToasts(now) {
-    const dt = Math.min(100, now - toastLastTick);
-    toastLastTick = now;
-    const deck = isToastDeckMode();
-    const front = toastContainer?.querySelector('.is-front');
-    for (const entry of [...activeToasts]) {
-        if (entry.leaving || entry.dragging || entry.el.hidden) continue;
-        if (deck && entry.el !== front) continue;
-        entry.remaining -= entry.hovered ? dt / 2 : dt;
-        if (entry.barFill) {
-            entry.barFill.style.width = `${Math.max(0, (entry.remaining / entry.duration) * 100)}%`;
-        }
-        if (entry.remaining <= 0) dismissToast(entry);
-    }
-    if (activeToasts.size > 0) {
-        toastLoopId = requestAnimationFrame(tickToasts);
-    } else {
-        toastLoopId = null;
-    }
-}
-
-function startToastLoop() {
-    if (toastLoopId !== null) return;
-    toastLastTick = performance.now();
-    toastLoopId = requestAnimationFrame(tickToasts);
 }
 
 function bindToastSwipe(entry) {
@@ -294,6 +285,7 @@ function bindToastSwipe(entry) {
         startY = event.clientY;
         el.setPointerCapture?.(event.pointerId);
         el.classList.add('is-dragging');
+        syncToastAnimations();
     });
     el.addEventListener('pointermove', (event) => {
         if (!entry.dragging) return;
@@ -306,6 +298,7 @@ function bindToastSwipe(entry) {
         if (!entry.dragging) return;
         entry.dragging = false;
         el.classList.remove('is-dragging');
+        syncToastAnimations();
         const dx = event.clientX - startX;
         const dy = event.clientY - startY;
         el.style.translate = '';
@@ -374,9 +367,8 @@ export function showToast(message, { title, body, items, duration, onClick, onIn
 
     const entry = {
         el,
-        barFill,
         duration: Math.max(1, effectiveDuration),
-        remaining: Math.max(1, effectiveDuration),
+        animation: null,
         hovered: false,
         dragging: false,
         dragMoved: false,
@@ -399,6 +391,14 @@ export function showToast(message, { title, body, items, duration, onClick, onIn
         },
     };
     activeToasts.add(entry);
+    entry.animation = barFill.animate(
+        [{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)' }],
+        { duration: entry.duration, easing: 'linear', fill: 'forwards' },
+    );
+    entry.animation.pause();
+    entry.animation.finished.then(() => {
+        if (!entry.leaving) dismissToast(entry);
+    }, () => {});
     if (actionList.length > 0) {
         // 通常の × の位置に、左から渡された順のボタンを並べる。
         closeButton.remove();
@@ -434,8 +434,15 @@ export function showToast(message, { title, body, items, duration, onClick, onIn
             dismissToast(entry);
         });
     }
-    el.addEventListener('pointerenter', () => { entry.hovered = true; entry.markInteracted(); });
-    el.addEventListener('pointerleave', () => { entry.hovered = false; });
+    el.addEventListener('pointerenter', () => {
+        entry.hovered = true;
+        syncToastAnimations();
+        entry.markInteracted();
+    });
+    el.addEventListener('pointerleave', () => {
+        entry.hovered = false;
+        syncToastAnimations();
+    });
     if (entry.onClick) el.classList.add('is-clickable');
     el.addEventListener('click', () => {
         if (entry.dragMoved || typeof entry.onClick !== 'function') return;
@@ -450,6 +457,5 @@ export function showToast(message, { title, body, items, duration, onClick, onIn
         if (!el.hidden && !entry.leaving) vibrateForToast(el);
         layoutToasts();
     });
-    startToastLoop();
     return entry;
 }

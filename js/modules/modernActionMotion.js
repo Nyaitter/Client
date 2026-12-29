@@ -5,8 +5,7 @@ export function stopModernActionMotion(button) {
 }
 
 export function playModernActionMotion(button, effect) {
-    if (!button?.isConnected || document.documentElement.dataset.uiStyle !== 'modern'
-        || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!button?.isConnected || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
     stopModernActionMotion(button);
     const finish = (event) => {

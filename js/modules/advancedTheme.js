@@ -470,10 +470,10 @@ function downloadNyth(entry, theme) {
 }
 
 function openEditor(options) {
-    const style = document.getElementById('setting-ui-style');
-    const heading = style?.closest('.settings-detail')?.querySelector('.settings-detail-heading');
-    if (heading && style.getBoundingClientRect().top < heading.getBoundingClientRect().bottom) {
-        style.scrollIntoView({ block: 'nearest' });
+    const section = document.getElementById('settings-advanced-themes');
+    const heading = section?.closest('.settings-detail')?.querySelector('.settings-detail-heading');
+    if (heading && section.getBoundingClientRect().top < heading.getBoundingClientRect().bottom) {
+        section.scrollIntoView({ block: 'nearest' });
     }
     Promise.all([import('./advancedThemeEditor.js'), loadStylesheet('advancedTheme')])
         .then(([{ openAdvancedThemeEditor }]) => openAdvancedThemeEditor(options))

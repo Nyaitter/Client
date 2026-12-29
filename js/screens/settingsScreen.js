@@ -36,8 +36,6 @@ import {
     getSafeColorPalette,
     HEX_COLOR_PATTERN,
     applyDataSaverButtonState,
-    getUiStyle,
-    applyUiStyle,
 } from '../modules/theme.js';
 import { centerOf, circularViewTransition } from '../modules/viewTransition.js';
 import {
@@ -336,8 +334,6 @@ export async function saveSettings(form, context = getActiveScreenContext()) {
         updateAccountData(updatedUser);
         applyInterfaceTheme(updatedUser.settings?.theme || 'light');
         applyColorTheme(updatedUser.settings || {});
-        // 表示スタイルはアカウントの設定。保存した値で描き直す。
-        applyUiStyle(updatedUser.settings?.ui_style);
         applyDataSaverRealtimePreference();
         applyDataSaverButtonState();
         refreshMarkdownContentEditors();
@@ -688,11 +684,6 @@ export async function showSettingsScreen(hash, showScreenFn) {
                         <option value="light">${t('settings.theme.light')}</option>
                         <option value="dark">${t('settings.theme.dark')}</option>
                     </select>
-                    <label for="setting-ui-style">${t('settings.ui_style')}</label>
-                    <select id="setting-ui-style" class="settings-select nui-input">
-                        <option value="nyax">NyaX Style</option>
-                        <option value="modern">Modern Style</option>
-                    </select>
                     <label for="setting-language">${t('settings.language')}</label>
                     <select id="setting-language" class="settings-select nui-input"></select>
                     <p class="settings-help-text nui-help-text">${t('settings.language_help')}</p>
@@ -926,9 +917,6 @@ export async function showSettingsScreen(hash, showScreenFn) {
     syncQuickSpaceSettingsForm(document);
     document.getElementById('setting-theme').value =
         getCurrentUser().settings?.theme || 'light';
-    document.getElementById('setting-ui-style').value = getUiStyle(
-        getCurrentUser().settings?.ui_style,
-    );
     const languageSelect = document.getElementById('setting-language');
     if (languageSelect) {
         languageSelect.replaceChildren(
@@ -3364,7 +3352,6 @@ export async function showSettingsScreen(hash, showScreenFn) {
     // 項目の切替では画面は動かさず、右の表示だけが入る。
     if (
         wasSettingsActive &&
-        document.documentElement.dataset.uiStyle === 'modern' &&
         window.matchMedia('(min-width: 609px)').matches &&
         !window.matchMedia('(prefers-reduced-motion: reduce)').matches
     ) {
@@ -3495,7 +3482,6 @@ export async function showSettingsScreen(hash, showScreenFn) {
                 return;
             }
             if (control.id === 'setting-theme') applyInterfaceTheme(control.value);
-            if (control.id === 'setting-ui-style') applyUiStyle(control.value);
             if (control.id === 'setting-data-saver') applyDataSaverButtonState(control.checked);
             if (control.id === 'setting-show-ranks') {
                 document.dispatchEvent(new CustomEvent('rank-display-preference-change', {

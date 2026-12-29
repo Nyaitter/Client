@@ -218,7 +218,7 @@
         order: 1;
         inset: auto;
     }
-    html[data-ui-style="modern"]:not(.modern-dock-composer-open) body[data-active-screen='dm-screen'][data-mcs-view='thread'][data-mcs-dock='show'] #left-nav {
+    html:root:not(.modern-dock-composer-open) body[data-active-screen='dm-screen'][data-mcs-view='thread'][data-mcs-dock='show'] #left-nav {
         margin: 0 8px calc(6.4px + var(--mobile-dock-inset));
     }
     body[data-active-screen='dm-screen'][data-mcs-view='thread'][data-mcs-dock='show'] #left-nav .nav-item-post {
@@ -466,68 +466,68 @@
 }
 
 @media (min-width: 881px) {
-    html[data-ui-style="modern"] .app-container {
+    html:root .app-container {
         justify-content: stretch;
     }
 
-    html[data-ui-style="modern"] #left-nav {
+    html:root #left-nav {
         width: 236px;
     }
 
-    html[data-ui-style="modern"] #right-sidebar {
+    html:root #right-sidebar {
         width: 332px;
     }
 }
 
-html[data-ui-style="modern"] #page-header > #account-button:focus-visible {
+html:root #page-header > #account-button:focus-visible {
     outline: none;
 }
 
-html[data-ui-style="modern"] #page-header > #account-button:focus-visible .user-icon,
-html[data-ui-style="modern"] #page-header > #account-button:focus-visible img {
+html:root #page-header > #account-button:focus-visible .user-icon,
+html:root #page-header > #account-button:focus-visible img {
     outline: 2px solid var(--primary-color);
     outline-offset: 2px;
     border-radius: 50%;
 }
 
-html[data-ui-style="modern"] .mobile-sidebar-menu .nav-item,
-html[data-ui-style="modern"] .mobile-sidebar-menu .nav-item .nav-item-text,
-html[data-ui-style="modern"] #mobile-nav-overflow-panel .nav-item,
-html[data-ui-style="modern"] #mobile-nav-overflow-panel .nav-item .nav-item-text {
+html:root .mobile-sidebar-menu .nav-item,
+html:root .mobile-sidebar-menu .nav-item .nav-item-text,
+html:root #mobile-nav-overflow-panel .nav-item,
+html:root #mobile-nav-overflow-panel .nav-item .nav-item-text {
     font-family: 'Noto Sans JP', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     font-weight: 700;
     line-height: 19.01px;
 }
 
-html[data-ui-style="modern"] #mobile-nav-overflow-panel {
+html:root #mobile-nav-overflow-panel {
     border: 0.8px solid var(--nui-glass-border);
     border-radius: 16px;
 }
 
-html[data-ui-style="modern"] .mobile-sidebar-content > .nav-item-post {
+html:root .mobile-sidebar-content > .nav-item-post {
     flex: none;
 }
 
 @media (min-width: 545px) {
-    html[data-ui-style="modern"] #main-content,
-    html[data-ui-style="modern"] #right-sidebar {
+    html:root #main-content,
+    html:root #right-sidebar {
         background: var(--nui-bg);
     }
 
-    html[data-ui-style="modern"] #nav-menu-top > .nav-active-indicator {
+    html:root #nav-menu-top > .nav-active-indicator {
         background: color-mix(in srgb, var(--primary-color) 12%, transparent);
         border-color: transparent;
         box-shadow: none;
     }
 }
 
-html[data-ui-style="modern"] .mobile-sidebar-menu > .nav-active-indicator {
+html:root .mobile-sidebar-menu > .nav-active-indicator {
     background: color-mix(in srgb, var(--primary-color) 12%, transparent);
     border-color: transparent;
     box-shadow: none;
 }
 
-html[data-ui-style="modern"] #right-sidebar {
+html:root #right-sidebar {
     padding: 12px 16px 24px;
     background: var(--nui-bg);
 }

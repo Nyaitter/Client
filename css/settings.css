@@ -252,7 +252,7 @@ body[data-active-screen="settings-screen"] .app-container {
         height: 100dvh;
         min-height: 0;
     }
-    html[data-ui-style="modern"] body[data-active-screen="settings-screen"] #content-area {
+    html:root body[data-active-screen="settings-screen"] #content-area {
         padding-bottom: 0;
     }
     .settings-redesigned .settings-group-list,
@@ -2810,7 +2810,7 @@ body.client-versions-screen .settings-client-option {
     padding: var(--preview-post-padding, 0.75rem);
 }
 
-html[data-ui-style="modern"] .post-badge-preview {
+html:root .post-badge-preview {
     --preview-post-padding: 12px;
 }
 
@@ -3084,22 +3084,22 @@ html[data-ui-style="modern"] .post-badge-preview {
 }
 
 /* 設定の中のフォーカスリングは、他の画面と同じ無彩色に揃える。 */
-html[data-ui-style="modern"] .nui-section-title:focus-visible,
-html[data-ui-style="modern"] #settings-form h2:focus-visible,
-html[data-ui-style="modern"] #settings-form h3:focus-visible {
+html:root .nui-section-title:focus-visible,
+html:root #settings-form h2:focus-visible,
+html:root #settings-form h3:focus-visible {
     outline: 2px solid color-mix(in srgb, var(--nui-text) 55%, transparent);
     outline-offset: 3px;
     border-radius: var(--nui-radius-sm);
 }
 
-html[data-ui-style="modern"] .settings-search input:focus-visible,
-html[data-ui-style="modern"] .settings-switch-row input:focus-visible + .settings-toggle-track,
-html[data-ui-style="modern"] #settings-form button:focus-visible,
-html[data-ui-style="modern"] #settings-form a:focus-visible,
-html[data-ui-style="modern"] #settings-form input:focus-visible,
-html[data-ui-style="modern"] #settings-form textarea:focus-visible,
-html[data-ui-style="modern"] #settings-form select:focus-visible,
-html[data-ui-style="modern"] .settings-group-button:focus-visible {
+html:root .settings-search input:focus-visible,
+html:root .settings-switch-row input:focus-visible + .settings-toggle-track,
+html:root #settings-form button:focus-visible,
+html:root #settings-form a:focus-visible,
+html:root #settings-form input:focus-visible,
+html:root #settings-form textarea:focus-visible,
+html:root #settings-form select:focus-visible,
+html:root .settings-group-button:focus-visible {
     outline: 2px solid color-mix(in srgb, var(--nui-text) 60%, transparent);
     outline-offset: 2px;
     box-shadow: none;

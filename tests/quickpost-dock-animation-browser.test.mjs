@@ -53,7 +53,6 @@ async function openClient(t, theme) {
     });
     await page.goto(origin + '/');
     await page.waitForSelector('#left-nav');
-    await page.waitForFunction(() => document.documentElement.dataset.uiStyle === 'modern');
     await page.waitForTimeout(2000);
     return { page, errors };
 }

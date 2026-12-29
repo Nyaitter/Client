@@ -131,38 +131,6 @@ export function applyColorTheme(settings = {}) {
     return { colorTheme, palette };
 }
 
-export const UI_STYLE_KEY = 'nyaitter-ui-style';
-
-// 未設定のときは Modern Style を既定にする。NyaX Style は選んだ人が
-// 'nyax' を保存しているときだけ使う。
-export function normalizeUiStyle(value) {
-    return value === 'nyax' ? 'nyax' : 'modern';
-}
-
-// 保存済みの設定があればそれを、無ければこの端末に残した値を使う。
-// 端末の値は、設定を読む前の初回描画に使う控え。
-export function getUiStyle(settingsValue) {
-    if (settingsValue !== undefined && settingsValue !== null) {
-        return normalizeUiStyle(settingsValue);
-    }
-    try {
-        return normalizeUiStyle(window.localStorage.getItem(UI_STYLE_KEY));
-    } catch (_) {
-        return 'modern';
-    }
-}
-
-export function applyUiStyle(style = getUiStyle()) {
-    const normalized = normalizeUiStyle(style);
-    try {
-        window.localStorage.setItem(UI_STYLE_KEY, normalized);
-    } catch (_) {}
-    document.documentElement.dataset.uiStyle = normalized;
-    setModernGlassEnabled(normalized === 'modern');
-    setModalAnimateEnabled(normalized === 'modern');
-    return normalized;
-}
-
 export function applyInterfaceTheme(themePreference = null) {
     const preference = themePreference || getCurrentUser()?.settings?.theme || 'auto';
     const darkThemeMq = window.matchMedia('(prefers-color-scheme: dark)');
@@ -180,7 +148,8 @@ export function applyInterfaceTheme(themePreference = null) {
     );
     document.body.classList.toggle('dark', isDark);
     document.body.classList.toggle('light', !isDark);
-    applyUiStyle(getCurrentUser()?.settings?.ui_style);
+    setModernGlassEnabled(true);
+    setModalAnimateEnabled(true);
     applyColorTheme(getCurrentUser()?.settings || {});
 }
 

@@ -8,7 +8,7 @@ const deps = process.env.NYAITTER_BROWSER_DEPS || '/workspace/nyaitter-tasks/bro
 const origin = 'http://127.0.0.1:18521';
 const viewer = {
     id: 17, name: 'Viewer', handle_id: 'viewer', admin: true,
-    settings: { theme: 'light', ui_style: 'modern' },
+    settings: { theme: 'light' },
     notice: [],
 };
 const author = { id: 18, name: 'Author', handle_id: 'author' };

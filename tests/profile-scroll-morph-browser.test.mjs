@@ -32,7 +32,7 @@ const me = {
     settings: {
         language: 'ja',
         theme: 'light',
-        ui_style: 'modern',
+        
         home_tabs: ['foryou', 'following'],
         color_theme: 'nyaitter',
     },
@@ -497,12 +497,10 @@ function searchRequest(page, condition) {
     return page.waitForRequest(request => condition(new URL(request.url())));
 }
 
-for (const style of ['modern', 'nyax']) {
     for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
-        test(`profile and reaction search at ${viewport.width}px in ${style}`, { timeout: 60_000 }, async (t) => {
+        test(`profile and reaction search at ${viewport.width}px`, { timeout: 60_000 }, async (t) => {
             const viewer = {
                 ...me, star: [300, 301], like: [300, 301],
-                settings: { ...me.settings, ui_style: style },
             };
             const profile = { ...peer, visibility: { ...peer.visibility, friends: 'public' } };
             const followers = Array.from({ length: 20 }, (_, index) => ({
@@ -512,7 +510,6 @@ for (const style of ['modern', 'nyax']) {
             const page = await openProfile(t, origin, { viewport, reducedMotion: 'reduce' });
             page.setDefaultTimeout(8000);
             page.setDefaultNavigationTimeout(8000);
-            assert.equal(await page.locator('html').getAttribute('data-ui-style'), style);
 
             const trigger = page.locator('#profile-header .profile-menu-button, #page-header .profile-menu-button');
             const searchItem = page.getByRole('button', { name: '調査する', exact: true });
@@ -658,4 +655,3 @@ for (const style of ['modern', 'nyax']) {
             await checkSearchFocus('from:#1 ');
         });
     }
-}

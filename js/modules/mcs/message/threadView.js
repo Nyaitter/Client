@@ -3,6 +3,7 @@ import { randomUUID } from '../../../utils/requestId.js';
 // server reactions, inline edit, privacy sheet and read-receipt gating.
 
 import { t } from '../../i18n.js';
+import { openImageModal } from '../../../dom.js';
 import { unlockAudio } from '../sound/engine.js';
 import { ICONS } from '../../../icons.js';
 import {
@@ -164,7 +165,6 @@ export function mountThread(host, {
     let menuKey = null;
     let menuButton = null;
     let menuScrollTop = null;
-    let lightboxUrl = '';
     let rafPending = false;
     let rafOptions = { scrollBottom: false };
     // いま描画している仮想ウィンドウの範囲。スクロールで範囲が変わらない
@@ -249,10 +249,6 @@ export function mountThread(host, {
                     <div class="mcs-msg-sheet-body" data-role="privacy-body"></div>
                 </div>
             </div>
-            <div class="mcs-msg-lightbox" data-role="lightbox" role="dialog" aria-modal="true" hidden>
-                <button type="button" class="mcs-icon-button mcs-msg-lightbox-close" data-msg-action="lightbox-close" aria-label="${escapeAttr(t('common.close'))}">${ICONS.close}</button>
-                <img src="" alt="">
-            </div>
         </section>`;
 
     const root = host.querySelector('.mcs-msg-thread');
@@ -282,8 +278,6 @@ export function mountThread(host, {
     const menuEl = root.querySelector('[data-role="menu"]');
     const sheetEl = root.querySelector('[data-role="sheet"]');
     const privacyBody = root.querySelector('[data-role="privacy-body"]');
-    const lightboxEl = root.querySelector('[data-role="lightbox"]');
-    const lightboxImg = lightboxEl.querySelector('img');
     const callBannerEl = root.querySelector('[data-role="call-banner"]');
     const callBannerTextEl = root.querySelector('[data-role="call-banner-text"]');
     const callStatusEl = root.querySelector('[data-role="call-status"]');
@@ -1293,20 +1287,6 @@ export function mountThread(host, {
         if (restoreFocus) headerEl?.querySelector('[data-msg-action="privacy"]')?.focus({ preventScroll: true });
     }
 
-    // ---- lightbox ---------------------------------------------------------
-    function openLightbox(url) {
-        if (!url) return;
-        lightboxUrl = url;
-        lightboxImg.src = url;
-        lightboxEl.hidden = false;
-    }
-
-    function closeLightbox() {
-        lightboxUrl = '';
-        lightboxEl.hidden = true;
-        lightboxImg.removeAttribute('src');
-    }
-
     // ---- composer ---------------------------------------------------------
     const inputValue = () => {
         if (!input) return '';
@@ -1782,7 +1762,6 @@ export function mountThread(host, {
         if (!actionTarget) {
             if (menuEl.contains(event.target)) closeMenu();
             if (event.target === sheetEl) closePrivacySheet();
-            if (event.target === lightboxEl) closeLightbox();
             return;
         }
         const action = actionTarget.dataset.msgAction;
@@ -1862,12 +1841,31 @@ export function mountThread(host, {
             return;
         }
         if (action === 'lightbox') {
-            const { attachment } = messageAndAttachmentByKey(rowKey, actionTarget.dataset.attId);
+            const attId = actionTarget.dataset.attId;
+            const { message, attachment } = messageAndAttachmentByKey(rowKey, attId);
             if (!attachment) return;
-            const attKey = attKeyOf(rowKey, { id: actionTarget.dataset.attId });
-            const vmList = attachmentVMs(messageAndAttachmentByKey(rowKey, actionTarget.dataset.attId).message || {}, rowKey);
-            const vm = vmList.find((item) => item.id === actionTarget.dataset.attId);
-            openLightbox(attUrls.get(attKey) || vm?.url || api.getAttachmentUrl?.(attachment) || '');
+            const images = [];
+            let index = -1;
+            for (const item of attachmentVMs(message || {}, rowKey)) {
+                if (item.kind !== 'image') continue;
+                const itemUrl = attUrls.get(attKeyOf(rowKey, item)) || item.url || '';
+                if (!itemUrl) continue;
+                if (item.id === attId) index = images.length;
+                images.push(itemUrl);
+            }
+            const url = index >= 0 ? images[index]
+                : attUrls.get(attKeyOf(rowKey, attachment)) || api.getAttachmentUrl?.(attachment) || '';
+            if (!url) return;
+            if (index < 0) {
+                index = 0;
+                images.unshift(url);
+            }
+            openImageModal(url, {
+                images,
+                index,
+                origin: actionTarget.querySelector('img'),
+                opener: actionTarget,
+            });
             return;
         }
         if (action === 'download-attachment') {
@@ -1900,10 +1898,6 @@ export function mountThread(host, {
         }
         if (action === 'privacy-close') {
             closePrivacySheet();
-            return;
-        }
-        if (action === 'lightbox-close') {
-            closeLightbox();
             return;
         }
         if (action === 'new-pill') {
@@ -2204,7 +2198,6 @@ export function mountThread(host, {
         }
         if (event.key === 'Escape') {
             if (sheetOpen) closePrivacySheet({ restoreFocus: true });
-            else if (lightboxUrl) closeLightbox();
             else if (!menuEl.hidden) closeMenu({ restoreFocus: true });
             else if (searchState.open) closeSearch({ restoreFocus: true });
         }

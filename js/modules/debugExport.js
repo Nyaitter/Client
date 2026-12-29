@@ -8,7 +8,7 @@ const screens = new Set(('main explore notifications likes hub stars profile sta
     'post-activity search-results dm admin-logs admin-reports rule nyaitter-auth docs-portal docs-api doc-detail')
     .split(' ').map(name => name + '-screen'));
 const enumValues = {
-    theme: ['auto', 'dark', 'light'], ui_style: ['modern', 'nyax'], color_theme: ['nyaitter', 'nyax', 'custom'],
+    theme: ['auto', 'dark', 'light'], color_theme: ['nyaitter', 'nyax', 'custom'],
     emoji: ['default', 'emojione', 'twemoji'], content_editor: ['nyaitter', 'textarea'],
     post_timestamp_format: ['relative', 'relative_detailed', 'absolute_24', 'absolute_12'],
     large_post_display: ['clamp', 'shrink'], post_action_layout: ['standard', 'legacy'],
@@ -41,12 +41,12 @@ function settingsSnapshot() {
             if (zone) user.side_menu[outlet] = { bar: list(zone.bar, allowedMenu), more: list(zone.more, allowedMenu) };
         }
     }
-    const { theme, uiStyle } = document.documentElement.dataset;
+    const { theme } = document.documentElement.dataset;
     return {
         user,
         device: {
             language: pick(getLanguage(), ['ja', 'en', 'ko', 'zh-Hans', 'zh-Hant', 'es', 'fr', 'de', 'pt', 'it', 'ru', 'ar', 'emoji']),
-            theme: pick(theme, enumValues.theme), ui_style: pick(uiStyle, enumValues.ui_style),
+            theme: pick(theme, enumValues.theme),
             show_mobile_dm_dock: showMobileDmDock(),
         },
     };

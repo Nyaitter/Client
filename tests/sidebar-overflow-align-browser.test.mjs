@@ -32,7 +32,7 @@ const me = {
     settings: {
         language: 'ja',
         theme: 'light',
-        ui_style: 'modern',
+        
         home_tabs: ['foryou', 'following'],
         color_theme: 'nyaitter',
     },

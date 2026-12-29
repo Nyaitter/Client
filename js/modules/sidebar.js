@@ -99,10 +99,6 @@ function prefersReducedMotion() {
     );
 }
 
-function isModernStyle() {
-    return document.documentElement.dataset.uiStyle === 'modern';
-}
-
 function clearLiquidTimers(indicator) {
     const timers = liquidTimers.get(indicator);
     if (timers) for (const id of timers) clearTimeout(id);
@@ -147,12 +143,10 @@ function clearLiquidTransform(indicator) {
     indicator.style.borderRadius = '';
 }
 
-const pillOverFrames = new WeakMap();
-
 // ピルの見た目の枠の中にある項目を光らせる。枠の中心では弱く、
 // 縁に近いほどアイコンの歪みを強くする。
 function updatePillOverHighlight(menu, indicator) {
-    if (!menu || !indicator || !isModernStyle() || prefersReducedMotion()) return;
+    if (!menu || !indicator || prefersReducedMotion()) return;
     const pillRect = indicator.getBoundingClientRect();
     if (pillRect.width === 0 && pillRect.height === 0) return;
     const menuRect = menu.getBoundingClientRect();
@@ -180,23 +174,47 @@ function updatePillOverHighlight(menu, indicator) {
     }
 }
 
-// ピルが動いている間だけ、見た目の枠を毎フレーム測って光らせる。
-function samplePillOver(indicator, ms) {
-    const menu = indicator.parentElement;
-    if (!menu) return;
-    const existing = pillOverFrames.get(indicator);
-    if (existing !== undefined) cancelAnimationFrame(existing);
-    const end = performance.now() + ms;
-    const step = (now) => {
-        updatePillOverHighlight(menu, indicator);
-        if (now < end && indicator.isConnected) {
-            pillOverFrames.set(indicator, requestAnimationFrame(step));
-        } else {
-            pillOverFrames.delete(indicator);
-            updatePillOverHighlight(menu, indicator);
+const pillSweepTimers = new WeakMap();
+
+// ピルが通過する項目のアイコンを、通過のタイミングに合わせて一度だけ弾ませる。
+// 位置は測った瞬間に決めて、動きは CSS のアニメーションに任せる。
+function playPillSweep(menu, indicator, from, to) {
+    if (!menu || !indicator) return;
+    const previousTimer = pillSweepTimers.get(indicator);
+    if (previousTimer) clearTimeout(previousTimer);
+    const menuRect = menu.getBoundingClientRect();
+    const horizontal = menuRect.width >= menuRect.height;
+    const fromCenter = horizontal ? from.left + from.width / 2 : from.top + from.height / 2;
+    const toCenter = horizontal ? to.left + to.width / 2 : to.top + to.height / 2;
+    const span = toCenter - fromCenter;
+    if (Math.abs(span) < 1) return;
+    const lo = Math.min(fromCenter, toCenter);
+    const hi = Math.max(fromCenter, toCenter);
+    const swept = [];
+    for (const item of menu.querySelectorAll(':scope > a.nav-item:not(.nav-item-post)')) {
+        const container = item.querySelector('.nav-item-icon-container');
+        if (!container || item.offsetParent === null) continue;
+        const rect = navRectInMenu(menu, item);
+        const center = horizontal ? rect.left + rect.width / 2 : rect.top + rect.height / 2;
+        if (center < lo - 1 || center > hi + 1) continue;
+        const delay = Math.max(0, Math.min(1, (center - fromCenter) / span)) * LIQUID_MOVE_MS;
+        item.classList.add('nav-item-pill-over');
+        container.style.setProperty('--liquid-sweep-axis-x', horizontal ? '1' : '0');
+        container.style.setProperty('--liquid-sweep-axis-y', horizontal ? '0' : '1');
+        container.style.setProperty('--liquid-sweep-dir', span >= 0 ? '1' : '-1');
+        container.style.setProperty('--liquid-sweep-delay', `${delay.toFixed(0)}ms`);
+        container.classList.remove('is-liquid-sweeping');
+        void container.offsetWidth;
+        container.classList.add('is-liquid-sweeping');
+        swept.push(item);
+    }
+    pillSweepTimers.set(indicator, setTimeout(() => {
+        for (const item of swept) {
+            item.classList.remove('nav-item-pill-over');
+            item.querySelector('.nav-item-icon-container')?.classList.remove('is-liquid-sweeping');
         }
-    };
-    pillOverFrames.set(indicator, requestAnimationFrame(step));
+        pillSweepTimers.delete(indicator);
+    }, LIQUID_MOVE_MS + 120));
 }
 
 // ピルは1段階で動く。旧位置から目標へ、直交方向に少し膨らんだまま
@@ -225,7 +243,7 @@ function animateLiquidIndicator(indicator, from, to) {
     }, LIQUID_MOVE_MS + 50));
     liquidTimers.set(indicator, timers);
     liquidTargets.set(indicator, { ...to });
-    samplePillOver(indicator, LIQUID_MOVE_MS + 60);
+    playPillSweep(indicator.parentElement, indicator, from, to);
 }
 
 const HOLD_DRAG_PX = 10;
@@ -268,7 +286,7 @@ export function bindHoldableNav(menu) {
         // ドラッグ直後のクリックは、pointerdown より先に届くため消えない。
         clearSuppress();
         menu.classList.remove('nav-pill-holding');
-        if (!isModernStyle() || prefersReducedMotion() || event.button !== 0) return;
+        if (prefersReducedMotion() || event.button !== 0) return;
         const item = event.target.closest('a.nav-item');
         if (!item || item.classList.contains('nav-item-post')) return;
         const indicator = menu.querySelector(':scope > .nav-active-indicator');
@@ -312,7 +330,7 @@ export function bindHoldableNav(menu) {
 
     // リンクの素のドラッグが始まるとポインタの移動が届かなくなるため止める。
     menu.addEventListener('dragstart', (event) => {
-        if (!isModernStyle() || prefersReducedMotion()) return;
+        if (prefersReducedMotion()) return;
         event.preventDefault();
     });
 
@@ -413,10 +431,11 @@ export function bindHoldableNav(menu) {
             nearest.click();
             armSuppress();
         } else if (indicator) {
+            const sweepFrom = visualRectInMenu(menu, indicator);
             indicator.style.transition =
                 'transform 0.28s cubic-bezier(0.05, 0.7, 0.1, 1), border-radius 0.28s cubic-bezier(0.05, 0.7, 0.1, 1)';
             clearLiquidTransform(indicator);
-            samplePillOver(indicator, 380);
+            if (active) playPillSweep(menu, indicator, sweepFrom, navRectInMenu(menu, active));
             window.setTimeout(() => {
                 if (indicator.isConnected) indicator.style.transition = '';
             }, 350);
@@ -441,11 +460,12 @@ export function bindHoldableNav(menu) {
         }
         const indicator = menu.querySelector(':scope > .nav-active-indicator');
         if (!indicator) return;
+        const sweepFrom = visualRectInMenu(menu, indicator);
         indicator.style.transition =
             'transform 0.28s cubic-bezier(0.05, 0.7, 0.1, 1), border-radius 0.28s cubic-bezier(0.05, 0.7, 0.1, 1)';
         setNavIndicatorRect(indicator, from);
         clearLiquidTransform(indicator);
-        samplePillOver(indicator, 380);
+        playPillSweep(menu, indicator, sweepFrom, from);
         window.setTimeout(() => {
             if (indicator.isConnected) indicator.style.transition = '';
         }, 350);
@@ -658,7 +678,7 @@ export function syncNavIndicator(menu, slideFromRect = null) {
                 ? visualRectInMenu(menu, indicator)
                 : slideFromRect;
         const moved = Math.hypot(target.left - from.left, target.top - from.top);
-        if (!prefersReducedMotion() && isModernStyle() && moved > 4) {
+        if (!prefersReducedMotion() && moved > 4) {
             const nextIndicator = placeNavIndicator(menu, target);
             nextIndicator.dataset.navKey = targetKey;
             animateLiquidIndicator(nextIndicator, from, target);
@@ -673,8 +693,7 @@ export function syncNavIndicator(menu, slideFromRect = null) {
         indicator &&
         indicator.dataset.navKey !== targetKey &&
         indicator.style.width &&
-        !prefersReducedMotion() &&
-        isModernStyle()
+        !prefersReducedMotion()
     ) {
         // 項目が変わったときは、置き直しではなく今の見た目の位置から
         // 滑らせる。同じ項目のときは置き直すだけで、配置の揺れで

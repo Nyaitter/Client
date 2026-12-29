@@ -231,14 +231,14 @@ body[data-active-screen='dm-screen'][data-mcs-shell='thread'] #dm-conversation-b
 
 /* 件数はアイコンの右に固定し、数値の有無や桁数でアイコンの位置を変えない。 */
 
-html[data-ui-style="modern"] .post-actions button {
+html:root .post-actions button {
     position: relative;
     margin: 0;
     min-width: 24px;
     min-height: 24px;
 }
 
-html[data-ui-style="modern"] .post-action > button::after {
+html:root .post-action > button::after {
     content: '';
     position: absolute;
     inset: 0;
@@ -256,6 +256,17 @@ html[data-ui-style="modern"] .post-action > button::after {
     font-size: 0.9rem;
     color: var(--secondary-text-color);
     font-variant-numeric: tabular-nums;
+}
+
+@keyframes post-action-count-pop {
+    from { opacity: 0.25; transform: translateY(calc(-50% + 3.2px)); }
+    to { opacity: 1; transform: translateY(-50%); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .post-action-count.is-count-updated {
+        animation: post-action-count-pop 250ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
 }
 
 /* 最後の件数は行の右端からはみ出さないようアイコンの左に置く。 */
@@ -392,16 +403,16 @@ html[data-ui-style="modern"] .post-action > button::after {
         color 0.16s ease;
 }
 
-html[data-ui-style="modern"] .post-menu-btn {
+html:root .post-menu-btn {
     position: relative;
     margin: 0 0 0 auto;
 }
 
-html[data-ui-style="modern"] .post-header > .post-detail-follow-button + .post-menu-btn {
+html:root .post-header > .post-detail-follow-button + .post-menu-btn {
     margin-left: 0;
 }
 
-html[data-ui-style="modern"] .post-menu-btn::after {
+html:root .post-menu-btn::after {
     content: '';
     position: absolute;
     inset: -12px;
@@ -2225,6 +2236,7 @@ span.poll-attachment-preview {
     height: 100%;
     width: 100%;
     background: var(--nui-accent, var(--primary-color));
+    transform-origin: left center;
 }
 
 .nyaitter-toast-row {
@@ -2655,8 +2667,8 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #hub-scr
 }
 
 @media (max-width: 544px) {
-    html[data-ui-style="modern"].modern-dock-space body:has(#hub-screen:not(.hidden)) #content-area,
-    html[data-ui-style="modern"] body:has(#hub-screen:not(.hidden)) #login-banner:not(.hidden) + #content-area {
+    html:root.modern-dock-space body:has(#hub-screen:not(.hidden)) #content-area,
+    html:root body:has(#hub-screen:not(.hidden)) #login-banner:not(.hidden) + #content-area {
         padding-bottom: 0;
     }
 
@@ -3903,16 +3915,16 @@ button > .follow-sync-spinner {
     cursor: pointer;
 }
 
-html[data-ui-style="modern"] .analytics-period {
+html:root .analytics-period {
     border-color: var(--nui-border-strong);
     background: color-mix(in srgb, var(--nui-text) 6%, var(--nui-bg));
 }
 
-html[data-ui-style="modern"] .analytics-period-pill {
+html:root .analytics-period-pill {
     position: relative;
 }
 
-html[data-ui-style="modern"] .analytics-period-pill::after {
+html:root .analytics-period-pill::after {
     content: '';
     position: absolute;
     inset: -4px 0;
@@ -4082,30 +4094,30 @@ html[data-ui-style="modern"] .analytics-period-pill::after {
     min-height: 24px;
 }
 
-html[data-ui-style="modern"] .bookmark-folder-toolbar {
+html:root .bookmark-folder-toolbar {
     background: var(--nui-glass);
     -webkit-backdrop-filter: var(--nui-glass-bar-filter);
     backdrop-filter: var(--nui-glass-bar-filter);
 }
 
-html[data-ui-style="modern"] .collection-screen > .collection-actions {
+html:root .collection-screen > .collection-actions {
     background: transparent;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
 }
 
-html[data-ui-style="modern"] .collection-row-title,
-html[data-ui-style="modern"] .analytics-top-row .collection-row-title {
+html:root .collection-row-title,
+html:root .analytics-top-row .collection-row-title {
     color: var(--nui-text);
 }
 
-html[data-ui-style="modern"] .collection-row-title:hover,
-html[data-ui-style="modern"] .collection-row-title:focus-visible {
+html:root .collection-row-title:hover,
+html:root .collection-row-title:focus-visible {
     color: var(--primary-color);
 }
 
-html[data-ui-style="modern"] .collection-screen > .collection-actions .nui-button,
-html[data-ui-style="modern"] .collection-screen > .collection-actions .nui-button-secondary {
+html:root .collection-screen > .collection-actions .nui-button,
+html:root .collection-screen > .collection-actions .nui-button-secondary {
     flex: 0 0 auto;
     width: auto;
     max-width: 100%;
@@ -4114,7 +4126,7 @@ html[data-ui-style="modern"] .collection-screen > .collection-actions .nui-butto
     padding-inline: 1rem;
 }
 
-html[data-ui-style="modern"] .collection-screen > .collection-actions .nui-button-secondary {
+html:root .collection-screen > .collection-actions .nui-button-secondary {
     border: 0.8px solid var(--nui-border-strong);
     background: var(--nui-bg);
     color: var(--nui-text);

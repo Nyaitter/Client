@@ -94,7 +94,7 @@
 }
 
 @media (min-width: 881px) {
-    html[data-ui-style="modern"] #login-banner {
+    html:root #login-banner {
         left: 236px;
     }
 }

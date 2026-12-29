@@ -40,11 +40,4 @@ export function showLoginProviders(modal) {
     if (!modal.hasAttribute('data-guest-intro') && matchMedia('(prefers-reduced-motion: no-preference)').matches) {
         modal.setAttribute('data-guest-intro', '');
     }
-    if (document.documentElement.dataset.stageGuestAllowed !== 'true' || modal.querySelector('#guest-stage-entry')) return;
-    const link = document.createElement('a');
-    link.id = 'guest-stage-entry';
-    link.className = 'login-provider-btn';
-    link.href = '#stages';
-    link.textContent = t('stage.guest_entry_button');
-    modal.querySelector('#login-provider-buttons').append(link);
 }
