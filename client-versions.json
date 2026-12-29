@@ -1,6 +1,14 @@
 {
   "versions": [
     {
+      "commit": "d3c66656f50892fa408ba2105a246322451b207b",
+      "short": "d3c6665",
+      "date": "2026-12-30T00:28:38+09:00",
+      "branch": "main",
+      "message": "DMのメッセージメニューが開いた直後に消える不具合を修正",
+      "dist": "dist/c0771de224679ac4"
+    },
+    {
       "commit": "eff323466f7f3d62069a069f14f9f9ca5cb0817d",
       "short": "eff3234",
       "date": "2026-12-29T23:49:32+09:00",
