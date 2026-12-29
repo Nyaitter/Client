@@ -3,6 +3,7 @@ import { ICONS } from '../icons.js';
 import { changeVolume, durationText, preferenceButton, trapFocus, volumeControl } from './mcs/call/controls.js';
 import { avatar, callMarkup, renderParticipants, releaseCallView } from './mcs/call/callView.js';
 import { callBarContainer } from './mcs/call/barHost.js';
+import { setCallWakeLockOwner } from './mcs/call/screenWakeLock.js';
 import { AppWindow } from './appWindow.js';
 import { replaceHash } from './hashNav.js';
 
@@ -2010,6 +2011,7 @@ export function handleCallEvent(event) {
         if (!record.pending || event.request_id !== record.pending.id) return true;
         const rejoining = Boolean(session.everJoined);
         session.wasJoining = false; session.joined = true; session.everJoined = true; session.role = event.role; session.owner = event.owner_id;
+        setCallWakeLockOwner(record, true);
         record.pending.resolve(); record.pending = null;
         panel.dataset.joined = 'true';
         panel.querySelector('[data-call-action="repair"]').hidden = false;
@@ -2124,6 +2126,7 @@ async function perform(record, action) {
             }
         } catch (error) {
             if (record.session !== session) return;
+            if (!session.joined) setCallWakeLockOwner(record, false);
             status(record, error.message);
             setJoinRetryVisible(record, true);
         }
@@ -2283,6 +2286,7 @@ async function perform(record, action) {
 }
 
 function closeRecord(record) {
+    setCallWakeLockOwner(record, false);
     const session = record.session;
     if (!session) return;
     exitCallFullscreen(record.panel);
@@ -2373,6 +2377,7 @@ export function callConnectionRestored() {
         status(record, t('call.reconnecting'));
         void rejoinRecord(record).catch(() => {
             if (record.session !== session || session.reconnecting) return;
+            if (!session.joined) setCallWakeLockOwner(record, false);
             status(record, t('call.disconnected'));
             setJoinRetryVisible(record, true);
         });

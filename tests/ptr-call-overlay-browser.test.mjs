@@ -197,6 +197,22 @@ test('dragging the minimized call overlay does not trigger PTR', {
     await context.grantPermissions(['microphone', 'camera'], { origin });
     await context.addInitScript(() => {
         localStorage.setItem('nyaitter_call_appearance', 'system');
+        window.__wakeLocks = { requests: 0, releases: 0 };
+        Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: {
+            async request(type) {
+                if (type !== 'screen') throw new Error('Unexpected wake-lock type');
+                window.__wakeLocks.requests++;
+                const lock = new EventTarget();
+                lock.released = false;
+                lock.release = async () => {
+                    if (lock.released) return;
+                    lock.released = true;
+                    window.__wakeLocks.releases++;
+                    lock.dispatchEvent(new Event('release'));
+                };
+                return lock;
+            },
+        } });
         const Native = window.RTCPeerConnection;
         window.RTCPeerConnection = class extends Native {
             get connectionState() {
@@ -260,8 +276,11 @@ test('dragging the minimized call overlay does not trigger PTR', {
     assert.equal(await voice.evaluate(el => getComputedStyle(el).color), 'rgb(255, 255, 255)');
     await appearance.selectOption('system');
     await page.locator('[data-call-settings]:visible [data-call-action="close-settings"]').click();
+    assert.deepEqual(await page.evaluate(() => window.__wakeLocks), { requests: 0, releases: 0 }, 'prejoin has no lock');
     await joinButton.click();
     await page.waitForSelector('[data-joined="true"]', { timeout: 15000 });
+    await page.waitForFunction(() => window.__wakeLocks.requests === 1);
+    assert.equal(await page.evaluate(() => window.__wakeLocks.releases), 0);
     await page.locator('[data-window-action="minimize"]').click();
     const bar = page.locator('.call-floating-bar');
     await bar.waitFor({ state: 'visible', timeout: 10000 });
@@ -348,4 +367,9 @@ test('dragging the minimized call overlay does not trigger PTR', {
         ptrDuringPull.ready || Number.parseFloat(ptrDuringPull.distance) >= 34,
         `timeline PTR should travel far enough, distance=${ptrDuringPull.distance}`,
     );
+    assert.deepEqual(await page.evaluate(() => window.__wakeLocks), { requests: 1, releases: 0 }, 'minimized call retains screen lock');
+    await bar.locator('[data-call-bar-action="leave"]').tap();
+    await bar.waitFor({ state: 'hidden', timeout: 10000 });
+    await page.waitForFunction(() => window.__wakeLocks.releases === 1);
+    assert.deepEqual(await page.evaluate(() => window.__wakeLocks), { requests: 1, releases: 1 });
 });

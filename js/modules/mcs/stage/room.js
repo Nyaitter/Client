@@ -5,6 +5,7 @@ import { t } from '../../i18n.js';
 import { ICONS } from '../../../icons.js';
 import { replaceHash } from '../../hashNav.js';
 import { callBarContainer } from '../call/barHost.js';
+import { setCallWakeLockOwner } from '../call/screenWakeLock.js';
 import { getCurrentUser, getRealtimeChannel } from '../../../state.js';
 import { connectGuestRealtime, stopGuestRealtime, waitForRealtimeOpen } from '../../realtime.js';
 import { escapeHTML, showAppAlert, showAppConfirm } from '../../../utils/helpers.js';
@@ -80,6 +81,7 @@ export async function mountStageRoom(stageId, container, context) {
     let pendingJoin = null;
     let joinSeq = 0;
     let cleaned = false;
+    const wakeOwner = {};
     let inviteController = null;
     let leaving = false;
     let minimized = false;
@@ -198,6 +200,7 @@ export async function mountStageRoom(stageId, container, context) {
     }
 
     function render() {
+        setCallWakeLockOwner(wakeOwner, !cleaned && state.joined && !state.ended && state.connection !== 'ended');
         view.update(state);
         updateMiniBar();
     }
@@ -853,6 +856,7 @@ export async function mountStageRoom(stageId, container, context) {
     function cleanup() {
         if (cleaned) return;
         cleaned = true;
+        setCallWakeLockOwner(wakeOwner, false);
         navigator.mediaDevices?.removeEventListener?.('devicechange', refreshDevices);
         window.removeEventListener('online', onOnline);
         window.removeEventListener('offline', onOffline);
