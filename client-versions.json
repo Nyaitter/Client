@@ -1,6 +1,14 @@
 {
   "versions": [
     {
+      "commit": "05ddc7218ef0b15b6bede3d3f49aa431032b7f89",
+      "short": "05ddc72",
+      "date": "2026-12-29T23:25:14+09:00",
+      "branch": "main",
+      "message": "ロゴを調整版v2に更新し、表示箇所ごとにclipPath IDを分離する",
+      "dist": "dist/68a0d380cc1cb3d5"
+    },
+    {
       "commit": "e948e3053bbc9a53f3020678b74cd99195ce7a4c",
       "short": "e948e30",
       "date": "2026-12-29T22:55:43+09:00",
