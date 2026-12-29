@@ -1,6 +1,14 @@
 {
   "versions": [
     {
+      "commit": "01d563e71d1314a3117cbcc58cb19f3645d683d8",
+      "short": "01d563e",
+      "date": "2026-12-29T22:14:17+09:00",
+      "branch": "main",
+      "message": "デバッグ書き出しの版情報をGitのコミット表記に合わせる",
+      "dist": "dist/7efd562a5e6c65a4"
+    },
+    {
       "commit": "5a1b418adc6cbe8a40931acada5b6224be0f012f",
       "short": "5a1b418",
       "date": "2026-12-29T22:10:29+09:00",
