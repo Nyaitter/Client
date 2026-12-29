@@ -169,7 +169,6 @@
     body[data-active-screen='profile-screen'] #account-button,
     body[data-active-screen='post-activity-screen'] #account-button,
     body[data-active-screen='rule-screen'] #account-button,
-    body[data-active-screen='admin-reports-screen'] #account-button,
     body[data-active-screen='admin-logs-screen'] #account-button,
     body[data-active-screen='docs-portal-screen'] #account-button,
     body[data-active-screen='docs-api-screen'] #account-button,
@@ -177,6 +176,7 @@
     body.client-versions-screen #page-header > #account-button,
     body[data-active-screen='groups-screen'] #page-header:has(.header-back-btn) > #account-button,
     body[data-active-screen='lists-screen'] #page-header:has(.header-back-btn) > #account-button,
+    body[data-active-screen='admin-reports-screen'] #page-header:has(.header-back-btn) > #account-button,
     body[data-active-screen='settings-screen'] #page-header:has(#settings-back-btn:not([hidden])) > #account-button {
         display: none;
     }

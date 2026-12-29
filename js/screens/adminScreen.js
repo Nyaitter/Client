@@ -23,10 +23,9 @@ import {
     getUserDisplayId,
 } from '../utils/helpers.js';
 import {
-    renderError,
+    mountRequestsView,
     renderHeader,
     renderLoading,
-    renderReportList,
 } from './admin/view.js';
 import { showScreenCompat } from '../screenManager.js';
 import { trackModalOpen, trackModalClose } from '../modules/modalHistory.js';
@@ -244,47 +243,42 @@ function renderCurrentPostState(targetState, snapshot) {
 }
 
 export async function showAdminReportsScreen(showScreenFn = null) {
-    renderHeader(t('nav.admin_reports'));
+    renderHeader(t('nav.admin_reports'), { back: false });
     showScreenCompat('admin-reports-screen', showScreenFn);
 
     const contentDiv = document.getElementById('admin-reports-content');
     if (!contentDiv) return;
 
+    const REPORTS_PAGE_SIZE = 50;
     let statusTab = adminReportsStatusTab;
     let filter = 'all';
     let groupFilter = 'all';
+    let listGeneration = 0;
 
-    const REPORTS_PAGE_SIZE = 50;
-    let allReports = [];
-    let nextOffset = 0;
-    let hasMoreReports = false;
-    let loadingMoreReports = false;
-    let reportSummary = null;
     const groupNames = {};
+    const listCache = new Map();
+    const summaryCache = new Map();
+    const summaryRequests = new Map();
 
-    const fetchAssignedPage = async (offset) => {
+    const stateKey = (tab, kind, group) => `${tab}\u0000${kind}\u0000${group}`;
+    let activeKey = stateKey(statusTab, filter, groupFilter);
+
+    const fetchAssignedPage = async ({ tab, kind, group, offset }) => {
         const params = { limit: REPORTS_PAGE_SIZE, offset };
-        if (statusTab === 'completed') params.status = 'resolved';
-        if (filter !== 'all') params.targetKind = filter;
-        if (groupFilter !== 'all') params.groupId = groupFilter === 'site' ? '' : groupFilter;
+        if (tab === 'completed') params.status = 'resolved';
+        if (kind !== 'all') params.targetKind = kind;
+        if (group !== 'all') params.groupId = group === 'site' ? '' : group;
         return globalThis.NyaitterClientInstance.reports.listAssigned(params);
     };
 
-    const fetchAssignedSummary = async () => {
-        const data = await globalThis.NyaitterClientInstance.reports.getAssignedSummary({
-            status: statusTab === 'completed' ? 'resolved' : 'assigned',
-        });
-        return data?.summary && typeof data.summary === 'object'
-            ? data.summary
-            : { total: 0, by_target_kind: {}, by_group: {} };
-    };
-
-    const resolveGroupNames = async (reports) => {
-        const groupIds = [...new Set([
-            ...reports.map((report) => report.group_id),
-            ...Object.keys(reportSummary?.by_group || {}),
-        ].filter(Boolean))];
-        const missingIds = groupIds.filter((groupId) => !groupNames[groupId]);
+    const resolveGroupNames = async (reports = []) => {
+        const groupIds = new Set(reports.map((report) => report.group_id).filter(Boolean));
+        for (const summary of summaryCache.values()) {
+            for (const groupId of Object.keys(summary?.by_group || {})) {
+                if (groupId) groupIds.add(groupId);
+            }
+        }
+        const missingIds = [...groupIds].filter((groupId) => !groupNames[groupId]);
         if (missingIds.length === 0) return;
         const mineData = await getJoinedGroups().catch(() => null);
         for (const group of Array.isArray(mineData?.groups) ? mineData.groups : []) {
@@ -297,81 +291,153 @@ export async function showAdminReportsScreen(showScreenFn = null) {
         }
     };
 
-    const load = async () => {
-        renderLoading(contentDiv);
-        try {
-            allReports = [];
-            nextOffset = 0;
-            hasMoreReports = false;
-            const [data, summary] = await Promise.all([
-                fetchAssignedPage(0),
-                fetchAssignedSummary().catch(() => null),
-            ]);
-            reportSummary = summary;
-            const reports = Array.isArray(data?.reports) ? data.reports : [];
-            allReports = reports;
-            nextOffset = reports.length;
-            hasMoreReports = reports.length >= REPORTS_PAGE_SIZE;
-            await resolveGroupNames(reports);
-            const draw = () => {
-                renderReportList(contentDiv, allReports, {
-                    formatDate: formatModerationDate,
-                    summary: reportSummary,
-                    filter,
-                    onFilterChange: (nextFilter) => {
-                        if (nextFilter === filter) return;
-                        filter = nextFilter;
-                        void load();
-                    },
-                    groupFilter,
-                    groupNames,
-                    onGroupFilterChange: (nextFilter) => {
-                        if (nextFilter === groupFilter) return;
-                        groupFilter = nextFilter;
-                        void load();
-                    },
-                    statusTab,
-                    onStatusTabChange: (nextTab) => {
-                        if (nextTab === statusTab) return;
-                        statusTab = nextTab;
-                        adminReportsStatusTab = nextTab;
-                        filter = 'all';
-                        groupFilter = 'all';
-                        void load();
-                    },
-                    hasMore: hasMoreReports,
-                    onLoadMore: async () => {
-                        if (loadingMoreReports || !hasMoreReports) return;
-                        loadingMoreReports = true;
-                        try {
-                            const moreData = await fetchAssignedPage(nextOffset);
-                            const moreReports = Array.isArray(moreData?.reports) ? moreData.reports : [];
-                            const knownIds = new Set(allReports.map((report) => String(report.id)));
-                            allReports = [...allReports, ...moreReports.filter((report) => !knownIds.has(String(report.id)))];
-                            nextOffset += moreReports.length;
-                            hasMoreReports = moreReports.length >= REPORTS_PAGE_SIZE;
-                            await resolveGroupNames(moreReports);
-                            draw();
-                        } catch (error) {
-                            console.error('リクエスト一覧の追加読み込みに失敗:', error);
-                        } finally {
-                            loadingMoreReports = false;
-                        }
-                    },
-                    emptyMessage: statusTab === 'completed'
-                        ? t('admin.no_completed_requests')
-                        : t('admin.no_assigned_requests'),
+    const currentEntry = () => listCache.get(activeKey) || null;
+
+    const paintChrome = () => {
+        view.update({
+            statusTab,
+            filter,
+            groupFilter,
+            summary: summaryCache.get(statusTab) || null,
+            reports: currentEntry()?.reports || null,
+            groupNames,
+        });
+    };
+
+    const paintList = () => {
+        const entry = currentEntry();
+        if (!entry) {
+            view.showListLoading();
+            return;
+        }
+        view.renderList({
+            reports: entry.reports,
+            statusTab,
+            groupNames,
+            hasMore: entry.hasMore,
+            emptyMessage: statusTab === 'completed'
+                ? t('admin.no_completed_requests')
+                : t('admin.no_assigned_requests'),
+            formatDate: formatModerationDate,
+        });
+    };
+
+    const refreshSummary = (tab) => {
+        const pending = summaryRequests.get(tab);
+        if (pending) return pending;
+        const request = (async () => {
+            try {
+                const data = await globalThis.NyaitterClientInstance.reports.getAssignedSummary({
+                    status: tab === 'completed' ? 'resolved' : 'assigned',
                 });
+                summaryCache.set(tab, data?.summary && typeof data.summary === 'object'
+                    ? data.summary
+                    : { total: 0, by_target_kind: {}, by_group: {} });
+                await resolveGroupNames();
+                if (tab === statusTab) paintChrome();
+            } catch (_) {
+                // 一覧はサマリーが取れなくても表示する。
+            } finally {
+                summaryRequests.delete(tab);
+            }
+        })();
+        summaryRequests.set(tab, request);
+        return request;
+    };
+
+    const selectState = () => {
+        activeKey = stateKey(statusTab, filter, groupFilter);
+        listGeneration += 1;
+        paintChrome();
+        const cached = listCache.get(activeKey);
+        paintList();
+        if (cached) return Promise.resolve();
+
+        const generation = listGeneration;
+        const key = activeKey;
+        const request = { tab: statusTab, kind: filter, group: groupFilter };
+        return fetchAssignedPage({ ...request, offset: 0 }).then(async (data) => {
+            if (generation !== listGeneration) return;
+            const reports = Array.isArray(data?.reports) ? data.reports : [];
+            const entry = {
+                ...request,
+                reports,
+                nextOffset: reports.length,
+                hasMore: reports.length >= REPORTS_PAGE_SIZE,
+                loadingMore: false,
             };
-            draw();
-        } catch (error) {
+            listCache.set(key, entry);
+            await resolveGroupNames(reports);
+            if (generation !== listGeneration) return;
+            if (key === activeKey) {
+                paintChrome();
+                paintList();
+            }
+        }).catch((error) => {
+            if (generation !== listGeneration) return;
             console.error('リクエスト一覧の取得に失敗:', error);
-            renderError(contentDiv, t('admin.requests_load_failed'));
+            view.showListError(t('admin.requests_load_failed'));
+        });
+    };
+
+    const loadMore = async () => {
+        const key = activeKey;
+        const entry = listCache.get(key);
+        if (!entry || entry.loadingMore || !entry.hasMore) return;
+        entry.loadingMore = true;
+        try {
+            const moreData = await fetchAssignedPage({
+                tab: entry.tab,
+                kind: entry.kind,
+                group: entry.group,
+                offset: entry.nextOffset,
+            });
+            const moreReports = Array.isArray(moreData?.reports) ? moreData.reports : [];
+            const knownIds = new Set(entry.reports.map((report) => String(report.id)));
+            entry.reports = [...entry.reports, ...moreReports.filter((report) => !knownIds.has(String(report.id)))];
+            entry.nextOffset += moreReports.length;
+            entry.hasMore = moreReports.length >= REPORTS_PAGE_SIZE;
+            await resolveGroupNames(moreReports);
+            if (key === activeKey) {
+                paintChrome();
+                paintList();
+            }
+        } catch (error) {
+            console.error('リクエスト一覧の追加読み込みに失敗:', error);
+            if (key === activeKey) paintList();
         } finally {
-            showLoading(false);
+            entry.loadingMore = false;
         }
     };
-    await load();
+
+    const view = mountRequestsView(contentDiv, {
+        onStatusTabChange: (nextTab) => {
+            if (nextTab === statusTab) return;
+            statusTab = nextTab;
+            adminReportsStatusTab = nextTab;
+            filter = 'all';
+            groupFilter = 'all';
+            void selectState();
+            void refreshSummary(nextTab);
+        },
+        onFilterChange: (nextFilter) => {
+            if (nextFilter === filter) return;
+            filter = nextFilter;
+            void selectState();
+        },
+        onGroupFilterChange: (nextGroupFilter) => {
+            if (nextGroupFilter === groupFilter) return;
+            groupFilter = nextGroupFilter;
+            void selectState();
+        },
+        onLoadMore: () => {
+            void loadMore();
+        },
+    });
+
+    void refreshSummary(statusTab);
+    await selectState();
+    showLoading(false);
 }
 
 export async function showAdminReportDetailScreen(reportId, showScreenFn = null) {

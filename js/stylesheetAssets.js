@@ -1,5 +1,5 @@
 export default {
-    "shell": "shell.8bd9ab558041618b.min.css",
+    "shell": "shell.9287e495ebe1f3f9.min.css",
     "advancedTheme": "advancedTheme.b8e7db48a8b3c0ab.min.css",
     "ranking": "ranking.131934e1dec71fb4.min.css",
     "lists": "lists.c7223dafef73f423.min.css",
@@ -10,7 +10,7 @@ export default {
 };
 export const compatibilityStylesheets = ["call.css"];
 export const sourceHashes = {
-    "shell": "6330106deaa9376e29bb576029153a216ba063ddb9d73711182c8c1c789b6e0f",
+    "shell": "51c1a8ec70f3ada10c597a09ad8d6cb57015c27b8c07b989fb9003d1215f2c1c",
     "advancedTheme": "392a160be3f6510eb99d46d20300d8446347faefe3a2a1141974972bbe20e3f8",
     "ranking": "d198b1bd0206c5a47576421e6685473abfa306195714ecfa3c658df4f38fca05",
     "lists": "9b0969e1de10975765ef401aead958bfb7a8f30ba0d3a11216a5463cbf986c6e",
