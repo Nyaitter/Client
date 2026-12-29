@@ -101,6 +101,14 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
                         <span class="mcs-stage-listeners-chevron" aria-hidden="true">${ICONS.chevron_down}</span>
                     </button>
                     <div class="mcs-stage-listeners-body" data-stage-listeners-body></div>
+                    <div class="mcs-stage-listeners-empty" data-stage-listeners-empty hidden>
+                        <span class="mcs-stage-listeners-empty-icon" aria-hidden="true">${ICONS.group}</span>
+                        <div class="mcs-stage-listeners-empty-copy">
+                            <p class="mcs-stage-listeners-empty-title">${t('stageroom.listeners_empty')}</p>
+                            <p class="mcs-stage-listeners-empty-hint">${t('stageroom.listeners_empty_hint')}</p>
+                        </div>
+                        <button type="button" class="mcs-btn mcs-btn-primary mcs-stage-empty-action" data-stage-action="share-stage">${ICONS.share}<span>${t('stageroom.listeners_empty_share')}</span></button>
+                    </div>
                 </section>
             </main>
             <div class="mcs-stage-chat-scrim" data-stage-action="close-chat" aria-hidden="true"></div>
@@ -127,11 +135,11 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
                 <button type="button" class="mcs-dock-btn" data-stage-action="toggle-camera" hidden>${ICONS.camera}<span>${t('stageroom.action_camera')}</span></button>
                 <button type="button" class="mcs-dock-btn" data-stage-action="toggle-hand" hidden>${ICONS.megaphone}<span data-stage-hand-label>${t('stageroom.action_raise')}</span></button>
                 <button type="button" class="mcs-dock-btn mcs-dock-secondary" data-stage-action="toggle-share" hidden>${ICONS.screenShare}<span>${t('stageroom.action_share')}</span></button>
-                <button type="button" class="mcs-dock-btn" data-stage-action="toggle-chat" data-stage-chat-button aria-controls="mcs-stage-chat" aria-expanded="false">${ICONS.dm}<span>${t('stageroom.action_chat')}</span><span class="mcs-stage-unread" data-stage-chat-unread aria-hidden="true" hidden></span></button>
+                <button type="button" class="mcs-dock-btn" data-stage-action="toggle-chat" data-stage-chat-button aria-controls="mcs-stage-chat" aria-expanded="false">${ICONS.reply_control}<span>${t('stageroom.action_chat')}</span><span class="mcs-stage-unread" data-stage-chat-unread aria-hidden="true" hidden></span></button>
                 <button type="button" class="mcs-dock-btn mcs-dock-secondary" data-stage-action="toggle-reactions">${ICONS.emoji}<span>${t('stageroom.action_react')}</span></button>
                 <button type="button" class="mcs-dock-btn mcs-dock-secondary" data-stage-action="open-manage" hidden>${ICONS.shield}<span>${t('stageroom.action_manage')}</span></button>
                 <button type="button" class="mcs-dock-btn" data-stage-action="open-settings">${ICONS.settings}<span>${t('stageroom.action_settings')}</span></button>
-                <button type="button" class="mcs-dock-btn mcs-dock-more" data-stage-action="open-more">${ICONS.more}<span>${t('stageroom.action_more')}</span></button>
+                <button type="button" class="mcs-dock-btn mcs-dock-more" data-stage-action="open-more">${ICONS.lists}<span>${t('stageroom.action_menu')}</span></button>
                 <button type="button" class="mcs-dock-btn mcs-dock-leave" data-stage-action="leave">${ICONS.exit}<span>${t('stageroom.action_leave')}</span></button>
             </div>
             <div class="mcs-stage-reaction-picker" data-stage-reaction-picker hidden>
@@ -189,7 +197,11 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
         speakers: $('[data-stage-speakers]'),
         speakerCount: $('[data-stage-speaker-count]'),
         listenerCount: $('[data-stage-listener-count]'),
+        listenersSection: $('[data-stage-listeners-section]'),
+        listenersHead: $('.mcs-stage-listeners-head'),
+        listenersChevron: $('.mcs-stage-listeners-chevron'),
         listenersBody: $('[data-stage-listeners-body]'),
+        listenersEmpty: $('[data-stage-listeners-empty]'),
         chatLog: $('[data-stage-chat-log]'),
         chatLatest: $('[data-stage-chat-latest]'),
         chatNote: $('[data-stage-chat-note]'),
@@ -258,9 +270,13 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
                     <span class="mcs-stage-tile-pin" data-tile-pin hidden>${ICONS.pin}</span></div>
             </div>
             <div class="mcs-stage-tile-bar">
-                <span class="mcs-stage-tile-name" data-tile-name></span>
-                <span class="mcs-stage-tile-state"><span data-tile-mic></span><span class="mcs-stage-tile-more" aria-hidden="true">${ICONS.more}</span></span>
+                <span class="mcs-stage-tile-identity">
+                    <span class="mcs-stage-tile-name" data-tile-name></span>
+                    <span class="mcs-stage-tile-role" data-tile-role hidden></span>
+                </span>
+                <span class="mcs-stage-tile-state" data-tile-state></span>
             </div>`;
+        el.querySelector('[data-tile-state]').innerHTML = tileStateMarkup(data, key);
         const video = el.querySelector('video');
         video.addEventListener('loadeddata', () => { el.dataset.hasVideo = String(video.videoWidth > 0); });
         video.addEventListener('playing', () => { el.dataset.hasVideo = String(video.videoWidth > 0); });
@@ -275,6 +291,18 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
             attachVideo(key, pending);
         }
         return tile;
+    }
+
+    function tileStateMarkup(data, key) {
+        const label = data.muted ? t('call.mic_off') : t('stageroom.action_mic');
+        const cls = `mcs-stage-tile-ctrl mcs-stage-tile-mic ${data.muted ? 'is-muted' : 'is-active'}`;
+        const icon = data.muted ? ICONS.mute : ICONS.microphone;
+        const mic = data.screen ? '' : data.isSelf
+            ? `<button type="button" class="${cls}" data-tile-mic data-stage-action="toggle-mic" aria-pressed="${Boolean(!data.muted)}" aria-label="${escapeHTML(label)}" title="${escapeHTML(label)}">${icon}</button>`
+            : `<span class="${cls}" data-tile-mic aria-hidden="true" title="${escapeHTML(label)}">${icon}</span>`;
+        const moreLabel = escapeHTML(t('call.more'));
+        const more = `<button type="button" class="mcs-stage-tile-ctrl mcs-stage-tile-more" data-stage-action="tile-menu" data-tile-key="${escapeHTML(key)}" aria-label="${moreLabel}" title="${moreLabel}">${ICONS.more}</button>`;
+        return mic + more;
     }
 
     function patchTile(tile, data) {
@@ -296,15 +324,28 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
         const tag = el.querySelector('[data-tile-tag]');
         tag.textContent = data.screen ? t('callview.share_screen_label') : (data.role === 'host' ? t('dm.host_badge') : '');
         tag.hidden = !data.screen && data.role !== 'host';
+        const roleEl = el.querySelector('[data-tile-role]');
+        if (roleEl) {
+            const roleText = !data.screen && data.role === 'host' ? t('dm.host_badge') : '';
+            roleEl.textContent = roleText;
+            roleEl.hidden = !roleText;
+        }
         const pin = el.querySelector('[data-tile-pin]');
         pin.hidden = !data.pinned;
         if (data.pinned) pin.title = t('stageroom.manage_unpin');
         const mic = el.querySelector('[data-tile-mic]');
-        mic.className = data.muted ? 'mcs-stage-tile-muted' : 'mcs-stage-tile-mic';
-        mic.innerHTML = data.screen ? '' : data.muted ? ICONS.mute : ICONS.microphone;
-        mic.hidden = data.screen;
-        mic.title = t(data.muted ? 'call.mic_off' : 'stageroom.action_mic');
-        mic.setAttribute('aria-hidden', 'true');
+        if (mic) {
+            const label = data.muted ? t('call.mic_off') : t('stageroom.action_mic');
+            mic.className = `mcs-stage-tile-ctrl mcs-stage-tile-mic ${data.muted ? 'is-muted' : 'is-active'}`;
+            mic.innerHTML = data.muted ? ICONS.mute : ICONS.microphone;
+            mic.title = label;
+            if (mic.tagName === 'BUTTON') {
+                mic.setAttribute('aria-pressed', String(!data.muted));
+                mic.setAttribute('aria-label', label);
+            }
+        }
+        const more = el.querySelector('.mcs-stage-tile-more');
+        if (more) more.dataset.tileKey = el.dataset.tileKey || '';
         tile.sig = data.sig;
     }
 
@@ -439,7 +480,7 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
         for (const button of chatButtons) {
             const badge = button.querySelector('[data-stage-chat-unread]');
             badge.hidden = !count;
-            badge.textContent = count > 99 ? '99+' : String(count);
+            badge.textContent = count ? (count > 99 ? '99+' : String(count)) : '';
             button.setAttribute('aria-expanded', String(open));
             const unreadText = count ? `, ${t('mcsmsg.unread_count', { count })}` : '';
             button.setAttribute('aria-label', `${t('stageroom.action_chat')}${unreadText}`);
@@ -820,12 +861,21 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
         }
         if (phase === 'live') {
             syncTiles(state);
-            listenersList?.setItems((state.listeners || []).map((entry) => ({
+            const listenerItems = state.listeners || [];
+            listenersList?.setItems(listenerItems.map((entry) => ({
                 key: String(entry.user_id),
                 signature: [entry.name, entry.guest ? 'g' : 'u', entry.muted, entry.nyaitter_id || '', entry.handle_id || ''].join('|'),
                 entry,
             })));
-            els.listenerCount.textContent = String((state.listeners || []).length);
+            const listenerCount = listenerItems.length;
+            const noListeners = listenerCount === 0;
+            els.listenerCount.textContent = String(listenerCount);
+            els.listenersSection.dataset.empty = String(noListeners);
+            els.listenersHead.disabled = noListeners;
+            els.listenersChevron.hidden = noListeners;
+            els.listenersEmpty.hidden = !noListeners;
+            els.listenersBody.hidden = noListeners;
+            if (noListeners) root.dataset.listenersOpen = 'true';
             syncChat(state);
             updateDock(state);
             updatePresetPill();
@@ -839,8 +889,9 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
             }
         }
         root.dataset.listenersOpen = root.dataset.listenersOpen === 'true' ? 'true' : 'false';
-        const expanded = root.dataset.listenersOpen === 'true';
-        root.querySelector('.mcs-stage-listeners-head')?.setAttribute('aria-expanded', String(expanded));
+        const noListeners = !(currentState?.listeners?.length);
+        const expanded = !noListeners && root.dataset.listenersOpen === 'true';
+        els.listenersHead?.setAttribute('aria-expanded', String(expanded));
     }
 
     // --- events ------------------------------------------------------------------
@@ -914,6 +965,7 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
     };
     const onKeyTile = (event) => {
         if (event.key !== 'Enter' && event.key !== ' ') return;
+        if (event.target.closest?.('button, a, input, select, textarea')) return;
         const participant = event.target.closest?.('.mcs-stage-tile, .mcs-stage-listener');
         if (!participant) return;
         event.preventDefault();
@@ -980,9 +1032,10 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
         setRetryVisible: (visible) => { els.retry.hidden = !visible; },
         setChatOpen,
         toggleListeners: () => {
+            if (!(currentState?.listeners?.length)) return;
             root.dataset.listenersOpen = root.dataset.listenersOpen === 'true' ? 'false' : 'true';
             const expanded = root.dataset.listenersOpen === 'true';
-            root.querySelector('.mcs-stage-listeners-head')?.setAttribute('aria-expanded', String(expanded));
+            els.listenersHead?.setAttribute('aria-expanded', String(expanded));
             if (expanded) requestAnimationFrame(() => listenersList?.refresh());
         },
         toggleReactionPicker: () => { els.reactionPicker.hidden = !els.reactionPicker.hidden; },

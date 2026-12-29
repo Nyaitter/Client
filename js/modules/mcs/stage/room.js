@@ -9,6 +9,7 @@ import { getCurrentUser, getRealtimeChannel } from '../../../state.js';
 import { connectGuestRealtime, stopGuestRealtime, waitForRealtimeOpen } from '../../realtime.js';
 import { escapeHTML, showAppAlert, showAppConfirm } from '../../../utils/helpers.js';
 import { createUserInvitePicker } from '../../userInvite.js';
+import { copyEntityUrl } from '../../share.js';
 import { createRoomView, isEmojiOnly } from './roomView.js';
 import { deviceError } from '../call/deviceError.js';
 import { createStageMedia } from './media.js';
@@ -680,6 +681,7 @@ export async function mountStageRoom(stageId, container, context) {
             }
             case 'toggle-chat': view.setChatOpen(view.root.dataset.chatOpen !== 'true'); break;
             case 'open-chat': view.setChatOpen(true); break;
+            case 'share-stage': await copyEntityUrl('stage', id); break;
             case 'toggle-listeners': view.toggleListeners(); break;
             case 'toggle-reactions': view.toggleReactionPicker(); break;
             case 'react': {
