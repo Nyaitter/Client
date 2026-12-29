@@ -254,48 +254,110 @@ export async function loadSearchTabContent(query, tab) {
 }
 
 const quote = value => `"${String(value).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+const SEARCH_TOKEN_PATTERN = /(?:-?\w+:|-)?"(?:\\.|[^"\\])*"|\S+/g;
+
+function parseSearchToken(raw) {
+    const negative = raw.startsWith('-');
+    const body = negative ? raw.slice(1) : raw;
+    const quoted = /^"((?:\\.|[^"\\])*)"$/.exec(body);
+    if (quoted) return { kind: 'phrase', negative, value: quoted[1].replace(/\\(["\\])/g, '$1') };
+    const operator = /^(\w+):([\s\S]+)$/.exec(body);
+    if (operator) {
+        const rawValue = operator[2];
+        const inner = /^"((?:\\.|[^"\\])*)"$/.exec(rawValue);
+        return {
+            kind: 'operator',
+            negative,
+            key: operator[1].toLowerCase(),
+            value: inner ? inner[1].replace(/\\(["\\])/g, '$1') : rawValue,
+        };
+    }
+    if (!negative && raw === 'OR') return { kind: 'or' };
+    return { kind: 'text', negative, value: negative ? body : raw };
+}
 
 export function readAdvancedSearch(query = '') {
-    const values = { keywords: '', phrase: '', from: '', excludeFrom: false, dateMode: 'any', at: '', since: '', until: '', media: '', links: '', kind: '' };
-    const keywords = [];
-    const seen = new Set();
-    const tokens = String(query).match(/(?:-?\w+:)?"(?:\\.|[^"\\])*"|\S+/g) || [];
-    const fallback = () => ({ ...values, keywords: String(query), phrase: '', from: '', excludeFrom: false, dateMode: 'any', at: '', since: '', until: '', media: '', links: '', kind: '' });
-    for (const raw of tokens) {
-        const operator = /^(-?)(from|at|since|until|has|is):(.+)$/i.exec(raw);
-        if (!operator) {
-            if (/^"(?:\\.|[^"\\])*"$/.test(raw)) {
-                if (seen.has('phrase')) return fallback();
-                seen.add('phrase'); values.phrase = raw.slice(1, -1).replace(/\\(["\\])/g, '$1');
-            } else keywords.push(raw);
+    const source = String(query);
+    const parsed = (source.match(SEARCH_TOKEN_PATTERN) || []).map(parseSearchToken);
+    const fallback = () => ({ ...emptyAdvancedValues(), keywords: source ? [source] : [] });
+    const values = emptyAdvancedValues();
+    let tokens = parsed;
+
+    if (parsed.some(token => token.kind === 'or')) {
+        const branches = [[]];
+        for (const token of parsed) {
+            if (token.kind === 'or') branches.push([]);
+            else branches[branches.length - 1].push(token);
+        }
+        const effective = branches.filter(branch => branch.length);
+        if (effective.length < 2) return fallback();
+        const authors = [];
+        let sharedKey = null;
+        let shared = [];
+        for (const branch of effective) {
+            const from = branch.filter(token => token.kind === 'operator' && token.key === 'from' && !token.negative);
+            if (from.length !== 1) return fallback();
+            const rest = branch.filter(token => token !== from[0]);
+            const key = rest.map(token => JSON.stringify(token)).join('\u0000');
+            if (sharedKey == null) { sharedKey = key; shared = rest; }
+            else if (key !== sharedKey) return fallback();
+            authors.push(from[0].value);
+        }
+        values.authors.push(...authors.map(value => ({ value, exclude: false })));
+        tokens = shared;
+    }
+
+    for (const token of tokens) {
+        if (token.kind === 'or') return fallback();
+        if (token.kind === 'phrase') {
+            if (token.negative) return fallback();
+            values.phrases.push(token.value);
             continue;
         }
-        const [, negative, rawType, rawValue] = operator;
-        const type = rawType.toLowerCase();
-        const value = /^"/.test(rawValue) ? rawValue.slice(1, -1).replace(/\\(["\\])/g, '$1') : rawValue;
-        const key = type === 'has' ? (value === 'link' ? 'links' : value) : type;
-        if (seen.has(key)) return fallback();
-        seen.add(key);
-        if (type === 'from') { values.from = value; values.excludeFrom = Boolean(negative); }
-        else if (['at', 'since', 'until'].includes(type)) {
-            if (negative || !/^\d{4}-\d{2}-\d{2}$/.test(value) || !Number.isFinite(Date.parse(`${value}T00:00:00Z`)) || new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) !== value) return fallback();
-            if ((type === 'at' && (seen.has('since') || seen.has('until'))) || (type !== 'at' && seen.has('at'))) return fallback();
-            values[type] = value; values.dateMode = type === 'at' ? 'day' : 'range';
-        } else if (type === 'has' && ['media', 'links'].includes(key)) values[key] = negative ? 'exclude' : 'include';
-        else if (type === 'is' && ['reply', 'quote', 'repost'].includes(value)) values.kind = negative ? `-${value}` : value;
-        else return fallback();
+        if (token.kind === 'text') {
+            values.keywords.push(token.negative ? `-${/[\s"\\]/.test(token.value) ? quote(token.value) : token.value}` : token.value);
+            continue;
+        }
+        if (token.key === 'from') {
+            values.authors.push({ value: token.value, exclude: token.negative });
+        } else if (['at', 'since', 'until'].includes(token.key)) {
+            if (token.negative || !isDateString(token.value)) return fallback();
+            if (token.key === 'at') {
+                if (values.at || values.since || values.until) return fallback();
+                values.at = token.value;
+                values.dateMode = 'day';
+            } else {
+                if (values.at || values[token.key]) return fallback();
+                values[token.key] = token.value;
+                values.dateMode = 'range';
+            }
+        } else if (token.key === 'has') {
+            const normalized = token.value.toLowerCase();
+            const field = normalized === 'media' ? 'media' : ['link', 'links'].includes(normalized) ? 'links' : null;
+            if (!field) return fallback();
+            const mode = token.negative ? 'exclude' : 'include';
+            if (values[field] && values[field] !== mode) return fallback();
+            values[field] = mode;
+        } else if (token.key === 'is') {
+            const normalized = token.value.toLowerCase();
+            if (!['reply', 'quote', 'repost'].includes(normalized)) return fallback();
+            const kind = token.negative ? `-${normalized}` : normalized;
+            if (values.kind && values.kind !== kind) return fallback();
+            values.kind = kind;
+        } else return fallback();
     }
-    values.keywords = keywords.join(' ');
     return values;
 }
 
 export function buildAdvancedSearch(values) {
-    const parts = [String(values.keywords || '').trim()];
-    if (values.phrase?.trim()) parts.push(quote(values.phrase.trim()));
-    if (values.from?.trim()) {
-        const from = values.from.trim();
-        parts.push(`${values.excludeFrom ? '-' : ''}from:${/[\s"\\]/.test(from) ? quote(from) : from}`);
-    }
+    const list = value => (Array.isArray(value) ? value : value ? [value] : [])
+        .map(item => String(item ?? '').trim()).filter(Boolean);
+    const token = value => /[\s"\\]/.test(value) ? quote(value) : value;
+    const parts = list(values.keywords);
+    for (const phrase of list(values.phrases)) parts.push(quote(phrase));
+    const authors = (Array.isArray(values.authors) ? values.authors : [])
+        .map(author => ({ value: String(author?.value ?? '').trim(), exclude: Boolean(author?.exclude) }))
+        .filter(author => author.value);
     if (values.dateMode === 'day' && values.at) parts.push(`at:${values.at}`);
     if (values.dateMode === 'range') {
         if (values.since) parts.push(`since:${values.since}`);
@@ -303,7 +365,13 @@ export function buildAdvancedSearch(values) {
     }
     for (const type of ['media', 'links']) if (values[type]) parts.push(`${values[type] === 'exclude' ? '-' : ''}has:${type}`);
     if (values.kind) parts.push(values.kind.startsWith('-') ? `-is:${values.kind.slice(1)}` : `is:${values.kind}`);
-    return parts.filter(Boolean).join(' ');
+    for (const author of authors) if (author.exclude) parts.push(`-from:${token(author.value)}`);
+    const included = [...new Set(authors.filter(author => !author.exclude).map(author => author.value))];
+    if (included.length === 1) parts.push(`from:${token(included[0])}`);
+    if (included.length <= 1) return parts.filter(Boolean).join(' ');
+    // 複数の投稿者は OR でつなぎ、他の条件は各枝へ配る。
+    const shared = parts.filter(Boolean).join(' ');
+    return included.map(value => `${shared}${shared ? ' ' : ''}from:${token(value)}`).join(' OR ');
 }
 
 const postOnlyFilters = ['media', 'links'];
@@ -363,7 +431,7 @@ const ADVANCED_LINKS_OPTIONS = [
 const UTC_DAY_MS = 86400000;
 
 function emptyAdvancedValues() {
-    return { keywords: '', phrase: '', from: '', excludeFrom: false, dateMode: 'any', at: '', since: '', until: '', media: '', links: '', kind: '' };
+    return { keywords: [], phrases: [], authors: [], dateMode: 'any', at: '', since: '', until: '', media: '', links: '', kind: '' };
 }
 
 function utcDateOffset(days = 0) {
@@ -512,7 +580,7 @@ export function bindAdvancedSearch(header, context, options = {}) {
         const hasActiveValues = () => {
             const values = state.values;
             return Boolean(
-                values.keywords.trim() || values.phrase.trim() || values.from.trim()
+                values.keywords.length || values.phrases.length || values.authors.length
                 || hasAdvancedDate(values) || values.media || values.links || values.kind
             );
         };
@@ -522,15 +590,14 @@ export function bindAdvancedSearch(header, context, options = {}) {
         const activeConditionChips = () => {
             const values = state.values;
             const chips = [];
-            if (values.keywords.trim()) chips.push({ type: 'keywords', label: t('advsearch.keywords_chip'), value: values.keywords.trim() });
-            if (values.phrase.trim()) chips.push({ type: 'phrase', label: t('advsearch.phrase_chip'), value: values.phrase.trim() });
-            if (values.from.trim()) {
-                chips.push({
-                    type: 'author',
-                    label: values.excludeFrom ? t('advsearch.author_exclude_legend') : t('advsearch.author_legend'),
-                    value: values.from.trim(),
-                });
-            }
+            values.keywords.forEach((value, index) => chips.push({ type: 'keywords', index, label: t('advsearch.keywords_chip'), value }));
+            values.phrases.forEach((value, index) => chips.push({ type: 'phrase', index, label: t('advsearch.phrase_chip'), value }));
+            values.authors.forEach((author, index) => chips.push({
+                type: 'author',
+                index,
+                label: author.exclude ? t('advsearch.author_exclude_legend') : t('advsearch.author_legend'),
+                value: author.value,
+            }));
             if (hasAdvancedDate(values)) chips.push({ type: 'date', label: t('advsearch.date_range_label'), value: advancedDateLabel(values) });
             if (values.media) chips.push({ type: 'media', label: '', value: t(values.media === 'exclude' ? 'advsearch.media_exclude' : 'advsearch.media_include') });
             if (values.links) chips.push({ type: 'links', label: '', value: t(values.links === 'exclude' ? 'advsearch.links_exclude' : 'advsearch.links_include') });
@@ -560,10 +627,11 @@ export function bindAdvancedSearch(header, context, options = {}) {
                     ? `<span class="adv-condition-label">${escapeHTML(chip.label)}</span><span class="adv-condition-value">${escapeHTML(chip.value)}</span>`
                     : `<span class="adv-condition-value">${escapeHTML(chip.value)}</span>`;
                 const description = chip.label ? `${chip.label}: ${chip.value}` : chip.value;
+                const indexAttr = chip.index == null ? '' : ` data-index="${chip.index}"`;
                 if (locked) return `<div class="adv-condition is-locked"><span class="adv-condition-main adv-condition-static">${text}</span></div>`;
                 return `<div class="adv-condition">
-                    <button type="button" class="adv-condition-main" data-edit="${chip.type}" aria-label="${escapeHTML(t('advsearch.edit'))}: ${escapeHTML(description)}">${text}</button>
-                    <button type="button" class="adv-condition-remove" data-remove="${chip.type}" aria-label="${escapeHTML(t('advsearch.remove'))}: ${escapeHTML(description)}">${ICONS.close}</button>
+                    <button type="button" class="adv-condition-main" data-edit="${chip.type}"${indexAttr} aria-label="${escapeHTML(t('advsearch.edit'))}: ${escapeHTML(description)}">${text}</button>
+                    <button type="button" class="adv-condition-remove" data-remove="${chip.type}"${indexAttr} aria-label="${escapeHTML(t('advsearch.remove'))}: ${escapeHTML(description)}">${ICONS.close}</button>
                 </div>`;
             }).join('')}</div>`;
         };
@@ -577,15 +645,14 @@ export function bindAdvancedSearch(header, context, options = {}) {
                 return `<button type="button" class="adv-add-chip${selected ? ' is-selected' : ''}" data-add="${action}"${valueAttr}${isDisabled ? ' disabled' : ''}><span class="adv-add-icon" aria-hidden="true">${selected ? ICONS.check : ICONS.plus}</span><span>${escapeHTML(label)}</span></button>`;
             };
             const group = (labelKey, chips) => `<div class="adv-group"><span class="adv-group-label">${escapeHTML(t(labelKey))}</span><div class="adv-chip-row">${chips.join('')}</div></div>`;
-            const hasFrom = Boolean(values.from.trim());
             const groups = [
                 group('advsearch.group_words', [
-                    chip('keywords', null, t('advsearch.keywords_chip'), Boolean(values.keywords.trim())),
-                    chip('phrase', null, t('advsearch.phrase_chip'), Boolean(values.phrase.trim())),
+                    chip('keywords', null, t('advsearch.keywords_chip'), false),
+                    chip('phrase', null, t('advsearch.phrase_chip'), false),
                 ]),
                 group('advsearch.group_who', [
-                    chip('author', 'include', t('advsearch.author_legend'), hasFrom && !values.excludeFrom),
-                    chip('author', 'exclude', t('advsearch.author_exclude_legend'), hasFrom && values.excludeFrom),
+                    chip('author', 'include', t('advsearch.author_legend'), false),
+                    chip('author', 'exclude', t('advsearch.author_exclude_legend'), false),
                 ]),
                 group('advsearch.group_when', [
                     chip('date', null, t('advsearch.date_range_label'), hasAdvancedDate(values)),
@@ -617,11 +684,12 @@ export function bindAdvancedSearch(header, context, options = {}) {
             errorEl.textContent = '';
         };
 
-        const removeCondition = type => {
+        const removeCondition = (type, index = null) => {
             const values = state.values;
-            if (type === 'keywords') values.keywords = '';
-            else if (type === 'phrase') values.phrase = '';
-            else if (type === 'author') { values.from = ''; values.excludeFrom = false; }
+            const remove = list => { if (Number.isInteger(index)) list.splice(index, 1); else list.length = 0; };
+            if (type === 'keywords') remove(values.keywords);
+            else if (type === 'phrase') remove(values.phrases);
+            else if (type === 'author') remove(values.authors);
             else if (type === 'date') { values.dateMode = 'any'; values.at = ''; values.since = ''; values.until = ''; }
             else if (type === 'media') values.media = '';
             else if (type === 'links') values.links = '';
@@ -631,15 +699,17 @@ export function bindAdvancedSearch(header, context, options = {}) {
             update();
         };
 
-        const focusCondition = type => {
-            const edit = sheet.querySelector(`[data-edit="${type}"]`);
+        const focusCondition = (type, index = null) => {
+            const edit = Number.isInteger(index)
+                ? sheet.querySelector(`[data-edit="${type}"][data-index="${index}"]`)
+                : sheet.querySelector(`[data-edit="${type}"]`);
             if (edit) { edit.focus({ preventScroll: true }); return; }
             const add = sheet.querySelector(`[data-add="${type}"]:not([disabled])`);
             if (add) { add.focus({ preventScroll: true }); return; }
             sheet.querySelector('[data-add]:not([disabled])')?.focus({ preventScroll: true });
         };
 
-        function closeEditor({ history = true, focusType = null, returnFocus = null } = {}) {
+        function closeEditor({ history = true, focusType = null, focusIndex = null, returnFocus = null } = {}) {
             if (!editor) return;
             const activeEditor = editor;
             editor = null;
@@ -648,7 +718,7 @@ export function bindAdvancedSearch(header, context, options = {}) {
             else trackModalForget(editorModalId);
             activeEditor.overlay.remove();
             if (!sheet.isConnected) return;
-            if (focusType) focusCondition(focusType);
+            if (focusType) focusCondition(focusType, focusIndex);
             else if (returnFocus && returnFocus.isConnected && !returnFocus.disabled) returnFocus.focus({ preventScroll: true });
             else sheet.focus({ preventScroll: true });
         }
@@ -657,10 +727,11 @@ export function bindAdvancedSearch(header, context, options = {}) {
             if (editor) return;
             const values = state.values;
             const isNew = opts.mode === 'new';
+            const index = Number.isInteger(opts.index) ? opts.index : null;
             const existing = (() => {
-                if (type === 'keywords') return Boolean(values.keywords.trim());
-                if (type === 'phrase') return Boolean(values.phrase.trim());
-                if (type === 'author') return Boolean(values.from.trim());
+                if (type === 'keywords') return index == null ? '' : values.keywords[index] ?? '';
+                if (type === 'phrase') return index == null ? '' : values.phrases[index] ?? '';
+                if (type === 'author') return index == null ? null : values.authors[index] ?? null;
                 if (type === 'date') return hasAdvancedDate(values);
                 if (type === 'media') return Boolean(values.media);
                 if (type === 'links') return Boolean(values.links);
@@ -669,7 +740,10 @@ export function bindAdvancedSearch(header, context, options = {}) {
                 if (type === 'bookmarked') return state.bookmarked;
                 return false;
             })();
-            const showDelete = existing && !((type === 'liked' || type === 'bookmarked') && state.reactionUserId);
+            const shown = type === 'keywords' || type === 'phrase' || type === 'author'
+                ? index != null && existing != null && existing !== ''
+                : Boolean(existing);
+            const showDelete = shown && !((type === 'liked' || type === 'bookmarked') && state.reactionUserId);
 
             let titleText = '';
             let draft = {};
@@ -680,10 +754,11 @@ export function bindAdvancedSearch(header, context, options = {}) {
             let updateTitle = null;
 
             if (type === 'keywords' || type === 'phrase') {
+                const list = type === 'keywords' ? values.keywords : values.phrases;
                 const labelKey = type === 'keywords' ? 'advsearch.keywords_label' : 'advsearch.phrase_label';
                 const placeholderKey = type === 'keywords' ? 'advsearch.keywords_placeholder' : 'advsearch.phrase_placeholder';
                 titleText = t(type === 'keywords' ? 'advsearch.keywords_chip' : 'advsearch.phrase_chip');
-                draft = { value: isNew ? '' : String(values[type] || '') };
+                draft = { value: index == null ? '' : String(list[index] || '') };
                 contentBuilder = () => `<label class="adv-field">
                     <span class="adv-field-label">${escapeHTML(t(labelKey))}</span>
                     <input type="text" class="nui-input" data-editor-text value="${escapeHTML(draft.value)}" placeholder="${escapeHTML(t(placeholderKey))}" autocomplete="off" enterkeyhint="done">
@@ -701,13 +776,14 @@ export function bindAdvancedSearch(header, context, options = {}) {
                 applyDraft = () => {
                     const value = draft.value.trim();
                     if (!value) return false;
-                    values[type] = value;
+                    if (index == null) list.push(value); else list[index] = value;
                     return true;
                 };
             } else if (type === 'author') {
+                const item = index == null ? null : values.authors[index];
                 draft = {
-                    value: isNew ? '' : values.from.trim(),
-                    exclude: isNew ? Boolean(opts.excludeFrom) : Boolean(values.excludeFrom),
+                    value: item ? item.value : '',
+                    exclude: item ? Boolean(item.exclude) : Boolean(opts.excludeFrom),
                 };
                 titleText = draft.exclude ? t('advsearch.author_exclude_legend') : t('advsearch.author_legend');
                 contentBuilder = () => `<label class="adv-field">
@@ -735,8 +811,8 @@ export function bindAdvancedSearch(header, context, options = {}) {
                 applyDraft = () => {
                     const value = draft.value.trim();
                     if (!value) return false;
-                    values.from = value;
-                    values.excludeFrom = draft.exclude;
+                    if (index == null) values.authors.push({ value, exclude: draft.exclude });
+                    else values.authors[index] = { value, exclude: draft.exclude };
                     return true;
                 };
             } else if (type === 'date') {
@@ -908,7 +984,9 @@ export function bindAdvancedSearch(header, context, options = {}) {
                 if (doneButton.disabled) return;
                 if (!applyDraft()) return;
                 update();
-                closeEditor({ history: true, focusType: type, returnFocus: opts.trigger || null });
+                const list = type === 'keywords' ? values.keywords : type === 'phrase' ? values.phrases : type === 'author' ? values.authors : null;
+                const focusIndex = list ? (index == null ? list.length - 1 : index) : null;
+                closeEditor({ history: true, focusType: type, focusIndex, returnFocus: opts.trigger || null });
             }
 
             paint();
@@ -927,8 +1005,8 @@ export function bindAdvancedSearch(header, context, options = {}) {
                 } else if (target.hasAttribute('data-editor-done')) {
                     applyAndClose();
                 } else if (target.hasAttribute('data-editor-delete')) {
-                    removeCondition(type);
-                    closeEditor({ history: true, focusType: type });
+                    removeCondition(type, index);
+                    closeEditor({ history: true, focusType: type, focusIndex: index });
                 }
             });
 
@@ -947,7 +1025,7 @@ export function bindAdvancedSearch(header, context, options = {}) {
 
             document.body.append(overlay);
             editor = { overlay, sheet: editorSheet, onKeyDown: onEditorKeyDown };
-            trackModalOpen(editorModalId, () => closeEditor({ history: false, focusType: type }), { reuse: true });
+            trackModalOpen(editorModalId, () => closeEditor({ history: false, focusType: type, focusIndex: index }), { reuse: true });
             document.addEventListener('keydown', onEditorKeyDown, true);
             const firstField = editorSheet.querySelector('[data-editor-content] input:not([disabled]), [data-editor-content] button:not([disabled])');
             (firstField || editorSheet.querySelector('[data-editor-close]'))?.focus({ preventScroll: true });
@@ -1000,10 +1078,12 @@ export function bindAdvancedSearch(header, context, options = {}) {
             } else if (action === 'search') {
                 submitSearch();
             } else if (target.dataset.edit) {
-                openEditor(target.dataset.edit, { trigger: target });
+                const index = target.dataset.index == null ? null : Number(target.dataset.index);
+                openEditor(target.dataset.edit, { trigger: target, index });
             } else if (target.dataset.remove) {
-                removeCondition(target.dataset.remove);
-                focusCondition(target.dataset.remove);
+                const index = target.dataset.index == null ? null : Number(target.dataset.index);
+                removeCondition(target.dataset.remove, index);
+                focusCondition(target.dataset.remove, index);
             } else if (target.dataset.add) {
                 handleAdd(target.dataset.add, target.dataset.value);
             }
