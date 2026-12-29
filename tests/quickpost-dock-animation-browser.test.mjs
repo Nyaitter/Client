@@ -57,18 +57,38 @@ async function openClient(t, theme) {
     return { page, errors };
 }
 
-async function swipeUp(page) {
+async function swipeUp(page, { interruptClose = false } = {}) {
     const nav = await page.locator('#left-nav').boundingBox();
     const cdp = await page.context().newCDPSession(page);
     const x = nav.x + nav.width / 2;
-    const y = nav.y + nav.height / 2;
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
-    for (let i = 1; i <= 6; i++) {
-        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - i * 15 }] });
-        await page.waitForTimeout(16);
+    const y = nav.y + (interruptClose ? nav.height - 12 : nav.height / 2);
+    try {
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+        for (const distance of interruptClose ? [48] : [15, 30, 45, 60, 75, 90]) {
+            await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - distance }] });
+            if (!interruptClose) await page.waitForTimeout(16);
+        }
+        if (interruptClose) {
+            assert.ok(await page.evaluate(() => {
+                const classes = document.documentElement.classList;
+                return classes.contains('modern-dock-composer-closing')
+                    && classes.contains('modern-dock-composer-animating');
+            }),
+                'the closing morph was still running when the finger was lifted');
+        }
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    } finally {
+        await cdp.detach();
     }
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    await cdp.detach();
+}
+
+function sampleGlass(nav) {
+    return nav.evaluate(element => ({
+        id: element.dataset.modernGlass,
+        filter: getComputedStyle(element).backdropFilter,
+        size: element.dataset.modernGlassSize,
+        height: Math.round(element.getBoundingClientRect().height),
+    }));
 }
 
 function startSampler(page) {
@@ -76,7 +96,7 @@ function startSampler(page) {
         window.__samples = [];
         window.__sampling = true;
         const nav = document.getElementById('left-nav');
-        const tick = () => {
+        const tick = (t) => {
             if (!window.__sampling) return;
             const rect = nav.getBoundingClientRect();
             const style = getComputedStyle(nav);
@@ -84,10 +104,12 @@ function startSampler(page) {
             const items = nav.querySelector('#nav-menu-top');
             const itemStyle = items ? getComputedStyle(items) : null;
             window.__samples.push({
-                t: performance.now(),
+                t,
                 cls: document.documentElement.className,
                 top: rect.top, bottom: rect.bottom, height: rect.height,
                 radius: parseFloat(style.borderTopLeftRadius),
+                glass: nav.dataset.modernGlass,
+                backdrop: style.backdropFilter,
                 composer: host && getComputedStyle(host).display !== 'none' ? Number(getComputedStyle(host).opacity) : null,
                 items: itemStyle && itemStyle.display !== 'none' ? Number(itemStyle.opacity) : 0,
             });
@@ -101,6 +123,17 @@ function stopSampler(page) {
     return page.evaluate(() => { window.__sampling = false; return window.__samples; });
 }
 
+function assertGlassSettles(samples, before, after, label) {
+    if (!before.id) return; // SVG の背面フィルターに非対応な Chromium では CSS のみ。
+    const withoutGlass = samples.filter(s => s.backdrop === 'none');
+    assert.ok(withoutGlass.length > 1, `${label}: sampled the morph without glass`);
+    assert.ok(withoutGlass.every(s => s.glass === before.id), `${label}: rebuilt invisible glass`);
+    assert.notEqual(after.id, before.id, `${label}: kept the map for the old shape`);
+    assert.ok(after.filter.includes(`#${after.id}`), `${label}: glass did not resume`);
+    const height = Number(after.size.split('x')[1]);
+    assert.ok(Math.abs(height - after.height) <= 4, `${label}: map does not fit the settled shape`);
+}
+
 // 連続するフレームの間で、形が飛んだり逆走したりしないことを確かめる。
 function assertContinuous(samples, label) {
     const frames = samples.filter(s => s.cls.includes('modern-dock-composer'));
@@ -111,7 +144,7 @@ function assertContinuous(samples, label) {
         const a = samples[i - 1];
         const b = samples[i];
         // 混み合って描画が飛んだフレームは、その分だけ大きく動いて見える。
-        // 1フレーム（約16.7ms）あたりの移動量に直して比べる。
+        // コールバックを処理した時刻ではなく、描画のタイムラインで約16.7msあたりに換算する。
         const frames = Math.max(1, (b.t - a.t) / 16.7);
         worstTop = Math.max(worstTop, Math.abs(b.top - a.top) / frames);
         worstHeight = Math.max(worstHeight, Math.abs(b.height - a.height) / frames);
@@ -124,7 +157,9 @@ function assertContinuous(samples, label) {
 for (const theme of ['light', 'dark']) {
     test(`Quick Post morphs continuously to and from the mobile dock (${theme})`, async t => {
         const { page, errors } = await openClient(t, theme);
-        const dock = await page.locator('#left-nav').boundingBox();
+        const nav = page.locator('#left-nav');
+        const dock = await nav.boundingBox();
+        const closedGlass = await sampleGlass(nav);
 
         await startSampler(page);
         await swipeUp(page);
@@ -132,6 +167,8 @@ for (const theme of ['light', 'dark']) {
             && !document.documentElement.classList.contains('modern-dock-composer-animating'));
         await page.waitForTimeout(150);
         const openSamples = await stopSampler(page);
+        const openGlass = await sampleGlass(nav);
+        assertGlassSettles(openSamples, closedGlass, openGlass, `${theme} open`);
         const openFrames = assertContinuous(openSamples, `${theme} open`);
         // 開く途中で、持ち上げた位置から下へ落ちてから広がることはない。
         const liftTop = Math.min(...openSamples.map(s => s.top));
@@ -139,7 +176,7 @@ for (const theme of ['light', 'dark']) {
         assert.ok(liftTop < dock.y, `${theme} open: swipe lift missing`);
         const composerShown = openFrames.filter(s => s.composer !== null).map(s => s.composer);
         assert.ok(composerShown.some(v => v > 0.05 && v < 0.95), `${theme} open: composer content did not fade in`);
-        const opened = await page.locator('#left-nav').boundingBox();
+        const opened = await nav.boundingBox();
         assert.ok(opened.height > dock.height + 40, 'composer expanded');
 
         // 入力できる。
@@ -158,6 +195,7 @@ for (const theme of ['light', 'dark']) {
             && !document.documentElement.className.includes('modern-dock-composer'));
         await page.waitForTimeout(150);
         const closeSamples = await stopSampler(page);
+        assertGlassSettles(closeSamples, openGlass, await sampleGlass(nav), `${theme} close`);
         const closeFrames = assertContinuous(closeSamples, `${theme} close`);
         const fading = closeFrames.filter(s => s.composer !== null).map(s => s.composer);
         assert.ok(fading.some(v => v > 0.05 && v < 0.95), `${theme} close: composer content cut out instead of fading`);
@@ -167,7 +205,7 @@ for (const theme of ['light', 'dark']) {
         assert.ok(Math.max(...radii) - Math.min(...radii) > 3, `${theme} close: corner radius did not morph`);
         // 縮みきった形と、閉じ終わったドックの形が一致する。
         const lastMorph = [...closeFrames].reverse().find(s => s.cls.includes('modern-dock-composer-animating'));
-        const closed = await page.locator('#left-nav').boundingBox();
+        const closed = await nav.boundingBox();
         assert.ok(Math.abs(lastMorph.height - closed.height) < 0.2, `${theme} close: height snapped by ${(lastMorph.height - closed.height).toFixed(2)}px`);
         assert.ok(Math.abs(lastMorph.top - closed.y) < 0.2, `${theme} close: top snapped`);
         assert.ok(Math.abs(closed.height - dock.height) < 0.2 && Math.abs(closed.y - dock.y) < 0.2, 'dock restored');
@@ -176,10 +214,14 @@ for (const theme of ['light', 'dark']) {
         await swipeUp(page);
         await page.waitForFunction(() => document.documentElement.classList.contains('modern-dock-composer-open')
             && !document.documentElement.classList.contains('modern-dock-composer-animating'));
+        const previousComposer = await nav.locator(':scope > .modern-dock-composer').elementHandle();
+        await editor.click();
+        await page.keyboard.insertText('途中の下書き');
         await page.evaluate(() => document.querySelector('.modern-dock-composer .modal-close-btn').click());
-        await page.waitForTimeout(110);
-        await swipeUp(page);
-        await page.waitForTimeout(900);
+        await swipeUp(page, { interruptClose: true });
+        await page.waitForFunction(() => document.documentElement.classList.contains('modern-dock-composer-open')
+            && !document.documentElement.classList.contains('modern-dock-composer-animating')
+            && !document.documentElement.classList.contains('modern-dock-composer-closing'));
         const reopened = await page.evaluate(() => ({
             open: document.documentElement.classList.contains('modern-dock-composer-open'),
             animating: document.documentElement.classList.contains('modern-dock-composer-animating'),
@@ -191,6 +233,12 @@ for (const theme of ['light', 'dark']) {
         assert.ok(!reopened.animating, `${theme}: reopen left the morph unfinished`);
         assert.ok(reopened.height > dock.height + 40, `${theme}: reopen did not expand`);
         assert.equal(reopened.inline.includes('height'), false, `${theme}: inline height left behind`);
+        assert.ok(await previousComposer.evaluate(el => el === document.querySelector('#left-nav > .modern-dock-composer')),
+            `${theme}: reopened a new composer instead of interrupting the close`);
+        assert.match(await editor.innerText(), /途中の下書き/);
+        await editor.click();
+        await page.keyboard.insertText('続けて入力');
+        assert.match(await editor.innerText(), /続けて入力/);
 
         await page.evaluate(() => document.querySelector('.modern-dock-composer .modal-close-btn').click());
         await page.waitForFunction(() => !document.querySelector('.modern-dock-composer'));

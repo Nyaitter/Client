@@ -102,6 +102,10 @@ function handleDockComposerKeydown(event) {
     dockComposerRequestClose?.();
 }
 
+function findDockComposerHost(nav = document.getElementById('left-nav')) {
+    return nav?.querySelector(':scope > .modern-dock-composer');
+}
+
 // 閉じる動きが始まったら、入力中の面からフォーカスを外す。閉じる途中で
 // 入力欄に戻ったままだと、ドックが縮んでもキーボードが出たままになる。
 function handleDockComposerClosing() {
@@ -110,7 +114,7 @@ function handleDockComposerClosing() {
     if (active instanceof HTMLElement && typeof active.blur === 'function') {
         active.blur();
     }
-    const host = document.querySelector('#left-nav > .modern-dock-composer');
+    const host = findDockComposerHost();
     if (host) {
         host.inert = true;
         const container = host.querySelector('.post-form-container-modal');
@@ -122,30 +126,35 @@ function handleDockComposerClosing() {
     }
 }
 
-function getDockComposerHost() {
-    const nav = document.getElementById('left-nav');
-    if (!nav) return null;
-    let host = nav.querySelector(':scope > .modern-dock-composer');
-    if (!host) {
-        host = document.createElement('div');
-        host.className = 'modern-dock-composer';
-        host.innerHTML =
-            '<div class="modern-dock-composer-grab" aria-hidden="true"><span></span></div>' +
-            '<div class="post-form-container-modal"></div>';
-        nav.appendChild(host);
-    }
+function createDockComposerHost(nav) {
+    const host = document.createElement('div');
+    host.className = 'modern-dock-composer';
+    host.innerHTML =
+        '<div class="modern-dock-composer-grab" aria-hidden="true"><span></span></div>' +
+        '<div class="post-form-container-modal"></div>';
+    nav.appendChild(host);
     return host;
 }
 
 export function openDockComposer(options = {}) {
     const nav = document.getElementById('left-nav');
-    if (!nav || dockComposerOpen) return;
+    if (!nav) return;
+    const existingHost = findDockComposerHost(nav);
+    const requestClose = typeof options.requestClose === 'function' ? options.requestClose : null;
+    if (dockComposerOpen) {
+        // 閉じる動きを取り消したら、下書きを保持したまま入力を戻す。
+        if (existingHost?.inert) {
+            existingHost.inert = false;
+            if (requestClose) dockComposerRequestClose = requestClose;
+        }
+        return;
+    }
     if (typeof createPostFormHTML !== 'function' || typeof attachPostFormListeners !== 'function') {
         throw new Error('post composer dependencies are not ready');
     }
     if (DOM.postModal && !DOM.postModal.classList.contains('hidden')) closePostModal();
 
-    const host = getDockComposerHost();
+    const host = existingHost || createDockComposerHost(nav);
     const container = host?.querySelector('.post-form-container-modal');
     if (!container) return;
 
@@ -160,7 +169,7 @@ export function openDockComposer(options = {}) {
         container.querySelector('.modal-close-btn')?.addEventListener('click', () => {
             dockComposerRequestClose?.();
         });
-        dockComposerRequestClose = typeof options.requestClose === 'function' ? options.requestClose : null;
+        dockComposerRequestClose = requestClose;
         dockComposerOpen = true;
         attachDockScrollGuard();
         attachDockKeyboardInset();
@@ -207,7 +216,7 @@ export function closeDockComposer() {
     }
     detachDockKeyboardInset();
     detachDockScrollGuard();
-    const host = document.querySelector('#left-nav > .modern-dock-composer');
+    const host = findDockComposerHost();
     const container = host?.querySelector('.post-form-container-modal');
     closePostOptions(container);
     closeComposerDrafts(container);

@@ -31,7 +31,7 @@ function glassParams(radius, strength) {
 let svg = null;
 let mutationObserver = null;
 let resizeObserver = null;
-let pending = null;
+let deferred = null;
 let enabled = false;
 let counter = 0;
 let transparencyPreference = null;
@@ -111,8 +111,8 @@ function ensureSvg() {
     return svg;
 }
 
-function readRadius(element, rect) {
-    const raw = getComputedStyle(element).borderRadius.split(' ')[0] || '0';
+function readRadius(style, rect) {
+    const raw = style.borderRadius.split(' ')[0] || '0';
     const value = parseFloat(raw);
     if (!Number.isFinite(value)) return 0;
     // ピル型の 9999px のように実際の角丸より大きい指定は、短辺の半分に抑える。
@@ -121,35 +121,22 @@ function readRadius(element, rect) {
 
 // 面ごとの屈折の強さ（0〜100）。100 で、帯の縁で像が折り返さない上限
 // （傾き MAX_SLOPE）いっぱいまで背景を引き寄せる。
-function readScale(element) {
-    const raw = getComputedStyle(element).getPropertyValue('--modern-glass-scale').trim();
+function readScale(style) {
+    const raw = style.getPropertyValue('--modern-glass-scale').trim();
     const value = Number.parseFloat(raw);
     if (!Number.isFinite(value)) return DEFAULT_SCALE;
     return Math.min(100, Math.max(0, value));
 }
 
-function attach(element) {
-    if (element.dataset.modernGlass) return;
-    // ガラスの内側のガラスは付けない。外側の屈折だけで見る。
-    // 付け直しの順番で内側が先に付いていたら、ここで外す。
-    if (element.parentElement?.closest('[data-modern-glass]')) return;
-    const rect = element.getBoundingClientRect();
-    if (rect.width < 8 || rect.height < 8) {
-        pending?.add(element);
-        resizeObserver?.observe(element);
-        return;
-    }
-    pending?.delete(element);
-    const id = `modern-glass-${++counter}`;
+function updateMap(element, rect, style) {
     const width = rect.width;
     const height = rect.height;
-    const radius = readRadius(element, rect);
-    const { band, amount } = glassParams(radius, readScale(element));
+    const radius = readRadius(style, rect);
+    const { band, amount } = glassParams(radius, readScale(style));
     const dataUrl = buildMapDataUrl(width, height, radius, band);
-    if (!dataUrl) {
-        resizeObserver?.unobserve(element);
-        return;
-    }
+    if (!dataUrl) return;
+    const previousId = element.dataset.modernGlass;
+    const id = `modern-glass-${++counter}`;
     // 領域は要素より数px広く取る。ぴったりにすると端の1pxで切れる。
     const pad = 4;
     const defs = ensureSvg().querySelector('defs');
@@ -221,60 +208,65 @@ function attach(element) {
     }
     defs.appendChild(filter);
     element.dataset.modernGlass = id;
-    element.dataset.modernGlassSize = `${Math.round(rect.width)}x${Math.round(rect.height)}`;
+    element.dataset.modernGlassSize = `${Math.round(width)}x${Math.round(height)}`;
     element.style.backdropFilter =
         `url(#${id}) blur(1.4px) saturate(175%)`;
     element.style.webkitBackdropFilter = element.style.backdropFilter;
     for (const child of element.querySelectorAll('[data-modern-glass]')) {
         detach(child);
     }
-    resizeObserver?.observe(element);
+    if (previousId) document.getElementById(previousId)?.remove();
 }
 
 function detach(element) {
+    deferred?.delete(element);
+    resizeObserver?.unobserve(element);
     const id = element.dataset.modernGlass;
     if (!id) return;
-    pending?.delete(element);
     document.getElementById(id)?.remove();
     delete element.dataset.modernGlass;
     delete element.dataset.modernGlassSize;
     element.style.backdropFilter = '';
     element.style.webkitBackdropFilter = '';
-    resizeObserver?.unobserve(element);
+}
+
+function syncMap(element) {
+    if (!element.isConnected || element.parentElement?.closest('[data-modern-glass]')) {
+        detach(element);
+        return;
+    }
+    const rect = element.getBoundingClientRect();
+    if (rect.width < 8 || rect.height < 8) return;
+    const [width, height] = (element.dataset.modernGlassSize || '').split('x').map(Number);
+    // 数pxの揺れで変位マップを作り直さない。
+    if (Math.abs(width - Math.round(rect.width)) <= 4 &&
+        Math.abs(height - Math.round(rect.height)) <= 4) {
+        deferred.delete(element);
+        return;
+    }
+    const style = getComputedStyle(element);
+    // CSS が開閉中のガラスを描かない間は、変位マップも作り直さない。
+    if (style.backdropFilter === 'none') {
+        deferred.add(element);
+        return;
+    }
+    deferred.delete(element);
+    updateMap(element, rect, style);
+}
+
+function observe(element) {
+    resizeObserver.observe(element);
+    if (!element.dataset.modernGlass) syncMap(element);
 }
 
 function scan(root = document) {
-    for (const element of root.querySelectorAll(SELECTOR)) attach(element);
-    if (root instanceof Element && root.matches?.(SELECTOR)) attach(root);
+    for (const element of root.querySelectorAll(SELECTOR)) observe(element);
+    if (root instanceof Element && root.matches(SELECTOR)) observe(root);
 }
 
 function onResize(entries) {
-    for (const entry of entries) {
-        const element = entry.target;
-        if (!element.isConnected) {
-            pending?.delete(element);
-            resizeObserver?.unobserve(element);
-            continue;
-        }
-        if (!element.dataset.modernGlass) {
-            attach(element);
-            continue;
-        }
-        const rect = element.getBoundingClientRect();
-        const key = `${Math.round(rect.width)}x${Math.round(rect.height)}`;
-        const old = element.dataset.modernGlassSize?.split('x').map(Number) || [];
-        // 1px の揺れで変位マップを作り直すと遷移中に詰まるため、
-        // 4px を超える変化のときだけ作り直す。
-        if (
-            element.dataset.modernGlassSize === key ||
-            (old.length === 2 &&
-                Math.abs(old[0] - Math.round(rect.width)) <= 4 &&
-                Math.abs(old[1] - Math.round(rect.height)) <= 4)
-        ) {
-            continue;
-        }
-        detach(element);
-        attach(element);
+    for (const { target } of entries) {
+        syncMap(target);
     }
 }
 
@@ -291,7 +283,7 @@ function stopRefraction() {
     mutationObserver = null;
     resizeObserver?.disconnect();
     resizeObserver = null;
-    pending = null;
+    deferred = null;
     for (const element of document.querySelectorAll('[data-modern-glass]')) detach(element);
     svg?.remove();
     svg = null;
@@ -304,10 +296,14 @@ function syncRefraction() {
         return;
     }
     if (resizeObserver) return;
-    pending = new Set();
+    deferred = new Set();
     resizeObserver = new ResizeObserver(onResize);
     scan();
     mutationObserver = new MutationObserver((records) => {
+        if (deferred.size && records.some(({ type }) => type === 'attributes')) {
+            // 描画だけが再開してサイズは変わらない場合も、最後の形で同期する。
+            for (const element of deferred) syncMap(element);
+        }
         for (const record of records) {
             for (const node of record.addedNodes) {
                 if (node instanceof Element) scan(node);
@@ -317,6 +313,10 @@ function syncRefraction() {
     mutationObserver.observe(document.body, {
         childList: true,
         subtree: true,
+    });
+    mutationObserver.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['class'],
     });
 }
 
