@@ -55,7 +55,7 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
     root.dataset.phase = 'joining';
     root.innerHTML = `
         <header class="mcs-stage-top">
-            <a class="mcs-icon-button mcs-icon-button-bordered mcs-stage-back" href="#stage/${encodeURIComponent(String(stageId))}" aria-label="${t('stage.back_to_list_label')}" data-stage-back>${ICONS.back}</a>
+            <button type="button" class="mcs-icon-button mcs-stage-back" data-stage-action="minimize" aria-label="${t('call.minimize')}" title="${t('call.minimize')}">${ICONS.back}</button>
             <div class="mcs-stage-heading">
                 <h1 class="mcs-stage-heading-title" data-stage-title></h1>
                 <div class="mcs-stage-heading-meta">
@@ -66,14 +66,14 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
             </div>
             <div class="mcs-stage-top-actions">
                 <button type="button" class="mcs-stage-preset" data-stage-preset hidden data-stage-action="open-settings"></button>
-                <button type="button" class="mcs-icon-button mcs-icon-button-bordered" data-stage-action="open-settings" aria-label="${t('stageroom.action_settings')}" title="${t('stageroom.action_settings')}">${ICONS.settings}</button>
-                <button type="button" class="mcs-icon-button mcs-icon-button-bordered" data-stage-action="open-chat" aria-label="${t('stageroom.action_chat')}" title="${t('stageroom.action_chat')}" data-stage-chat-button aria-controls="mcs-stage-chat" aria-expanded="false">${ICONS.dm}<span class="mcs-stage-unread" data-stage-chat-unread aria-hidden="true" hidden></span></button>
             </div>
         </header>
-        <button type="button" class="mcs-stage-hands" data-stage-hands data-stage-action="open-manage" aria-live="polite" hidden></button>
-        <p class="mcs-stage-status" data-stage-status role="status" aria-live="polite"></p>
-        <div class="mcs-stage-retry" data-stage-retry hidden><button type="button" class="mcs-btn mcs-btn-secondary" data-stage-action="retry-join">${t('common.retry')}</button></div>
-        <div class="mcs-stage-playback" data-stage-playback hidden><button type="button" class="mcs-btn mcs-btn-primary" data-stage-action="resume-audio">${t('callview.tool_play_audio')}</button></div>
+        <div class="mcs-stage-notices" data-stage-notices>
+            <button type="button" class="mcs-stage-hands" data-stage-hands data-stage-action="open-manage" aria-live="polite" hidden></button>
+            <p class="mcs-stage-status" data-stage-status role="status" aria-live="polite"></p>
+            <div class="mcs-stage-retry" data-stage-retry hidden><button type="button" class="mcs-btn mcs-btn-secondary" data-stage-action="retry-join">${t('common.retry')}</button></div>
+            <div class="mcs-stage-playback" data-stage-playback hidden><button type="button" class="mcs-btn mcs-btn-primary" data-stage-action="resume-audio">${t('callview.tool_play_audio')}</button></div>
+        </div>
         <section class="mcs-stage-waiting" data-stage-waiting hidden>
             <span class="mcs-stage-waiting-icon" aria-hidden="true">${ICONS.activity}</span>
             <h2>${t('callview.waiting_title')}</h2>
@@ -103,6 +103,7 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
                     <div class="mcs-stage-listeners-body" data-stage-listeners-body></div>
                 </section>
             </main>
+            <div class="mcs-stage-chat-scrim" data-stage-action="close-chat" aria-hidden="true"></div>
             <aside class="mcs-stage-chat" id="mcs-stage-chat" data-stage-chat aria-label="${t('stageroom.comments')}">
                 <header class="mcs-stage-chat-head">
                     <h2>${t('stageroom.comments')}</h2>

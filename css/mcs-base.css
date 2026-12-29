@@ -9,7 +9,7 @@ body {
     --mcs-accent: var(--nui-accent, var(--primary-color));
     --mcs-accent-hover: var(--nui-accent-hover, var(--primary-hover-color));
     --mcs-accent-text: color-mix(in srgb, var(--mcs-accent) 62%, var(--mcs-text));
-    --mcs-on-accent: var(--d-text-color);
+    --mcs-on-accent: var(--mcs-accent-ink, var(--d-text-color));
     --mcs-bg: var(--bg-color);
     --mcs-surface: var(--main-bg-color);
     --mcs-border: var(--border-color);

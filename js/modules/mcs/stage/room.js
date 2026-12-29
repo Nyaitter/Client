@@ -2,6 +2,9 @@
 // layer, drives the pure room model and the room view.
 
 import { t } from '../../i18n.js';
+import { ICONS } from '../../../icons.js';
+import { replaceHash } from '../../hashNav.js';
+import { callBarContainer } from '../call/barHost.js';
 import { getCurrentUser, getRealtimeChannel } from '../../../state.js';
 import { connectGuestRealtime, stopGuestRealtime, waitForRealtimeOpen } from '../../realtime.js';
 import { escapeHTML, showAppAlert, showAppConfirm } from '../../../utils/helpers.js';
@@ -12,7 +15,7 @@ import { createStageMedia } from './media.js';
 import { createMeshStageTransport } from './transport.js';
 import {
     createRoomState, reduceRoom, raiseHand, cancelHand, approveHand, rejectHand,
-    demoteUser, promoteUser, setLocalPin, sendReaction, canModerate, isRestrictedGuest,
+    demoteUser, promoteUser, setLocalPin, sendReaction, canModerate, isRestrictedGuest, viewerCount,
 } from './roomModel.js';
 import { loadStageSettings, saveStageSettings, bufferToJitterMs } from './settings.js';
 import { permissionsFor } from './roles.js';
@@ -31,9 +34,14 @@ export function stageConnectionRestored() { activeRoom?.onRestored?.(); }
 export function stageConnectionClosed() { activeRoom?.onClosed?.(); }
 
 export async function mountStageRoom(stageId, container, context) {
+    const id = String(stageId);
+    const existing = activeRoom;
+    if (existing && existing.stageId === id && existing.isMinimized()) {
+        existing.restore(container, context);
+        return { leave: (navigate = true) => existing.leave(navigate) };
+    }
     const generation = ++mountGeneration;
     const isCurrent = () => generation === mountGeneration && !context?.signal?.aborted;
-    const id = String(stageId);
     const client = globalThis.NyaitterClientInstance;
     if (!client?.calls?.getStage) throw new Error(t('stage.page_title'));
     if (activeRoom) activeRoom.leave(false, { stay: true });
@@ -73,6 +81,11 @@ export async function mountStageRoom(stageId, container, context) {
     let cleaned = false;
     let inviteController = null;
     let leaving = false;
+    let minimized = false;
+    let miniBar = null;
+    let parkHost = null;
+    let routeSignal = null;
+    let routeAbortHandler = null;
     const currentDevices = { audio: '', video: '' };
 
     const view = createRoomView({
@@ -112,6 +125,7 @@ export async function mountStageRoom(stageId, container, context) {
         },
         onLocalChange: ({ kind, event, audio, video }) => {
             view.setLocalMedia({ audioOn: audio, videoOn: video, audioPending: media.capture.starting('audio'), videoPending: media.capture.starting('video') });
+            updateMiniBar();
             if (kind === 'video') {
                 if (video) view.attachVideo(`u:${state.selfId}`, media.getLocalStream());
                 else view.detachVideo(`u:${state.selfId}`);
@@ -146,12 +160,17 @@ export async function mountStageRoom(stageId, container, context) {
     const unsubscribe = transport.subscribe((event) => handleTransportEvent(event));
 
     activeRoom = {
+        stageId: id,
         transport,
         leave: (navigate, options) => leave(navigate, options),
         onInterrupted,
         onRestored,
         onClosed,
+        minimize,
+        restore,
+        isMinimized: () => minimized,
     };
+    bindRouteAbort(context);
 
     // --- helpers -----------------------------------------------------------------
     function sendState() {
@@ -177,6 +196,115 @@ export async function mountStageRoom(stageId, container, context) {
         if (bufOut) bufOut.textContent = `${bufferToJitterMs(settings.buffer)} ms`;
     }
 
+    function render() {
+        view.update(state);
+        updateMiniBar();
+    }
+
+    // --- minimized player ----------------------------------------------------------
+
+    function miniBarStatus() {
+        if (state.ended || state.connection === 'ended') return t('stageroom.ended');
+        if (state.connection === 'reconnecting') return t('call.reconnecting');
+        const statusLabel = state.status === 'live' ? t('stage.status_live') : t('stage.tab_scheduled');
+        return `${statusLabel}・${t('callview.count_people', { count: viewerCount(state) })}`;
+    }
+
+    function updateMiniBar() {
+        if (!miniBar) return;
+        miniBar.querySelector('[data-stage-bar-title]').textContent = state.title || t('stage.page_title');
+        miniBar.querySelector('[data-stage-bar-status]').textContent = miniBarStatus();
+        const mute = miniBar.querySelector('[data-stage-bar-action="mute"]');
+        const canMute = permissionsFor(state.role).publish && !isRestrictedGuest(state) && !state.ended;
+        mute.hidden = !canMute;
+        if (canMute) {
+            const active = media.hasEnabled('audio') && !state.forceMuted;
+            mute.innerHTML = `${ICONS.microphone}<span>${active ? t('callview.mic_on') : t('callview.mic_muted')}</span>`;
+            mute.classList.toggle('is-muted', !active);
+            mute.disabled = Boolean(state.forceMuted);
+            mute.setAttribute('aria-pressed', String(!active));
+            mute.setAttribute('aria-label', t('call.device_microphone'));
+        }
+    }
+
+    function showMiniBar() {
+        if (miniBar?.isConnected) { updateMiniBar(); return; }
+        const bar = document.createElement('div');
+        bar.className = 'call-floating-bar mcs-stage-mini';
+        bar.dataset.stageId = id;
+        bar.innerHTML = `
+            <button type="button" class="call-floating-bar-main" data-stage-bar-action="return" aria-label="${t('call.bar_return')}">
+                <span class="call-floating-bar-icon" aria-hidden="true">${ICONS.activity}</span>
+                <span class="call-floating-bar-copy"><strong data-stage-bar-title></strong><span data-stage-bar-status></span></span>
+            </button>
+            <button type="button" class="call-floating-bar-button" data-stage-bar-action="mute" hidden></button>
+            <button type="button" class="call-floating-bar-button call-floating-bar-leave" data-stage-bar-action="leave">${ICONS.exit}<span>${t('callview.leave')}</span></button>`;
+        bar.addEventListener('click', (event) => {
+            const action = event.target.closest('[data-stage-bar-action]')?.dataset.stageBarAction;
+            if (!action || cleaned) return;
+            if (action === 'return') replaceHash(`#call/stage/${encodeURIComponent(id)}`);
+            else if (action === 'leave') leave(false);
+            else if (action === 'mute') void toggleDevice('audio').then(updateMiniBar);
+        });
+        miniBar = bar;
+        callBarContainer().append(bar);
+        updateMiniBar();
+    }
+
+    function hideMiniBar() {
+        miniBar?.remove();
+        miniBar = null;
+    }
+
+    function parkRoot() {
+        if (!parkHost) {
+            parkHost = document.createElement('div');
+            parkHost.id = 'mcs-stage-park';
+            parkHost.className = 'mcs-stage-park';
+            parkHost.setAttribute('aria-hidden', 'true');
+        }
+        if (!parkHost.isConnected) document.body.append(parkHost);
+        if (view.root.parentNode !== parkHost) parkHost.append(view.root);
+    }
+
+    function bindRouteAbort(context) {
+        if (routeSignal && routeAbortHandler) routeSignal.removeEventListener('abort', routeAbortHandler);
+        routeSignal = context?.signal || null;
+        routeAbortHandler = () => { if (!cleaned && !leaving) minimize(); };
+        if (!routeSignal) return;
+        if (routeSignal.aborted) routeAbortHandler();
+        else routeSignal.addEventListener('abort', routeAbortHandler, { once: true });
+    }
+
+    function minimize() {
+        if (cleaned || leaving || minimized) return;
+        minimized = true;
+        view.closeSheet();
+        view.closeReactionPicker();
+        parkRoot();
+        showMiniBar();
+    }
+
+    function restore(container, context) {
+        if (cleaned) return;
+        minimized = false;
+        bindRouteAbort(context);
+        if (container && view.root.parentNode !== container) container.replaceChildren(view.root);
+        parkHost?.remove();
+        parkHost = null;
+        hideMiniBar();
+        render();
+    }
+
+    function minimizeAndExit() {
+        if (cleaned || leaving) return;
+        if (state?.ended || state?.connection === 'ended') { leave(true); return; }
+        minimize();
+        const canGoBack = window.history.length > 1 && window.navigation?.canGoBack !== false;
+        if (canGoBack) window.history.back();
+        else replaceHash('#stages');
+    }
+
     function requestJoin() {
         if (pendingJoin || state.joined || state.ended || cleaned) return;
         const requestId = `${Date.now()}-${++joinSeq}`;
@@ -187,12 +315,12 @@ export async function mountStageRoom(stageId, container, context) {
             view.setStatus(t('call.join_failed_retry'), 'error');
             view.setRetryVisible(true);
             state = { ...state, connection: 'idle' };
-            view.update(state);
+            render();
         }, 10000);
         pendingJoin = { id: requestId, timer };
         view.setRetryVisible(false);
         state = { ...state, connection: 'joining', watching: false };
-        view.update(state);
+        render();
         try {
             transport.join({ request_id: requestId, muted: !media.hasEnabled('audio'), camera: media.hasEnabled('video') });
         } catch (error) {
@@ -205,7 +333,7 @@ export async function mountStageRoom(stageId, container, context) {
 
     function startWatching() {
         state = { ...state, watching: true, connection: 'watching' };
-        view.update(state);
+        render();
         try {
             transport.watch();
         } catch (error) {
@@ -307,7 +435,7 @@ export async function mountStageRoom(stageId, container, context) {
         state = reduced.state;
         // Apply role and device restrictions before adding tracks to new peers.
         runEffects(reduced.effects);
-        view.update(state);
+        render();
         afterStateChange();
     }
 
@@ -489,7 +617,7 @@ export async function mountStageRoom(stageId, container, context) {
                     allowGuestJoin: data.stage.allow_guest_join !== undefined ? Boolean(data.stage.allow_guest_join) : state.allowGuestJoin,
                     ended: data.stage.status === 'ended' ? true : state.ended,
                 };
-                view.update(state);
+                render();
             }
             return data;
         } catch (error) {
@@ -538,6 +666,8 @@ export async function mountStageRoom(stageId, container, context) {
         if (cleaned && !['leave'].includes(action)) return;
         switch (action) {
             case 'leave': void leave(true); break;
+            case 'minimize': minimizeAndExit(); break;
+            case 'close-chat': view.setChatOpen(false); break;
             case 'retry-join': {
                 await waitForRealtimeOpen();
                 if (cleaned || pendingJoin) return;
@@ -585,9 +715,9 @@ export async function mountStageRoom(stageId, container, context) {
             case 'set-buffer': updateSettings({ buffer: Number(data.value) }); break;
             case 'set-device': void switchDevice(data.kind, data.deviceId); break;
             case 'toggle-guest-join': {
-                if (state.guestHost) { view.update(state); break; }
+                if (state.guestHost) { render(); break; }
                 const next = await updateStage({ allow_guest_join: Boolean(data.checked) });
-                if (!next) view.update(state);
+                if (!next) render();
                 break;
             }
             case 'start-stage': await updateStage({ status: 'live' }); break;
@@ -596,7 +726,7 @@ export async function mountStageRoom(stageId, container, context) {
                 if (!await showAppConfirm(t('stagemanage.end_confirm'))) break;
                 if (cleaned) break;
                 const data2 = await updateStage({ status: 'ended' });
-                if (data2 && !cleaned) { state = { ...state, ended: true, joined: false, connection: 'ended', status: 'ended' }; view.update(state); }
+                if (data2 && !cleaned) { state = { ...state, ended: true, joined: false, connection: 'ended', status: 'ended' }; render(); }
                 break;
             }
             case 'approve-hand': {
@@ -635,7 +765,7 @@ export async function mountStageRoom(stageId, container, context) {
                 break;
             }
             case 'pin-user': {
-                if (data.userId) { state = setLocalPin(state, data.userId); view.update(state); }
+                if (data.userId) { state = setLocalPin(state, data.userId); render(); }
                 break;
             }
             case 'delete-chat': {
@@ -672,7 +802,7 @@ export async function mountStageRoom(stageId, container, context) {
         clearTimeout(pendingJoin?.timer);
         pendingJoin = null;
         state = { ...state, connection: 'reconnecting' };
-        view.update(state);
+        render();
         view.setStatus(t('call.reconnecting'), 'info');
     }
 
@@ -690,7 +820,7 @@ export async function mountStageRoom(stageId, container, context) {
         state = { ...state, joined: false, watching: false, connection: 'ended', error: t('call.disconnected') };
         stopLocalPublishing();
         media.syncPeers();
-        view.update(state);
+        render();
         view.setStatus(t('call.disconnected'), 'error');
     }
 
@@ -729,10 +859,16 @@ export async function mountStageRoom(stageId, container, context) {
         pendingJoin = null;
         inviteController?.abort();
         inviteController = null;
+        if (routeSignal && routeAbortHandler) routeSignal.removeEventListener('abort', routeAbortHandler);
+        routeSignal = null;
+        routeAbortHandler = null;
         try { unsubscribe?.(); } catch (_) {}
         try { media.destroy(); } catch (_) {}
         try { transport.destroy(); } catch (_) {}
         try { view.destroy(); } catch (_) {}
+        hideMiniBar();
+        parkHost?.remove();
+        parkHost = null;
         if (guestId) {
             if (!guestHost) {
                 try { void globalThis.NyaitterClientInstance.calls.deleteGuestSession().catch(() => {}); } catch (_) {}
@@ -745,22 +881,17 @@ export async function mountStageRoom(stageId, container, context) {
     async function leave(navigate = true, { stay = false } = {}) {
         if (leaving) return;
         leaving = true;
+        minimized = false;
         try { transport.leave(); } catch (_) {}
         cleanup();
         if (navigate && !stay) window.location.hash = `#stage/${encodeURIComponent(id)}`;
     }
 
-    const onAbort = () => { if (!leaving) { try { transport.leave(); } catch (_) {} cleanup(); } };
-    if (context?.signal) {
-        if (context.signal.aborted) onAbort();
-        else context.signal.addEventListener('abort', onAbort, { once: true });
-    }
-
     // --- start -------------------------------------------------------------------
-    view.update(state);
+    render();
     if (state.ended || info.stage?.status === 'ended') {
         state = { ...state, ended: true, connection: 'ended' };
-        view.update(state);
+        render();
         return { leave: () => cleanup() };
     }
     if (info.stage?.status === 'scheduled' && state.serverRole === 'listener' && !state.guest) {
