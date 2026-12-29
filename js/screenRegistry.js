@@ -112,10 +112,19 @@ export function loadRouteStyles(name) {
     switch (name) {
         case 'stage':
         case 'stages':
-        case 'call-stage':
             return loadStylesheet('stage');
+        case 'call-stage':
+            return Promise.all([loadStylesheet('stage'), loadStylesheet('call')]);
+        case 'call-dm':
+            return loadStylesheet('call');
+        case 'dm':
+            return loadStylesheet('message');
         case 'settings':
-            return loadStylesheet('advancedTheme');
+            return Promise.all([
+                loadStylesheet('advancedTheme'),
+                loadStylesheet('message'),
+                loadStylesheet('sound'),
+            ]);
         case 'lists':
             return loadStylesheet('lists');
     }

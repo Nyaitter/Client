@@ -8,6 +8,7 @@ function loadCallsModule() {
 }
 
 function dispatchCallEvent(event) {
+    void loadStylesheet('call').catch(() => {});
     void loadCallsModule().then(module => module.handleCallEvent(event)).catch(console.error);
 }
 
@@ -30,6 +31,7 @@ const toastedNotificationIds = new Set();
 import { t } from './i18n.js';
 
 import { trackRealtimeUsage } from './networkUsage.js';
+import { loadStylesheet } from './stylesheets.js';
 import { applyDmUnreadEvent } from './dmUnread.js';
 import { emitDmEvent } from './mcs/message/bridge.js';
 import {
@@ -324,6 +326,7 @@ function handleNotificationNewEvent(event, user, notifications) {
             const from = normalized.from && typeof normalized.from === 'object' ? normalized.from : {};
             if (callHash && callKind === 'dm') {
                 // DM 通話の着信は専用のトースト／スレッド内バナーで応答・拒否できる。
+                void loadStylesheet('call').catch(() => {});
                 void import('./mcs/call/incomingCall.js')
                     .then((module) => getCurrentUser()?.id === user.id && module.receiveIncomingCall({
                         kind: 'dm',

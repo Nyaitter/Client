@@ -114,7 +114,7 @@ export function callMarkup(kind, info, user, canCapture, uid = '') {
         </header>
         <div class="mcs-call-body">
             <p class="mcs-call-status" data-call-status role="status" aria-live="polite"></p>
-            <div class="mcs-call-retry" data-call-join-retry hidden><button type="button" class="mcs-btn mcs-btn-secondary" data-call-action="join-retry">${t('common.retry')}</button></div>
+            <div class="mcs-call-retry" data-call-join-retry hidden><button type="button" class="mcs-btn mcs-btn-secondary" data-call-action="join-retry">${t('common.retry')}</button><button type="button" class="mcs-btn mcs-btn-secondary" data-call-action="cancel">${t('common.close')}</button></div>
             <button type="button" class="mcs-btn mcs-btn-primary mcs-play-audio" data-call-action="play" hidden>${t('callview.tool_play_audio')}</button>
             <div class="mcs-call-parking" data-call-media-parking aria-hidden="true" style="position:absolute;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none"></div>
             ${waiting ? `<section class="mcs-waiting" data-call-waiting>

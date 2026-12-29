@@ -161,7 +161,18 @@ body[data-active-screen='call-screen'] #right-sidebar {
 
 .mcs-call-status:empty { display: none; }
 
-.mcs-call-retry { display: flex; justify-content: center; padding: 12px; }
+.mcs-call-retry { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; padding: 12px; }
+.mcs-call-retry .mcs-btn { min-width: 112px; }
+.mcs-call-retry .mcs-btn-secondary {
+    color: var(--call-text);
+    border-color: color-mix(in srgb, var(--call-text) 45%, transparent);
+    background: transparent;
+}
+.mcs-call-retry .mcs-btn-secondary:hover:not(:disabled) {
+    background: var(--call-shade);
+    border-color: var(--call-text);
+    color: var(--call-text);
+}
 .mcs-play-audio { align-self: center; margin: 8px; flex-shrink: 0; }
 
 /* Waiting */

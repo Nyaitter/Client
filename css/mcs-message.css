@@ -181,27 +181,26 @@ html[data-ui-style="modern"] .mcs-msg-thread .mcs-msg-input:focus-visible {
     padding: 0;
     border: 1px solid transparent;
     border-radius: var(--mcs-radius-pill);
-    /* テーマのアクセント色の上に載る文字・アイコンは専用のインク色を使い、
-       明るいアクセントでも 4.5:1 以上のコントラストを確保する。 */
+    /* 有効なアクセントボタンの文字・アイコンは白にする。 */
     background: var(--mcs-accent);
-    color: var(--mcs-on-accent);
+    color: #fff;
 }
 
 .mcs-msg-listheader .mcs-msg-newbtn:hover:not(:disabled) {
     background: var(--mcs-accent-hover);
-    color: var(--mcs-on-accent);
+    color: #fff;
 }
 
 /* modern テーマの汎用 .nui-button は白文字を固定で持つため、
    それを上回る指定で塗りと文字色を固定する。 */
 .mcs-msg-listheader .mcs-msg-newbtn.nui-button {
     background: var(--mcs-accent);
-    color: var(--mcs-on-accent);
+    color: #fff;
 }
 
 .mcs-msg-listheader .mcs-msg-newbtn.nui-button:hover:not(:disabled) {
     background: var(--mcs-accent-hover);
-    color: var(--mcs-on-accent);
+    color: #fff;
 }
 
 .mcs-msg-listheader .mcs-msg-newbtn svg {

@@ -37,6 +37,7 @@ import { showLoading, showLoginGuidance as showLoginGuidanceToast } from './util
 import { resolveRoute, findRouteDefinition } from './routeTable.js';
 import { activateScreen, getActiveScreenContext } from './screenManager.js';
 import { incrementRouterGeneration } from './modules/pagination.js';
+import { subscribeToChanges } from './modules/realtimeClient.js';
 
 let routerGeneration = 0;
 let loginGuidanceHash = null;
@@ -126,6 +127,20 @@ export function showScreen(screenId, { restart = false, transition = 'peer' } = 
     updatePullToRefreshAvailability();
     // 画面シェルを表示できた時点で、一覧データの取得完了を待たずに解除する。
     showLoading(false);
+    // リアルタイム接続やドック操作など、初期表示に不要な処理は描画後に始める。
+    const user = getCurrentUser();
+    if (user && document.documentElement.dataset.offlineSession !== 'true') {
+        window.requestAnimationFrame(() => {
+            window.setTimeout(() => {
+                const current = getCurrentUser();
+                if (!current || document.documentElement.dataset.offlineSession === 'true') return;
+                subscribeToChanges();
+                void import('./modules/dockGestures.js')
+                    .then(({ setupDockGestures }) => setupDockGestures())
+                    .catch(console.error);
+            }, 0);
+        });
+    }
     return context;
 }
 

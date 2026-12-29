@@ -1,6 +1,7 @@
 // The call stack (callsCore) is only needed when a call is actually started,
 // so it is imported on first use instead of during initial page load.
 const openCall = async (...args) => (await import('./modules/calls.js')).openCall(...args);
+import { loadStylesheet } from './modules/stylesheets.js';
 /**
  * events.js
  * Global delegated event handlers for click, keydown, submit, hashchange, etc.
@@ -21,7 +22,13 @@ import { switchTimelineTab, scrollToTimelineTop, refreshTimelineInPlace } from '
 import { animateTabContentSwitch } from './modules/tabSwipe.js';
 // DM/admin screens load on navigation (see screenRegistry.js); the modal
 // entry points used here follow the same on-demand loading.
-const openCreateDmModal = async (...args) => (await import('./modules/mcs/message/screen.js')).openCreateDmModal(...args);
+const openCreateDmModal = async (...args) => {
+    const [module] = await Promise.all([
+        import('./modules/mcs/message/screen.js'),
+        loadStylesheet('message'),
+    ]);
+    return module.openCreateDmModal(...args);
+};
 const openReportModal = async (...args) => (await import('./screens/adminScreen.js')).openReportModal(...args);
 const closeReportModal = async (...args) => (await import('./screens/adminScreen.js')).closeReportModal(...args);
 import {

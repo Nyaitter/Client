@@ -560,7 +560,7 @@ function setMore(panel, open) {
 
 function updateHeader(record) {
     const current = record.session;
-    if (!current?.joined) return;
+    if (!current) return;
     const connected = [...current.peers.values()].some(peer => peer.pc.connectionState === 'connected');
     const state = current.reconnecting || [...current.peers.values()].some(peer => peer.recovery.recovering) ? 'reconnecting' : connected ? 'connected' : current.peers.size ? 'connecting_media' : 'title_fallback';
     if (connected && !current.connectedAt) current.connectedAt = Date.now();
@@ -2110,6 +2110,7 @@ async function perform(record, action) {
     if (action === 'repair' || (action === 'join-retry' && session?.everJoined)) {
         setSettingsOpen(record, false);
         setJoinRetryVisible(record, false);
+        status(record, t('call.reconnecting'));
         try {
             if (!session.joined || session.reconnecting) {
                 await waitForRealtimeOpen();
@@ -2209,6 +2210,9 @@ async function perform(record, action) {
         if (action === 'join-mic') {
             if (!await updateDevices(record, { audio: true })) {
                 if (record.session === current && panel.dataset.directJoin === 'true') {
+                    if (!panel.querySelector('[data-call-status]')?.textContent) {
+                        status(record, t('call.join_failed_retry'));
+                    }
                     setJoinRetryVisible(record, true);
                 }
                 return;
@@ -2218,6 +2222,7 @@ async function perform(record, action) {
         const button = panel.querySelector('[data-call-action="join"]');
         if (button) button.disabled = true;
         setJoinRetryVisible(record, false);
+        status(record, t('call.connecting_media'));
         try { await requestJoin(record); }
         catch (error) {
             if (record.session !== current || current.joined) return;
@@ -2225,7 +2230,7 @@ async function perform(record, action) {
                 current.capture.stop('audio');
                 current.capture.stop('video');
             }
-            status(record, error.message);
+            status(record, current.reconnecting ? t('call.reconnecting') : error.message);
             setJoinRetryVisible(record, true);
         }
         finally { if (button?.isConnected) button.disabled = false; }
@@ -2365,6 +2370,7 @@ export function callConnectionRestored() {
         const session = record.session;
         if (!session?.reconnecting) continue;
         session.reconnecting = false;
+        status(record, t('call.reconnecting'));
         void rejoinRecord(record).catch(() => {
             if (record.session !== session || session.reconnecting) return;
             status(record, t('call.disconnected'));

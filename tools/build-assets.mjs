@@ -70,7 +70,7 @@ try {
             if (dependency.kind === 'import-statement') includeStatic(dependency.path);
         }
     }
-    for (const source of ['bootstrap.js', 'js/appShellLogin.js', 'js/modules/pwa.js', 'js/modules/tabSwipe.js', 'js/utils/inputLimits.js', 'js/modules/pullToRefresh.js', 'js/modules/sidebarDeferred.js']) {
+    for (const source of ['bootstrap.js', 'js/appShellLogin.js', 'js/modules/tabSwipe.js', 'js/utils/inputLimits.js', 'js/modules/pullToRefresh.js', 'js/modules/sidebarDeferred.js']) {
         includeStatic(byEntry.get(source));
     }
     // Merge startup chunks while keeping their live exports available to lazy imports.

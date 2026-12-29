@@ -12,7 +12,7 @@ import {
 } from './cache.js';
 import { applyInterfaceTheme } from './theme.js';
 import { router } from '../router.js';
-import { subscribeToChanges, unsubscribeFromChanges } from './realtimeClient.js';
+import { unsubscribeFromChanges } from './realtimeClient.js';
 import { showLoading } from '../utils/helpers.js';
 import { isOffline, getOfflineTimelineViewer, rememberTimelineViewer } from './offlineTimeline.js';
 import { ensureLoginShell, showConnectionErrorOverlay } from '../appShell.js';
@@ -372,16 +372,12 @@ export async function checkSession({
         }
 
         setCurrentUser(userData);
-        void import('./dockGestures.js')
-            .then(({ setupDockGestures }) => setupDockGestures())
-            .catch(console.error);
+        try {
+            await globalThis.NyaitterDmKeyCodeStore?.setCurrentUserId(userData.id);
+        } catch (_) {}
         rememberTimelineViewer(userData);
         delete root.dataset.guestLimitedView;
         root.dataset.guestAccess = userData.freeze ? 'frozen' : 'ready';
-        try {
-            const { setPushCurrentUser } = await import('./dmCrypto.js');
-            await setPushCurrentUser(userData.id);
-        } catch (_) {}
         cacheUser(userData);
         if (userData.freeze) {
             const module = await import('./freezeScreen.js');
@@ -398,7 +394,6 @@ export async function checkSession({
         if (refreshAccounts) void refreshAccountList();
         applyInterfaceTheme();
         void syncAdvancedThemeSession();
-        subscribeToChanges();
 
         if (typeof onSessionReady === 'function') {
             await onSessionReady(userData);

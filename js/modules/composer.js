@@ -19,7 +19,6 @@ import {
 } from './markdownEditorShim.js';
 import { getComposerFiles } from './composerFiles.js';
 import { REPLY_CONTROL_OPTIONS } from './replyControlOptions.js';
-import { setupHashtagSuggest } from './hashtagSuggest.js';
 import { getActiveScreenContext } from '../screenManager.js';
 import { getJoinedGroups } from './joinedGroups.js';
 
@@ -759,7 +758,22 @@ export function attachPostFormListeners(container, onPostSuccess = null) {
             }
         };
         bindEditorEvents(editor);
-        setupHashtagSuggest(container);
+        let hashtagSuggestLoading = false;
+        const ensureHashtagSuggest = () => {
+            if (hashtagSuggestLoading) return;
+            hashtagSuggestLoading = true;
+            void import('./hashtagSuggest.js').then(
+                (module) => module.setupHashtagSuggest(container),
+                (error) => {
+                    hashtagSuggestLoading = false;
+                    console.error(error);
+                },
+            );
+        };
+        container.addEventListener('focusin', ensureHashtagSuggest, { once: true });
+        container.addEventListener('pointerdown', ensureHashtagSuggest, { once: true });
+        container.addEventListener('input', ensureHashtagSuggest, { once: true });
+        if (document.activeElement === editor) ensureHashtagSuggest();
         updatePostLimitIndicator(container);
         if (draftTarget) {
             if (!container._composerPagehideHooked) {
@@ -806,15 +820,14 @@ export function attachPostFormListeners(container, onPostSuccess = null) {
                 preloadComposerSubmit();
                 void ensureMarkdownEditor();
             });
-            // 一覧の表示と競合しないよう、読み込みは手が空いてから始める。
-            // 投稿欄への操作が先なら、その時点で読み込む。
-            const loadWhenIdle = () => {
-                if (editor.isConnected) void ensureMarkdownEditor();
-            };
-            if (typeof window.requestIdleCallback === 'function') {
-                window.requestIdleCallback(loadWhenIdle, { timeout: 2000 });
-            } else {
-                window.setTimeout(loadWhenIdle, 1000);
+            editor.addEventListener('input', () => {
+                editorWantsFocus = true;
+                void ensureMarkdownEditor();
+            });
+            // リスナー登録より先にフォーカスされていた場合も、そのまま編集を始められるようにする。
+            if (document.activeElement === editor) {
+                editorWantsFocus = true;
+                void ensureMarkdownEditor();
             }
         } else {
             void ensureMarkdownEditor();

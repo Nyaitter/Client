@@ -2,7 +2,7 @@ export default {
     shell: [
         'variables', 'core', 'components', 'timeline', 'markdownFeature',
         'interaction', 'social', 'callFeature',
-        'mcs-base', 'mcs-message', 'mcs-call', 'mcs-sound',
+        'mcs-base',
         'settings', 'misc', 'adaptive', 'rankAvatar', 'modernStyle', 'quickspace',
         '../vendor/nyarkdown/dist/nyarkdown',
         '../vendor/nyaitterui/dist/nyaitter-ui',
@@ -11,6 +11,9 @@ export default {
     ranking: ['ranking'],
     lists: ['lists'],
     stage: ['mcs-stage'],
+    message: ['mcs-message'],
+    call: ['mcs-call'],
+    sound: ['mcs-sound'],
 };
 
 export const compatibilityStylesheets = ['call.css'];

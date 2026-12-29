@@ -494,6 +494,10 @@ export async function showMainScreen(showScreenFn) {
                     homeLists: getOfflineTimelineLists(getCurrentUser().id),
                 });
             } else if (getLastTimelineTab().startsWith('group:') || getLastTimelineTab().startsWith('list:')) {
+                const listsPromise = needsHomeLists || getLastTimelineTab().startsWith('list:')
+                    ? getHomeLists(screenSignal).catch((error) =>
+                        isOffline(error) ? getOfflineTimelineLists(getCurrentUser()?.id) : [])
+                    : Promise.resolve([]);
                 try {
                     const data = await getJoinedGroups();
                     joinedGroups = Array.isArray(data?.groups) ? data.groups : [];
@@ -501,13 +505,7 @@ export async function showMainScreen(showScreenFn) {
                 } catch (error) {
                     if (isOffline(error)) joinedGroups = getOfflineTimelineGroups(getCurrentUser()?.id);
                 }
-                if (needsHomeLists || getLastTimelineTab().startsWith('list:')) {
-                    try {
-                        homeLists = await getHomeLists(screenSignal);
-                    } catch (error) {
-                        if (isOffline(error)) homeLists = getOfflineTimelineLists(getCurrentUser()?.id);
-                    }
-                }
+                homeLists = await listsPromise;
                 if (screenSignal?.aborted) return;
                 renderTabs(tabsContainer, savedTabs, { joinedGroups, homeLists, homeTabLimit });
             } else {
