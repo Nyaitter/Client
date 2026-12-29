@@ -667,7 +667,11 @@ export function mountThread(host, {
         let changed = false;
         for (const node of listEl.children) {
             const key = node.dataset.key;
-            const height = node.getBoundingClientRect().height;
+            // spacer は行の外側の余白を再現しないため、行が占める高さとして余白も含めて測る。
+            const style = getComputedStyle(node);
+            const height = node.getBoundingClientRect().height
+                + (parseFloat(style.marginTop) || 0)
+                + (parseFloat(style.marginBottom) || 0);
             if (height > 0 && Math.abs((heights.get(key) || 0) - height) > 0.5) {
                 heights.set(key, height);
                 changed = true;

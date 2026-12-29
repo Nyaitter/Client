@@ -155,7 +155,7 @@ writeFileSync('index.html', index
 const keptCss = new Set(Object.values(assets));
 const cssByBundle = new Map();
 for (const file of readdirSync('css')) {
-    const match = /^(.+)\.[a-f0-9]{16}\.min\.css$/.test(file);
+    const match = /^(.+)\.[a-f0-9]{16}\.min\.css$/.exec(file);
     if (!match || keptCss.has(file)) continue;
     const list = cssByBundle.get(match[1]) || [];
     list.push(file);
