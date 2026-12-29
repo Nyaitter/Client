@@ -207,8 +207,8 @@ export async function mountStageRoom(stageId, container, context) {
     function miniBarStatus() {
         if (state.ended || state.connection === 'ended') return t('stageroom.ended');
         if (state.connection === 'reconnecting') return t('call.reconnecting');
-        const statusLabel = state.status === 'live' ? t('stage.status_live') : t('stage.tab_scheduled');
-        return `${statusLabel}・${t('callview.count_people', { count: viewerCount(state) })}`;
+        const count = t('callview.count_people', { count: viewerCount(state) });
+        return state.status === 'live' ? count : `${t('stage.tab_scheduled')}・${count}`;
     }
 
     function updateMiniBar() {

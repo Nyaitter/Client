@@ -838,9 +838,13 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
     function update(state) {
         currentState = state;
         els.title.textContent = state.title || t('stage.page_title');
-        els.state.textContent = state.ended || state.status === 'ended' ? t('stageroom.ended')
-            : state.status === 'live' ? t('stage.status_live') : t('stage.tab_scheduled');
-        els.state.dataset.status = state.ended ? 'ended' : state.status;
+        const status = state.ended || state.status === 'ended' ? 'ended'
+            : state.status === 'live' ? 'live' : 'scheduled';
+        // 通常ライブ中はルーム内に「接続済み」があるため、ヘッダーの状態ピルは出さない。
+        els.state.hidden = status === 'live';
+        els.state.textContent = status === 'live' ? ''
+            : status === 'ended' ? t('stageroom.ended') : t('stage.tab_scheduled');
+        els.state.dataset.status = status;
         els.count.textContent = t('callview.count_people', { count: viewerCount(state) });
         const phase = state.ended || state.connection === 'ended' ? 'ended'
             : state.watching && !state.joined ? 'waiting'

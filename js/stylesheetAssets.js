@@ -3,7 +3,7 @@ export default {
     "advancedTheme": "advancedTheme.b8e7db48a8b3c0ab.min.css",
     "ranking": "ranking.131934e1dec71fb4.min.css",
     "lists": "lists.ab26b241d5fb8495.min.css",
-    "stage": "stage.c1b5a9c6a17bcd3f.min.css"
+    "stage": "stage.32b368ee5c63f5c6.min.css"
 };
 export const compatibilityStylesheets = ["call.css"];
 export const sourceHashes = {
@@ -11,5 +11,5 @@ export const sourceHashes = {
     "advancedTheme": "392a160be3f6510eb99d46d20300d8446347faefe3a2a1141974972bbe20e3f8",
     "ranking": "d198b1bd0206c5a47576421e6685473abfa306195714ecfa3c658df4f38fca05",
     "lists": "d38a44467461ae2fec0f4ef68ab112940633cc845a3008f757b123342644641c",
-    "stage": "c4b4050ec6c8ff44182f44b3358ba15e6ad232e52ff59c8457f801aad60a0587"
+    "stage": "aceebc7cf172c47307483dd8b822f7bf29067b393acc305f7e4566549f986637"
 };

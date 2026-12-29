@@ -917,6 +917,11 @@ body.dark .mcs-stage-room {
     flex-shrink: 0;
 }
 
+/* ライブ中は状態ピルを出さないため、先頭の区切り線も省く。 */
+.mcs-stage-state[hidden] + .mcs-stage-count::before {
+    display: none;
+}
+
 .mcs-stage-conn[data-state='reconnecting'],
 .mcs-stage-conn[data-state='connecting'] {
     color: var(--mcs-accent-text);
@@ -1119,10 +1124,11 @@ body.dark .mcs-stage-room {
     box-shadow: var(--stage-card-shadow);
 }
 
-/* アバター主体のホストカードは縦の余白を十分に取る。 */
+/* アバター主体のホストカードは中身に合わせた引き締まった横長バランス。 */
 .mcs-stage-big:has(> .mcs-stage-tile:not([data-has-video='true']):not([data-screen='true'])) {
     aspect-ratio: auto;
-    height: clamp(220px, 34dvh, 310px);
+    height: auto;
+    min-height: 0;
     max-height: none;
 }
 
@@ -1710,12 +1716,15 @@ body.dark .mcs-stage-room {
 
 /* アバター主体のメインカード: 単一の縦中心軸に沿ったスタック。 */
 .mcs-stage-big .mcs-stage-tile:not([data-has-video='true']):not([data-screen='true']) {
+    position: relative;
+    inset: auto;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
     gap: 0;
-    padding: 18px 16px;
+    height: auto;
+    padding: 20px 16px;
     background: transparent;
 }
 .mcs-stage-big .mcs-stage-tile:not([data-has-video='true']):not([data-screen='true']) .mcs-stage-tile-media {
@@ -1747,7 +1756,7 @@ body.dark .mcs-stage-room {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 14px;
+    gap: 12px;
 }
 .mcs-stage-big .mcs-stage-tile:not([data-has-video='true']):not([data-screen='true']) .mcs-stage-tile-name {
     background: transparent;
@@ -2773,7 +2782,8 @@ a.mcs-stage-person-identity:hover { background: var(--mcs-track); }
     .mcs-stage-big { aspect-ratio: 16 / 9; max-height: clamp(170px, 30dvh, 260px); }
     .mcs-stage-big:has(> .mcs-stage-tile:not([data-has-video='true']):not([data-screen='true'])) {
         aspect-ratio: auto;
-        height: clamp(216px, 34dvh, 290px);
+        height: auto;
+        min-height: 0;
         max-height: none;
     }
     .mcs-stage-speakers { padding: 6px; max-height: none; }
@@ -2808,6 +2818,10 @@ a.mcs-stage-person-identity:hover { background: var(--mcs-track); }
 
     .mcs-stage-big {
         max-height: clamp(240px, 34dvh, 380px);
+    }
+
+    .mcs-stage-big .mcs-stage-tile:not([data-has-video='true']):not([data-screen='true']) {
+        padding: 22px 20px;
     }
 
     .mcs-stage-listeners-empty {
