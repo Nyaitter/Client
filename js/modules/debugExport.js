@@ -54,14 +54,8 @@ function settingsSnapshot() {
 
 function version() {
     try {
-        const id = localStorage.getItem('nyaitter-current-version');
-        const code = localStorage.getItem('nyaitter-current-version-code');
-        if (/^[a-f0-9]{40}$/.test(id || '')) return { commit: id.slice(0, 7) };
-        const validId = /^[a-f0-9]{64}$/.test(id || '');
-        // NAP extends its base-36 prefix when shorter version codes collide.
-        const validCode = validId && /^[a-z0-9]{3,50}$/.test(code || '')
-            && BigInt('0x' + id).toString(36).startsWith(code);
-        return { idPrefix: validId ? id.slice(0, 12) : undefined, code: validCode ? code : undefined };
+        const id = localStorage.getItem('nyaitter-current-version') || '';
+        return /^[a-f0-9]{40}$/.test(id) ? { commit: id.slice(0, 7) } : {};
     } catch { return null; }
 }
 
