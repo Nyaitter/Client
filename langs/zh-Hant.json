@@ -2471,5 +2471,8 @@
   "status.rank.Neutral": "標準",
   "status.rank.Nuisance": "需注意",
   "status.rank.Banned": "受限",
-  "status.rank.Unknown": "未知"
+  "status.rank.Unknown": "未知",
+  "settings.apps.scope.imposters_manage": "管理冒名帳號",
+  "settings.apps.scope.imposters_manage_desc": "檢視、建立、切換和刪除冒名帳號，並管理共同營運者",
+  "settings.apps.scope.imposters_manage_short": "冒名帳號管理"
 }

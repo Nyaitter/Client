@@ -2471,5 +2471,8 @@
   "status.rank.Neutral": "Neutral",
   "status.rank.Nuisance": "Nuisance",
   "status.rank.Banned": "Banned",
-  "status.rank.Unknown": "Unknown"
+  "status.rank.Unknown": "Unknown",
+  "settings.apps.scope.imposters_manage": "インポスターの管理",
+  "settings.apps.scope.imposters_manage_desc": "インポスターの一覧・作成・切替・削除と共同運用者の管理",
+  "settings.apps.scope.imposters_manage_short": "インポスター管理"
 }

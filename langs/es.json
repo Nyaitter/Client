@@ -2471,5 +2471,8 @@
   "status.rank.Neutral": "Estándar",
   "status.rank.Nuisance": "Molesto",
   "status.rank.Banned": "Restringido",
-  "status.rank.Unknown": "Desconocido"
+  "status.rank.Unknown": "Desconocido",
+  "settings.apps.scope.imposters_manage": "Gestionar impostores",
+  "settings.apps.scope.imposters_manage_desc": "Ver, crear, cambiar y eliminar impostores, y gestionar coadministradores",
+  "settings.apps.scope.imposters_manage_short": "Gestionar impostores"
 }

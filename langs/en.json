@@ -2471,5 +2471,8 @@
   "status.rank.Neutral": "Neutral",
   "status.rank.Nuisance": "Nuisance",
   "status.rank.Banned": "Banned",
-  "status.rank.Unknown": "Unknown"
+  "status.rank.Unknown": "Unknown",
+  "settings.apps.scope.imposters_manage": "Manage imposters",
+  "settings.apps.scope.imposters_manage_desc": "List, create, switch and delete imposters, and manage co-managers",
+  "settings.apps.scope.imposters_manage_short": "Manage imposters"
 }

@@ -2471,5 +2471,8 @@
   "status.rank.Neutral": "قياسي",
   "status.rank.Nuisance": "مزعج",
   "status.rank.Banned": "مقيّد",
-  "status.rank.Unknown": "غير معروف"
+  "status.rank.Unknown": "غير معروف",
+  "settings.apps.scope.imposters_manage": "إدارة المنتحلين",
+  "settings.apps.scope.imposters_manage_desc": "عرض المنتحلين وإنشائهم وتبديلهم وحذفهم وإدارة المشرفين المشاركين",
+  "settings.apps.scope.imposters_manage_short": "إدارة المنتحلين"
 }

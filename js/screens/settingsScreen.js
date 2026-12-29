@@ -1702,6 +1702,7 @@ export async function showSettingsScreen(hash, showScreenFn) {
             { id: 'dm:write', label: t('settings.apps.scope.dm_send_long'), desc: t('settings.apps.scope.dm_send') },
             { id: 'notifications:read', label: t('settings.apps.scope.notifications_read'), desc: t('settings.notifications.check_title') },
             { id: 'storage:access', label: t('settings.apps.scope.storage'), desc: t('settings.apps.scope.files') },
+            { id: 'imposters:manage', label: t('settings.apps.scope.imposters_manage'), desc: t('settings.apps.scope.imposters_manage_desc') },
             { id: 'continuous_access', label: t('settings.apps.scope.background_short'), desc: t('settings.apps.scope.background') },
         ];
 
@@ -1893,6 +1894,7 @@ export async function showSettingsScreen(hash, showScreenFn) {
                 'dm:write': t('settings.apps.scope.dm_send_short'),
                 'notifications:read': t('settings.apps.scope.notifications_read_short'),
                 'storage:access': t('settings.group.storage.title'),
+                'imposters:manage': t('settings.apps.scope.imposters_manage_short'),
                 'continuous_access': t('settings.apps.scope.background_short'),
             };
             const scopesList = Array.isArray(app.scopes) ? app.scopes : [];

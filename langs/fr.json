@@ -2471,5 +2471,8 @@
   "status.rank.Neutral": "Standard",
   "status.rank.Nuisance": "Nuisible",
   "status.rank.Banned": "Restreint",
-  "status.rank.Unknown": "Inconnu"
+  "status.rank.Unknown": "Inconnu",
+  "settings.apps.scope.imposters_manage": "Gérer les imposteurs",
+  "settings.apps.scope.imposters_manage_desc": "Afficher, créer, changer et supprimer des imposteurs, et gérer les coadministrateurs",
+  "settings.apps.scope.imposters_manage_short": "Gérer les imposteurs"
 }

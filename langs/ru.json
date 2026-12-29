@@ -2471,5 +2471,8 @@
   "status.rank.Neutral": "Обычный",
   "status.rank.Nuisance": "Проблемный",
   "status.rank.Banned": "Ограничен",
-  "status.rank.Unknown": "Неизвестно"
+  "status.rank.Unknown": "Неизвестно",
+  "settings.apps.scope.imposters_manage": "Управление самозванцами",
+  "settings.apps.scope.imposters_manage_desc": "Список, создание, переключение и удаление самозванцев, а также управление соуправляющими",
+  "settings.apps.scope.imposters_manage_short": "Управление самозванцами"
 }

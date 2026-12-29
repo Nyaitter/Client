@@ -2471,5 +2471,8 @@
   "status.rank.Neutral": "표준",
   "status.rank.Nuisance": "주의",
   "status.rank.Banned": "제한",
-  "status.rank.Unknown": "알 수 없음"
+  "status.rank.Unknown": "알 수 없음",
+  "settings.apps.scope.imposters_manage": "가장 계정 관리",
+  "settings.apps.scope.imposters_manage_desc": "가장 계정 목록, 생성, 전환, 삭제 및 공동 운영자 관리",
+  "settings.apps.scope.imposters_manage_short": "가장 계정 관리"
 }
