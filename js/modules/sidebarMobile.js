@@ -1,5 +1,5 @@
 import { DOM } from '../dom.js';
-import { ICONS } from '../icons.js';
+import { ICONS, renderNyaitterLogo } from '../icons.js';
 import { t } from './i18n.js';
 import { openPostModal } from './posts.js';
 import { openAccountSwitcherModal } from './auth.js';
@@ -217,7 +217,7 @@ export function openMobileSidebar({ opener = document.activeElement } = {}) {
         <aside class="mobile-sidebar-panel">
             <div class="mobile-sidebar-content">
                 <div class="mobile-sidebar-logo">
-                    ${DOM.navLogo.innerHTML}
+                    <a href="#" class="nav-logo-img">${renderNyaitterLogo('mobile-sidebar')}</a>
                 </div>
                 <nav class="mobile-sidebar-menu">${DOM.navMenuTop.dataset.mobileMenuMarkup || DOM.navMenuTop.innerHTML}</nav>
                 <div class="mobile-sidebar-bottom">${mobileAccountMarkup}</div>

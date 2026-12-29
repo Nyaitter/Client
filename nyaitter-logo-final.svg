@@ -7,14 +7,31 @@
       .ny-s4 { fill: #ef8d00; fill: color-mix(in srgb, var(--primary-color, #ff9900) 94%, #000); }
       .ny-s5 { fill: #ffa31a; fill: color-mix(in srgb, var(--primary-color, #ff9900) 90%, #fff); }
     </style>
+    <clipPath id="ny-clip-s1"><path d="M34,28 H72 V220 Q72,228 64,228 H42 Q34,228 34,220 Z"/></clipPath>
+    <clipPath id="ny-clip-s2"><path d="M184,28 H222 V228 H192 Q184,228 184,220 Z"/></clipPath>
+    <clipPath id="ny-clip-s3"><path d="M109,128 H147 V220 Q147,228 139,228 H117 Q109,228 109,220 Z"/></clipPath>
+    <clipPath id="ny-clip-s4"><polygon points="184,28 222,28 147,144 109,144"/></clipPath>
   </defs>
   <g>
-    <rect x="34" y="28" width="38" height="200" rx="8" class="ny-s1"/>
-    <rect x="184" y="28" width="38" height="200" rx="8" class="ny-s2"/>
-    <rect x="109" y="128" width="38" height="100" rx="8" class="ny-s3"/>
-    <polygon points="178,32 220,32 145,148 107,148" fill="#000" opacity=".22"/>
-    <polygon points="180,28 222,28 147,144 109,144" class="ny-s4"/>
-    <polygon points="36,32 78,32 224,232 182,232" fill="#000" opacity=".22"/>
-    <polygon points="34,28 76,28 222,228 180,228" class="ny-s5"/>
+    <path d="M34,28 H72 V220 Q72,228 64,228 H42 Q34,228 34,220 Z" class="ny-s1"/>
+    <path d="M184,28 H222 V228 H192 Q184,228 184,220 Z" class="ny-s2"/>
+    <path d="M109,128 H147 V220 Q147,228 139,228 H117 Q109,228 109,220 Z" class="ny-s3"/>
+    <g clip-path="url(#ny-clip-s2)">
+      <polygon points="184,28 222,28 147,144 109,144" transform="translate(-4 6)" fill="#000" opacity=".16"/>
+    </g>
+    <polygon points="184,28 222,28 147,144 109,144" class="ny-s4"/>
+    <g clip-path="url(#ny-clip-s1)">
+      <polygon points="34,28 72,28 222,228 184,228" transform="translate(0 6)" fill="#000" opacity=".16"/>
+    </g>
+    <g clip-path="url(#ny-clip-s3)">
+      <polygon points="34,28 72,28 222,228 184,228" transform="translate(0 6)" fill="#000" opacity=".18"/>
+    </g>
+    <g clip-path="url(#ny-clip-s4)">
+      <polygon points="34,28 72,28 222,228 184,228" transform="translate(0 6)" fill="#000" opacity=".18"/>
+    </g>
+    <g clip-path="url(#ny-clip-s2)">
+      <polygon points="34,28 72,28 222,228 184,228" transform="translate(0 6)" fill="#000" opacity=".16"/>
+    </g>
+    <polygon points="34,28 72,28 222,228 184,228" class="ny-s5"/>
   </g>
 </svg>

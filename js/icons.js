@@ -8,7 +8,7 @@ export const filledSvgIcon = (body) =>
     `<svg viewBox="0 0 24 24" fill="currentColor" data-filled="true">${body}</svg>`;
 
 export function renderNyaitterLogo(placement) {
-    const logo = logoSvg.replaceAll('ny-sh-', `ny-${placement}-sh-`).replaceAll('ny-clip', `ny-${placement}-clip`);
+    const logo = logoSvg.replaceAll('ny-clip-', `ny-${placement}-clip-`);
     return `<span class="nyaitter-logo-image" role="img" aria-label="Nyaitter">${logo}</span>`;
 }
 
