@@ -228,7 +228,6 @@ body[data-active-screen='call-screen'] #right-sidebar {
 .call-panel .mcs-prejoin .mcs-btn-primary {
     --mcs-accent: #08735b;
     --mcs-accent-hover: #06614e;
-    --mcs-on-accent: #fff;
     background: var(--mcs-accent);
     border-color: var(--mcs-accent);
     color: var(--mcs-on-accent);
@@ -242,7 +241,6 @@ body[data-active-screen='call-screen'] #right-sidebar {
 .call-panel[data-appearance='night'] .mcs-prejoin .mcs-btn-primary {
     --mcs-accent: #62e1c5;
     --mcs-accent-hover: #7ce9d1;
-    --mcs-on-accent: #12372e;
 }
 
 .mcs-prejoin-preview {
@@ -838,7 +836,6 @@ body[data-active-screen='call-screen'] #right-sidebar {
     --mcs-track: var(--call-shade);
     --mcs-border: var(--call-edge);
     --mcs-accent: var(--call-accent);
-    --mcs-on-accent: #12372e;
     --nui-bg: var(--call-surface);
     --nui-text: var(--call-text);
     --nui-border: var(--call-edge);
@@ -1187,7 +1184,6 @@ body[data-incoming-call] .nyaitter-toast:not(.is-call),
     --mcs-border: var(--call-glass-edge);
     --mcs-surface: var(--call-surface);
     --mcs-accent: var(--call-accent);
-    --mcs-on-accent: #12372e;
     background: var(--call-glass);
     color: var(--call-glass-text);
     border-color: var(--call-glass-edge);
@@ -1201,5 +1197,5 @@ body[data-incoming-call] .nyaitter-toast:not(.is-call),
 
 .call-panel[data-joined='true'][data-appearance='night'] .mcs-send:not(:disabled) {
     background: #62e1c5;
-    color: #12372e;
+    color: var(--mcs-on-accent);
 }

@@ -34,7 +34,8 @@ const me = {
         theme: 'light',
         
         home_tabs: ['foryou', 'following'],
-        color_theme: 'nyaitter',
+        color_theme: 'custom',
+        custom_colors: { primary_color: '#80e0d0', primary_hover_color: '#60cbb9' },
     },
 };
 
@@ -135,6 +136,9 @@ async function startClient(t) {
         const url = new URL(req.url, 'http://127.0.0.1');
         if (url.pathname.startsWith('/server/') || url.pathname === '/server') {
             return handleApi(req, res, url);
+        }
+        if (url.pathname === '/manifest.json') {
+            return json(res, { ...JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8')), api_url: '/server' });
         }
         const file = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
         const full = join(root, file);
@@ -245,11 +249,26 @@ test('dragging the minimized call overlay does not trigger PTR', {
     await page.evaluate(() => { location.hash = '#call/dm/demo'; });
     const joinButton = page.locator('[data-call-action="join-mic"]');
     await joinButton.waitFor({ state: 'visible', timeout: 15000 });
+    // Same real call controls that showed dark foreground on a custom accent.
+    await page.locator('.mcs-prejoin [data-call-action="settings"]').click();
+    const voice = page.locator('[data-call-settings]:visible [data-audio-mode="voice"]');
+    await voice.waitFor({ state: 'visible' });
+    assert.equal(await voice.evaluate(el => getComputedStyle(el).color), 'rgb(255, 255, 255)');
+    assert.equal(await voice.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(128, 224, 208)');
+    const appearance = page.locator('[data-call-appearance]:visible');
+    await appearance.selectOption('night');
+    assert.equal(await voice.evaluate(el => getComputedStyle(el).color), 'rgb(255, 255, 255)');
+    await appearance.selectOption('system');
+    await page.locator('[data-call-settings]:visible [data-call-action="close-settings"]').click();
     await joinButton.click();
     await page.waitForSelector('[data-joined="true"]', { timeout: 15000 });
     await page.locator('[data-window-action="minimize"]').click();
     const bar = page.locator('.call-floating-bar');
     await bar.waitFor({ state: 'visible', timeout: 10000 });
+    const callIcon = bar.locator('.call-floating-bar-icon');
+    assert.equal(await callIcon.evaluate(el => getComputedStyle(el).color), 'rgb(255, 255, 255)');
+    assert.equal(await callIcon.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(128, 224, 208)');
+    assert.equal(await callIcon.locator('svg').evaluate(el => getComputedStyle(el).stroke), 'rgb(255, 255, 255)');
 
     await page.evaluate(() => { location.hash = '#'; });
     await page.waitForSelector('.post', { timeout: 10000 });

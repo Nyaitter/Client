@@ -4,6 +4,7 @@
     /* 共通色設定 */
     --primary-color: #ff9900;
     --primary-hover-color: #e88b00;
+    --nui-on-accent: #fff;
     --like-color: #f91880;
     --star-color: #ffad1f;
     /* ライトモード(デフォルト)色設定 */

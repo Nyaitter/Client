@@ -160,7 +160,7 @@ body.advtheme-editing *:not(.advtheme-panel):not(.advtheme-panel *):not(.advthem
 .advtheme-edit-mode-button.is-active,
 .advtheme-panel .advtheme-edit-mode-button.is-active:hover {
     background: var(--primary-color);
-    color: var(--text-color);
+    color: var(--nui-on-accent);
     border-color: var(--primary-color);
 }
 

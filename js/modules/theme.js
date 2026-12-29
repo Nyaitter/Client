@@ -78,24 +78,6 @@ export function getNotificationsPerPage() {
     return isDataSaverEnabled() ? DATA_SAVER_NOTIFICATIONS_PER_PAGE : 30;
 }
 
-function relativeLuminance(hex) {
-    const value = String(hex || '').trim();
-    if (!HEX_COLOR_PATTERN.test(value)) return null;
-    const channels = [1, 3, 5].map((start) => parseInt(value.slice(start, start + 2), 16) / 255)
-        .map((channel) => (channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4));
-    return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
-}
-
-// アクセント色の上に置く文字色。明るいアクセントには濃い文字、暗いアクセントには白を返す。
-export function accentInkFor(hex) {
-    const luminance = relativeLuminance(hex);
-    if (luminance === null) return 'var(--d-text-color)';
-    const whiteContrast = 1.05 / (luminance + 0.05);
-    const inkLuminance = relativeLuminance('#0f1419');
-    const inkContrast = (luminance + 0.05) / (inkLuminance + 0.05);
-    return inkContrast >= whiteContrast ? 'var(--l-text-color)' : 'var(--d-text-color)';
-}
-
 export function normalizeColorTheme(value) {
     return ['nyaitter', 'nyax', 'custom'].includes(value)
         ? value
@@ -125,7 +107,6 @@ export function applyColorTheme(settings = {}) {
     for (const [key, cssVariable] of Object.entries(COLOR_THEME_CSS_VARIABLES)) {
         rootStyle.setProperty(cssVariable, palette[key]);
     }
-    rootStyle.setProperty('--mcs-accent-ink', accentInkFor(palette.primary_color));
     const themeColor = document.querySelector('meta[name="theme-color"]');
     if (themeColor) themeColor.content = palette.primary_color;
     return { colorTheme, palette };
