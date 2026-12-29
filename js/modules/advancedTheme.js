@@ -200,23 +200,6 @@ function setThemeBodyCache(id, theme) {
     }
 }
 
-// 高度なテーマの画面でのみ使うスタイルは、必要になった時点で読み込む。
-async function listStorageFiles() {
-    const files = [];
-    let offset = 0;
-    for (;;) {
-        const data = await client().uploads.getStorage({ limit: 1000, offset });
-        const payload = data?.data || data || {};
-        const page = Array.isArray(payload.files) ? payload.files : [];
-        files.push(...page);
-        // 索引ファイルが見つかった時点で止める。後ろのページは要らない。
-        if (page.some((file) => file?.name === INDEX_FILE_NAME)) break;
-        if (page.length < 1000) break;
-        offset += page.length;
-    }
-    return files;
-}
-
 async function readStorageText(key) {
     const response = await client().requestResponse('/uploads/download', {
         method: 'GET',
@@ -276,28 +259,46 @@ async function persistIndex() {
     indexKey = await writeStorageFile(INDEX_FILE_NAME, body, indexKey);
 }
 
-async function loadIndexFromStorage() {
-    const files = await listStorageFiles();
-    const indexFile = files.find((file) => file.name === INDEX_FILE_NAME);
-    indexState = emptyIndex();
-    indexKey = null;
-    if (!indexFile) return indexState;
-    try {
-        const parsed = JSON.parse(await readStorageText(indexFile.id));
-        indexKey = indexFile.id;
-        if (parsed && Array.isArray(parsed.themes)) {
-            indexState = {
-                activeId: typeof parsed.active_id === 'string' ? parsed.active_id : null,
-                themes: parsed.themes.filter((entry) => entry
-                    && typeof entry.id === 'string'
-                    && typeof entry.key === 'string'
-                    && typeof entry.title === 'string'),
-            };
-        }
-    } catch (_) {
-        indexState = emptyIndex();
-        indexKey = indexFile.id;
+async function findThemeIndex(owner) {
+    const read = async query => {
+        const result = await client().request('GET', '/uploads/storage', { query });
+        if (getCurrentUser()?.id !== owner) throw new Error(t('settings.advanced_theme.load_failed'));
+        return result?.data || result;
+    };
+    let page = await read({ lookup_name: INDEX_FILE_NAME });
+    if (page && Object.hasOwn(page, 'file')) return page.file;
+    // ファイル名検索に未対応の配信元では、返された先頭ページから続ける。
+    let offset = 0;
+    while (Array.isArray(page?.files) && Number.isSafeInteger(page.total_files) && page.total_files >= 0) {
+        const match = page.files.find(file => file?.name === INDEX_FILE_NAME);
+        if (match) return match;
+        offset += page.files.length;
+        if (offset >= page.total_files) return null;
+        if (!page.files.length) break;
+        page = await read({ limit: 1000, offset });
     }
+    throw new Error(t('settings.advanced_theme.load_failed'));
+}
+
+async function loadIndexFromStorage() {
+    const owner = getCurrentUser()?.id;
+    const file = await findThemeIndex(owner);
+    if (getCurrentUser()?.id !== owner) throw new Error(t('settings.advanced_theme.load_failed'));
+    let next = emptyIndex();
+    if (file !== null) {
+        if (!file?.id || file.name !== INDEX_FILE_NAME) throw new Error(t('settings.advanced_theme.load_failed'));
+        const parsed = JSON.parse(await readStorageText(file.id));
+        if (!Array.isArray(parsed?.themes) || getCurrentUser()?.id !== owner) {
+            throw new Error(t('settings.advanced_theme.load_failed'));
+        }
+        next = {
+            activeId: typeof parsed.active_id === 'string' ? parsed.active_id : null,
+            themes: parsed.themes.filter((entry) => entry && typeof entry.id === 'string'
+                && typeof entry.key === 'string' && typeof entry.title === 'string'),
+        };
+    }
+    indexState = next;
+    indexKey = file?.id ?? null;
     return indexState;
 }
 

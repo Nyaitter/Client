@@ -1,7 +1,9 @@
 import { getLanguage, languageName } from './i18n.js';
-import { getCurrentUser } from '../state.js';
+import { createBatchedRequest, getRequestScope, isCurrentRequestScope } from './requestBatch.js';
 
 const translationCache = new Map();
+const enqueueTranslation = createBatchedRequest();
+let cacheGeneration = 0;
 
 const PERSISTENT_CACHE_KEY = 'nyaitter-translation-cache-v5';
 const LEGACY_CACHE_KEYS = ['nyaitter-translation-cache', 'nyaitter-translation-cache-v2', 'nyaitter-translation-cache-v3', 'nyaitter-translation-cache-v4'];
@@ -101,15 +103,14 @@ function hashSourceText(source) {
     return pending;
 }
 
-async function buildTranslationCacheKey(source, sourceLanguage) {
-    const viewerId = Number(getCurrentUser()?.id);
-    const viewer = Number.isInteger(viewerId) && viewerId > 0 ? String(viewerId) : 'guest';
+async function buildTranslationCacheKey(source, sourceLanguage, viewer, targetLanguage) {
     const hash = await hashSourceText(source);
-    return `${viewer}\n${getLanguage()}\n${sourceLanguage || ''}\n${hash}`;
+    return `${viewer || 'guest'}\n${targetLanguage}\n${sourceLanguage || ''}\n${hash}`;
 }
 
 // ログアウト・アカウント切替時に翻訳キャッシュを消す。
 export function clearTranslationCache() {
+    cacheGeneration++;
     translationCache.clear();
     persistentEntries = null;
     for (const key of [PERSISTENT_CACHE_KEY, ...LEGACY_CACHE_KEYS]) {
@@ -142,26 +143,52 @@ export async function translateText(text, { sourceLanguage, persist = true } = {
     const source = String(text || '');
     if (!source.trim()) return null;
     const targetLanguage = getLanguage();
-    const cacheKey = await buildTranslationCacheKey(source, sourceLanguage);
-    if (translationCache.has(cacheKey)) return translationCache.get(cacheKey);
+    const scope = getRequestScope();
+    if (!scope.viewer || !scope.client) return null;
+    const generation = cacheGeneration;
+    const current = () => isCurrentRequestScope(scope) && generation === cacheGeneration
+        && getLanguage() === targetLanguage;
+    const cacheKey = await buildTranslationCacheKey(source, sourceLanguage, scope.viewer, targetLanguage);
+    const memoryKey = `${scope.id}\n${cacheKey}`;
+    if (!current()) return null;
+    if (translationCache.has(memoryKey)) {
+        const result = await translationCache.get(memoryKey);
+        return current() ? result : null;
+    }
     const cached = persist ? lookupPersistent(cacheKey) : null;
     if (cached) {
         const promise = Promise.resolve(cached);
-        setTranslationCache(cacheKey, promise);
+        setTranslationCache(memoryKey, promise);
         return promise;
     }
     const promise = (async () => {
-        let data = null;
+        let data;
         try {
-            data = await globalThis.NyaitterClientInstance.translate.translate({
-                text: source,
-                targetLanguage,
-                ...(sourceLanguage ? { sourceLanguage } : {}),
+            const language = { targetLanguage, ...(sourceLanguage ? { sourceLanguage } : {}) };
+            data = await enqueueTranslation(scope, [generation, targetLanguage, sourceLanguage || ''], source, async texts => {
+                if (!current()) return texts.map(() => null);
+                const api = scope.client?.translate;
+                const single = () => Promise.all(texts.map(async text => {
+                    if (!current()) return null;
+                    try { return await api.translate({ text, ...language }); }
+                    catch { return null; }
+                }));
+                if (texts.length === 1 || !api?.translateMany) return single();
+                try {
+                    const result = await api.translateMany({ texts, ...language });
+                    if (Array.isArray(result?.translations) && result.translations.length === texts.length) {
+                        return result.translations;
+                    }
+                } catch (error) {
+                    // 混雑やレート制限時に件数分の再通信を増やさない。
+                    if (![400, 404, 405, 501].includes(error?.status)) throw error;
+                }
+                return single();
             });
         } catch {
             return null;
         }
-        if (!data || typeof data.translated_text !== 'string') return null;
+        if (!current() || !data || typeof data.translated_text !== 'string') return null;
         const result = {
             translatedText: data.translated_text,
             sourceLanguage: data.source_language || sourceLanguage || null,
@@ -169,6 +196,8 @@ export async function translateText(text, { sourceLanguage, persist = true } = {
         if (persist) storePersistent(cacheKey, result);
         return result;
     })();
-    setTranslationCache(cacheKey, promise);
-    return promise;
+    setTranslationCache(memoryKey, promise);
+    const result = await promise;
+    if (!result && translationCache.get(memoryKey) === promise) translationCache.delete(memoryKey);
+    return current() ? result : null;
 }

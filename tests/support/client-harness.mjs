@@ -73,6 +73,7 @@ export async function openClient({
     posts = [],
     urlCardDelay = 0,
     onApi = null,
+    setupContext = null,
     initialHash = '',
     reducedMotion = 'reduce',
 } = {}) {
@@ -93,6 +94,7 @@ export async function openClient({
         serviceWorkers: 'block',
         reducedMotion,
     });
+    await setupContext?.(context);
     const page = await context.newPage();
     page.setDefaultTimeout(15000);
     const account = {

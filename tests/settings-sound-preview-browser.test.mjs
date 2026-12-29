@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { routeSoundPack } from './support/sound-pack.mjs';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, join } from 'node:path';
@@ -53,6 +54,7 @@ async function openSettings(t, mobile) {
         locale: 'ja',
         serviceWorkers: 'block',
     });
+    await routeSoundPack(page.context());
     page.setDefaultTimeout(10_000);
     const failures = [];
     page.on('response', (response) => {

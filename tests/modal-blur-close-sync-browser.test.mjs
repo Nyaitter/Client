@@ -86,7 +86,8 @@ test('Closing a modal releases its backdrop blur together with the close animati
             };
         };
         openPostModal();
-        await wait(700);
+        await new Promise(resolve => requestAnimationFrame(resolve));
+        await Promise.allSettled([...overlay.getAnimations(), ...content.getAnimations()].map(a => a.finished));
         const opened = sample();
         closePostModal();
         // 閉じる動きを途中の時刻で止めて測る。負荷で描画が遅れても同じ瞬間を見られる。
@@ -204,7 +205,8 @@ test('A removed dynamic modal still finishes its close animation without blockin
             blur: getComputedStyle(overlay).backdropFilter,
             hitInModal: overlay.contains(document.elementFromPoint(6, 6)),
         };
-        await wait(900);
+        const deadline = performance.now() + 3000;
+        while (overlay.isConnected && performance.now() < deadline) await wait(20);
         return { mid, connectedAfter: overlay.isConnected };
     });
     assert.ok(!result.missing, 'poll modal opened');

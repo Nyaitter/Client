@@ -558,16 +558,22 @@ function setMore(panel, open) {
     else if (menu.contains(document.activeElement)) opener.focus({ preventScroll: true });
 }
 
+function rejoinState(session) {
+    if (session.reconnecting || (!session.joined && session.rejoinPromise)) return 'reconnecting';
+    return session.everJoined && !session.joined ? 'disconnected' : null;
+}
+
 function updateHeader(record) {
     const current = record.session;
     if (!current) return;
     const connected = [...current.peers.values()].some(peer => peer.pc.connectionState === 'connected');
-    const state = current.reconnecting || [...current.peers.values()].some(peer => peer.recovery.recovering) ? 'reconnecting' : connected ? 'connected' : current.peers.size ? 'connecting_media' : 'title_fallback';
+    const recovery = rejoinState(current);
+    const state = recovery || ([...current.peers.values()].some(peer => peer.recovery.recovering) ? 'reconnecting' : connected ? 'connected' : current.peers.size ? 'connecting_media' : 'title_fallback');
     if (connected && !current.connectedAt) current.connectedAt = Date.now();
     if (current.connectedAt && !current.peers.size && !current.reconnecting) current.connectedAt = null;
     record.panel.dataset.connection = state;
     const label = record.panel.querySelector('[data-call-connection]');
-    const text = current.quiet ? t('call.quiet_state') : t('call.' + state);
+    const text = current.quiet && !recovery ? t('call.quiet_state') : t('call.' + state);
     if (label.textContent !== text) label.textContent = text;
     const timer = record.panel.querySelector('[data-call-timer]');
     timer.textContent = current.connectedAt ? durationText(Math.floor((Date.now() - current.connectedAt) / 1000)) : '';
@@ -749,7 +755,8 @@ const callRouteFor = record => `#call/${record.session?.kind === 'stage' ? 'stag
 function callBarStatusText(record) {
     const session = record.session;
     if (!session) return '';
-    if (session.reconnecting) return t('call.reconnecting');
+    const recovery = rejoinState(session);
+    if (recovery) return t('call.' + recovery);
     if (session.waitingForOther) return t('call.waiting_for_other');
     return `${t('dm.call_active')}・${t('callview.count_people', { count: session.roster.length })}`;
 }
@@ -1281,10 +1288,16 @@ async function rejoinRecord(record) {
         sendState(record);
         status(record, '');
     })();
+    updateHeader(record);
+    syncCallBar(record);
     try {
         await session.rejoinPromise;
     } finally {
         session.rejoinPromise = null;
+        if (record.session === session) {
+            updateHeader(record);
+            syncCallBar(record);
+        }
     }
 }
 
@@ -2360,6 +2373,7 @@ export function callConnectionInterrupted() {
         }
         if (session.joined || session.watching || session.everJoined || session.rejoinPromise || session.wasJoining) {
             session.reconnecting = true;
+            updateHeader(record);
             status(record, t('call.reconnecting'));
         }
     }

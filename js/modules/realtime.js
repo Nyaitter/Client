@@ -56,6 +56,7 @@ import { tryOpenQuickSpaceDetail } from './quickspaceBridge.js';
 import { isDataSaverEnabled } from './theme.js';
 import {
     queueRealtimeTimelineUpdate,
+    expireNavigationPages,
     markRealtimeForyouNewArrival,
     activateDisplayedPostIndex,
     registerDisplayedPostElement,
@@ -184,6 +185,7 @@ function ensurePostVisibilityTracking() {
 export function markRealtimeSummaryFresh() {
     const user = getCurrentUser();
     if (!user) return;
+    summaryRevision++;
     user.nav_summary_fetched_recently = true;
     if (getRealtimeSummaryFreshTimer()) {
         clearTimeout(getRealtimeSummaryFreshTimer());
@@ -197,16 +199,23 @@ export function markRealtimeSummaryFresh() {
     );
 }
 
+let summaryRevision = 0;
+let pendingSummary = null;
+
 export async function refreshNavSummaryFallback() {
     const user = getCurrentUser();
-    if (!user) return;
-    let summary = null;
+    if (!user || pendingSummary?.user === user) return;
+    const request = { user, revision: summaryRevision };
+    pendingSummary = request;
+    let summary;
     try {
         summary = await globalThis.NyaitterClientInstance.ui.getSummary();
     } catch {
         return;
+    } finally {
+        if (pendingSummary === request) pendingSummary = null;
     }
-    if (!summary || !getCurrentUser()) return;
+    if (!summary || getCurrentUser() !== user || request.revision !== summaryRevision) return;
     getCurrentUser().notification_unread_count = Number(
         summary.notification_unread_count || 0,
     );
@@ -439,6 +448,7 @@ export function handleRealtimeEvent(event) {
     }
 
     if (event.type === 'post_updated') {
+        expireNavigationPages();
         if (postEditEchoes.receive(event, user, globalThis.NyaitterClientInstance)) return;
         void loadPostsModule()
             .then((module) => getCurrentUser() === user && module.refreshDisplayedPost?.(event.post_id))
@@ -632,7 +642,7 @@ export function subscribeToChanges() {
         return;
     }
     setRealtimeShouldReconnect(true);
-    connectRealtimeSocket();
+    if (!getRealtimeReconnectTimer()) connectRealtimeSocket();
 }
 
 export function unsubscribeFromChanges() {

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { routeSoundPack } from './support/sound-pack.mjs';
 import { once } from 'node:events';
 import { existsSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -93,6 +94,7 @@ async function openGroup(t, { ringing = false, roster = selfRoster, active = fal
     t.after(() => browser.close());
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'ja-JP' });
     t.after(() => context.close());
+    await routeSoundPack(context);
     await context.grantPermissions(['microphone', 'camera'], { origin });
     await context.addInitScript(() => {
         window.__audio = [];
@@ -108,6 +110,8 @@ async function openGroup(t, { ringing = false, roster = selfRoster, active = fal
         };
     });
     let socket = null;
+    let rejectNextJoin = false;
+    let acceptedJoins = 0;
     await context.routeWebSocket(/\/realtime/, (ws) => {
         socket = ws;
         ws.onMessage((raw) => {
@@ -115,6 +119,12 @@ async function openGroup(t, { ringing = false, roster = selfRoster, active = fal
             try { msg = JSON.parse(String(raw)); } catch { return; }
             if (msg.type === 'ping') ws.send(JSON.stringify({ type: 'pong' }));
             else if (msg.type === 'call:join') {
+                if (rejectNextJoin) {
+                    rejectNextJoin = false;
+                    ws.send(JSON.stringify({ type: 'call:error', room: 'dm:g1', request_id: msg.request_id, message: 'Join rejected' }));
+                    return;
+                }
+                acceptedJoins++;
                 ws.send(JSON.stringify({
                     type: 'call:joined',
                     room: 'dm:g1',
@@ -143,6 +153,11 @@ async function openGroup(t, { ringing = false, roster = selfRoster, active = fal
     await page.waitForSelector('[data-joined="true"]', { timeout: 15000 });
     return {
         page,
+        acceptedJoins: () => acceptedJoins,
+        disconnectAndRejectNextJoin() {
+            rejectNextJoin = true;
+            socket.close({ code: 1012, reason: 'Restart' });
+        },
         send(event) { socket.send(JSON.stringify({ room: 'dm:g1', ...event })); },
         audio: () => page.evaluate(() => window.__audio.map((item) => item.kind)),
     };
@@ -183,4 +198,28 @@ test('すでに他の参加者がいるグループ通話へ参加してもコ�
     const call = await openGroup(t, { ringing: false, roster: withOther, active: true, joinExisting: true });
     await call.page.waitForTimeout(1500);
     assert.deepEqual(await call.audio(), []);
+});
+
+test('再参加に失敗した通話はヘッダーと縮小バーで切断を示し、再試行で復帰する', { timeout: 90000 }, async (t) => {
+    const call = await openGroup(t, { active: true, joinExisting: true, roster: withOther });
+    const { page } = call;
+    call.disconnectAndRejectNextJoin();
+    const retry = page.locator('[data-call-action="join-retry"]');
+    await retry.waitFor({ state: 'visible' });
+    const failedLabel = await page.locator('[data-call-status]').textContent();
+    assert.equal(failedLabel, '接続が切れました。再接続してください。');
+    assert.equal(await page.locator('[data-call-connection]').textContent(), failedLabel);
+    await page.evaluate(() => { location.hash = '#dm/g1'; });
+    const bar = page.locator('[data-call-bar-status]');
+    await bar.waitFor({ state: 'visible' });
+    assert.equal(await bar.textContent(), failedLabel);
+    await page.locator('[data-call-bar-action="return"]').click();
+    await retry.click();
+    await retry.waitFor({ state: 'hidden' });
+    await page.waitForFunction(() => {
+        const panel = document.querySelector('[data-call-connection]')?.closest('[data-connection]');
+        return panel?.dataset.joined === 'true' && !['disconnected', 'reconnecting'].includes(panel.dataset.connection);
+    });
+    assert.equal(call.acceptedJoins(), 2);
+    assert.notEqual(await page.locator('[data-call-connection]').textContent(), failedLabel);
 });

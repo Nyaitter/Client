@@ -15,6 +15,7 @@ import { beginReactionSearchMutation } from './reactionSearchCache.js';
 import { updateCachedPost, deleteCachedPost } from './cacheIndex.js';
 import { router } from '../router.js';
 import { whenVisible } from './translate.js';
+import { createBatchedRequest, getRequestScope, isCurrentRequestScope } from './requestBatch.js';
 import {
     escapeHTML,
     copyTextToClipboard,
@@ -555,6 +556,7 @@ export function openReplyControlModal(post, onUpdated = null) {
 
 const communityNoteCache = new Map();
 const communityNoteRequests = new Map();
+const enqueueCommunityNote = createBatchedRequest();
 const COMMUNITY_NOTE_CACHE_TTL_MS = 60_000;
 const communityNoteLazyPending = new WeakMap();
 
@@ -597,33 +599,59 @@ async function getCommunityNoteReasonLabel(code) {
 }
 
 function fetchCommunityNotes(postId, { force = false } = {}) {
+    const scope = getRequestScope();
+    if (!scope.viewer || !scope.client?.notes) return Promise.resolve({ data: null, error: null });
+    const key = `${scope.id}:${postId}`;
     if (!force) {
-        const hit = communityNoteCache.get(postId);
+        const pending = communityNoteRequests.get(key);
+        if (pending) return pending;
+        const hit = communityNoteCache.get(key);
         if (hit && hit.expiresAt > Date.now()) {
             return Promise.resolve({ data: hit.data, error: null });
         }
-        const pending = communityNoteRequests.get(postId);
-        if (pending) return pending;
+    } else {
+        communityNoteCache.delete(key);
     }
-    const request = globalThis.NyaitterClientInstance.notes.list(postId).then(
+    const api = scope.client.notes;
+    const load = force ? api.list(postId) : enqueueCommunityNote(scope, 'notes', postId, async ids => {
+        const single = () => Promise.all(ids.map(async id => {
+            if (!isCurrentRequestScope(scope)) return null;
+            try { return await api.list(id); }
+            catch { return null; }
+        }));
+        if (ids.length === 1 || !api.listForPosts) return single();
+        try {
+            const response = await api.listForPosts(ids);
+            if (response?.notes_by_post && typeof response.notes_by_post === 'object') {
+                return ids.map(id => response.notes_by_post[id] ?? null);
+            }
+        } catch (error) {
+            if (![400, 404, 405, 501].includes(error?.status)) throw error;
+        }
+        return single();
+    });
+    const request = load.then(
         (data) => ({ data, error: null }),
         (error) => ({ data: null, error }),
     ).then((result) => {
+        if (!isCurrentRequestScope(scope) || communityNoteRequests.get(key) !== request) {
+            return { data: null, error: null };
+        }
         if (!result?.error && result?.data) {
-            if (communityNoteCache.size >= 500 && !communityNoteCache.has(postId)) {
+            if (communityNoteCache.size >= 500 && !communityNoteCache.has(key)) {
                 communityNoteCache.delete(communityNoteCache.keys().next().value);
             }
-            communityNoteCache.set(postId, {
+            communityNoteCache.set(key, {
                 data: result.data,
                 expiresAt: Date.now() + COMMUNITY_NOTE_CACHE_TTL_MS,
             });
         }
         return result;
     });
-    communityNoteRequests.set(postId, request);
+    communityNoteRequests.set(key, request);
     request.then(
-        () => { if (communityNoteRequests.get(postId) === request) communityNoteRequests.delete(postId); },
-        () => { if (communityNoteRequests.get(postId) === request) communityNoteRequests.delete(postId); },
+        () => { if (communityNoteRequests.get(key) === request) communityNoteRequests.delete(key); },
+        () => { if (communityNoteRequests.get(key) === request) communityNoteRequests.delete(key); },
     );
     return request;
 }
@@ -635,7 +663,7 @@ function deferCommunityNoteCard(post, postBody, postId) {
     whenVisible(postBody, () => {
         if (communityNoteLazyPending.get(postBody) !== postId) return;
         communityNoteLazyPending.delete(postBody);
-        void renderCommunityNoteCard(post, postBody, { immediate: true });
+        if (postBody.isConnected) void renderCommunityNoteCard(post, postBody, { immediate: true });
     });
 }
 
@@ -654,6 +682,7 @@ export async function renderCommunityNoteCard(post, postBody, { immediate = fals
     }
 
     try {
+        const scope = getRequestScope();
         // posts レスポンスに集約済みのノートがあれば個別取得しない。
         // force 時 (ノート作成・評価直後の再描画) は最新を取り直す。
         let data;
@@ -667,6 +696,7 @@ export async function renderCommunityNoteCard(post, postBody, { immediate = fals
             if (result.error || !result.data) return;
             data = result.data;
         }
+        if (!isCurrentRequestScope(scope) || getCurrentUser()?.settings?.show_community_notes === false) return;
         const notes = Array.isArray(data?.notes) ? data.notes : [];
         const note =
             notes.find((n) => String(n?.status) === 'public') || notes[0];

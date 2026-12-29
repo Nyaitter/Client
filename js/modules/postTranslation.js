@@ -1,16 +1,18 @@
 import { postTextWithoutUrlAttachments } from '../utils/urlAttachment.js';
 import { t, getLanguage } from './i18n.js';
 import { languageDisplayName, sameLanguage, translateText } from './translateText.js';
+import { autoTranslateEnabled } from './translate.js';
 import { renderNyarkDown } from './nyarkdown.js';
 
 import { connectPostAnimation, disconnectPostAnimation } from './posts.js';
 
 export function setupPostTranslationNow(post, postBody, userCache) {
+    if (!autoTranslateEnabled() || !postBody.isConnected) return;
     const maskTextEl = postBody.querySelector('.post-mask-alert-text');
     const maskReason = typeof post.mask_reason === 'string' ? post.mask_reason.trim() : '';
     if (maskReason && maskTextEl) {
         translateText(maskReason).then((result) => {
-            if (!result || !maskTextEl.isConnected) return;
+            if (!result || !maskTextEl.isConnected || !autoTranslateEnabled()) return;
             if (!result.sourceLanguage || sameLanguage(result.sourceLanguage, getLanguage())) return;
             if (result.translatedText === maskReason) return;
             maskTextEl.textContent = result.translatedText;
@@ -22,7 +24,7 @@ export function setupPostTranslationNow(post, postBody, userCache) {
     const text = postTextWithoutUrlAttachments(post.content);
     if (!contentEl || !text) return;
     translateText(text).then((result) => {
-        if (!result || !contentEl.isConnected) return;
+        if (!result || !contentEl.isConnected || !autoTranslateEnabled()) return;
         if (!result.sourceLanguage || sameLanguage(result.sourceLanguage, getLanguage())) return;
         if (result.translatedText === text) return;
         const name = languageDisplayName(result.sourceLanguage);

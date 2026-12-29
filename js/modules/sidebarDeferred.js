@@ -35,7 +35,13 @@ let lastRightSidebarLinksHTML = null;
 let lastRecommendationsHTML = null;
 let lastRecommendationsViewer = null;
 
+const hiddenSidebar = window.matchMedia('(max-width: 880px)');
+hiddenSidebar.addEventListener('change', () => {
+    if (!hiddenSidebar.matches) void loadRightSidebar();
+});
+
 export async function loadRightSidebar() {
+    if (hiddenSidebar.matches) return;
     if (DOM.rightSidebar.searchWidget) {
         // 検索画面では本文側の検索欄と重なるため、サイドバーの検索欄は出さない。
         // 出し分けが変わるときだけ作り直し、入力中の欄は壊さない。

@@ -150,12 +150,22 @@ for (const mobile of [false, true]) {
         });
         typed.resolve();
         await card.getByText('Preview /typed').waitFor();
-        const position = await card.evaluate(block => {
+        const position = await editor.evaluate(element => {
+            const block = element.querySelector('.markdown-url-attachment');
+            const selection = getSelection();
+            const inside = element.contains(selection.anchorNode);
             const range = document.createRange();
-            range.selectNodeContents(block.parentElement);
-            range.setEnd(getSelection().anchorNode, getSelection().anchorOffset);
-            return { source: block.dataset.attachSource, caret: range.toString().replaceAll('\u200B', '') };
+            range.selectNodeContents(element);
+            if (inside) range.setEnd(selection.anchorNode, selection.anchorOffset);
+            return {
+                source: block?.dataset.attachSource,
+                caret: inside ? range.toString().replaceAll('\u200B', '') : null,
+                collapsed: selection.isCollapsed,
+                inside,
+            };
         });
+        assert.equal(position.inside, true);
+        assert.equal(position.collapsed, true);
         assert.equal(position.caret, (base + '/typed').slice(0, 12));
         assert.equal(getUrlAttachments(position.source)[0].url, base + '/typed');
 

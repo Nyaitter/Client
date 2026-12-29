@@ -38,6 +38,8 @@ async function loadPlaywright() {
 }
 
 function findChromeExecutable() {
+    const configured = process.env.NYAITTER_CHROMIUM_PATH || process.env.CHROME_PATH;
+    if (configured) return configured;
     for (const p of ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser']) {
         if (existsSync(p)) return p;
     }

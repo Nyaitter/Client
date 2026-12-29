@@ -63,6 +63,11 @@ async function runStartupSmoke({ url, disconnect, timeoutMs = 30_000 }) {
     });
     try {
         const context = await browser.newContext({ ignoreHTTPSErrors: true });
+        // 固定版CSSは本物のバイト列で整合性チェックも通す。
+        await context.route('https://cdn.jsdelivr.net/npm/emojione@4.0.0/extras/css/emojione.min.css', route =>
+            route.fulfill({ path: join(root, 'tests/fixtures/emojione-4.0.0.min.css'), contentType: 'text/css' }));
+        await context.route('https://fonts.googleapis.com/css2?*', route =>
+            route.fulfill({ contentType: 'text/css', body: '' }));
         const page = await context.newPage();
         const consoleErrors = [];
         page.on('console', message => {

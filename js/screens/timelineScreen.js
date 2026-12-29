@@ -10,6 +10,7 @@ import {
 } from '../state.js';
 import {
     getTimelinePageCache,
+    isFreshNavigationPage,
     updateRealtimeTimelineIndicator,
     clearRealtimeTimelineUpdate,
     timelineStreamForTab,
@@ -309,7 +310,7 @@ async function renderOfflineTimeline(viewerId, key, isCurrent) {
 
 export async function switchTimelineTab(
     tab,
-    { forceRefresh = false, resetScroll = false, returningToTimeline = false } = {},
+    { forceRefresh = false, resetScroll = false, returningToTimeline = false, resumeTimeline = false } = {},
 ) {
     if (tab === 'following' && !getCurrentUser()) return;
     const signal = getActiveScreenContext()?.signal;
@@ -400,6 +401,7 @@ export async function switchTimelineTab(
         listId,
         mode: groupMode,
         pageCache,
+        resumeTimeline: resumeTimeline && !forceRefresh && renderKey === renderedTimelineKey && isFreshNavigationPage(pageCache),
         signal,
         isCurrent,
         onTimelineHead: (page) => {
@@ -567,7 +569,7 @@ export async function showMainScreen(showScreenFn) {
     }
 
     if (!screenSignal?.aborted) {
-        await switchTimelineTab(getCurrentTimelineTab(), { returningToTimeline });
+        await switchTimelineTab(getCurrentTimelineTab(), { returningToTimeline, resumeTimeline: true });
         showLoading(false);
     }
 }

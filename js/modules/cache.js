@@ -1,3 +1,4 @@
+import { createNavigationPageFreshness } from './navigationPageFreshness.js';
 import { clearOfflineTimelineViewer } from './offlineTimeline.js';
 import { updateRankAvatarUser, syncRankAvatarSession } from './rankAvatarIntegration.js';
 import {
@@ -19,6 +20,11 @@ export const MAX_PROFILE_POST_PAGE_CACHES = 150;
 export const MAX_AUXILIARY_PAGE_CACHES = 250;
 export const MAX_SCREEN_DATA_CACHES = 250;
 export const PAGE_CACHE_STORAGE_KEY = 'nyaitter_page_cache';
+
+const navigationPages = createNavigationPageFreshness();
+export const expireNavigationPages = navigationPages.reset;
+export const isFreshNavigationPage = navigationPages.fresh;
+globalThis.document?.addEventListener?.('current-user-change', expireNavigationPages);
 
 export const timelinePageCaches = new Map();
 export const profilePostPageCaches = new Map();
@@ -470,6 +476,7 @@ export function savePostPageCache(pageCache, pageNumber, payload) {
     const knownType = pageCacheType.get(pageCache);
     if (knownType) flagPersistType(knownType);
     pageCache.pages.set(pageNumber, payload);
+    if (knownType === 'timeline' || knownType === 'profile') navigationPages.received(pageCache, pageNumber, payload);
     // Bound per-cache depth: scroll restoration replays at most 30 pages,
     // so keeping the first 50 pages preserves restore behavior while long
     // scroll sessions no longer grow this map (and the sessionStorage
@@ -597,7 +604,9 @@ export async function clearAccountLocalState(userId) {
 }
 
 export function invalidateTimelinePageCache() {
-    const pageKey = getTimelinePageCacheKey();
+    expireNavigationPages();
+    // ミュートやブロックを設定した画面ではなく、ホームの一覧を破棄する。
+    const pageKey = `${getCurrentUser()?.id ?? 'guest'}:#`;
     const newTabCache = () => {
         const created = { pages: new Map() };
         pageCacheType.set(created, 'timeline');
@@ -628,7 +637,7 @@ export function invalidateTimelinePageCache() {
     persistPageCaches();
 }
 
-export function invalidateUserProfilePageCaches(userId) {
+export function invalidateUserProfilePageCaches(userId, { retainFreshPosts = false } = {}) {
     const normalizedUserId = Number(userId);
     if (!Number.isInteger(normalizedUserId) || normalizedUserId < 0)
         return;
@@ -636,6 +645,8 @@ export function invalidateUserProfilePageCaches(userId) {
     let changed = false;
     for (const key of profilePostPageCaches.keys()) {
         if (key.includes(`:profile:${normalizedUserId}:`)) {
+            if (retainFreshPosts && key.startsWith(`${getCurrentUser()?.id}:profile:${normalizedUserId}:posts_only:`) &&
+                navigationPages.fresh(profilePostPageCaches.get(key))) continue;
             profilePostPageCaches.delete(key);
             changed = true;
         }
@@ -679,7 +690,7 @@ export function invalidateScreenCachesForRoute(hash) {
     } else if (normalizedHash.startsWith('#profile/')) {
         const userId = parseInt(normalizedHash.substring(9), 10);
         if (Number.isInteger(userId) && userId >= 0) {
-            invalidateUserProfilePageCaches(userId);
+            invalidateUserProfilePageCaches(userId, { retainFreshPosts: Boolean(getCurrentUser()) });
             deleteMatching(userPageCaches, `:profile-users:${userId}:`);
             getPublicProfileCache().delete(getPublicProfileCacheKey(userId));
         }
@@ -693,7 +704,14 @@ export function invalidateScreenCachesForRoute(hash) {
     } else {
         const route = resolveRoute(normalizedHash, getCurrentUser());
         if (!route || route.name === 'main') {
-            invalidateTimelinePageCache();
+            const cache = timelinePageCaches.get(getTimelinePageCacheKey());
+            for (const [tab, pages] of cache?.timelines || []) {
+                const simpleFeed = ['foryou', 'all', 'announce', 'following'].includes(tab) || tab.startsWith('following:');
+                if (getCurrentUser() && simpleFeed && navigationPages.fresh(pages)) continue;
+                cache.timelines.delete(tab);
+                flagPersistType('timeline');
+                changed = true;
+            }
         }
     }
     if (changed) {

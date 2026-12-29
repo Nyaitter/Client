@@ -4,6 +4,7 @@ import { t } from './i18n.js';
 
 import {
     getAllUsersCache,
+    getCurrentUser,
     getCurrentPagination,
     setCurrentPagination,
 } from '../state.js';
@@ -34,6 +35,7 @@ export function privateSectionNoticeHtml(messageKey) {
 }
 
 let paginationObserver = null;
+const renderedPages = new WeakMap();
 export let currentRouterGeneration = 0;
 export function incrementRouterGeneration() {
     paginationObserver?.disconnect();
@@ -332,7 +334,15 @@ export async function loadPostsWithPagination(container, type, options = {}) {
     const advertisingStatePromise = loadAdvertisingState();
     // 同じコンテナ要素で再入される（タイムラインのタブ切替・プロフィールのタブ切替・forceRefresh）ため、
     // 描画済みIDはここで必ずリセットする。残すと既出IDが無言に落ち続けて投稿が消える。
-    container._renderedPostIds = new Set();
+    const saved = options.resumeTimeline && renderedPages.get(container);
+    const resume = saved && saved.cache === postPageCache && saved.head === postPageCache.pages.get(0)
+        && saved.first?.isConnected && saved.first.parentElement === container
+        && saved.ids === container._renderedPostIds && saved.locale === document.documentElement.lang
+        && saved.settings === getCurrentUser()?.settings && saved.viewer === getCurrentUser();
+    if (!resume) {
+        renderedPages.delete(container);
+        container._renderedPostIds = new Set();
+    }
     container.classList.add('post-list');
     let nextCursor = null;
 
@@ -477,6 +487,15 @@ export async function loadPostsWithPagination(container, type, options = {}) {
                     ? t('pagination.all_posts_loaded')
                     : t(options.scopedQuery ? 'pagination.empty_search' : emptyMessages[key]);
             }
+            if (type === 'timeline') {
+                renderedPages.set(container, {
+                    cache: postPageCache, head: postPageCache.pages.get(0), ids: container._renderedPostIds,
+                    first: container.querySelector(':scope > .post'), locale: document.documentElement.lang,
+                    settings: getCurrentUser()?.settings, viewer: getCurrentUser(), page: pagination.page,
+                    hasMore: hasMoreItems, cursor: nextCursor, label: hasMoreItems ? '' : trigger.textContent,
+                    adCount: (await advertisingStatePromise).count,
+                });
+            }
             return true;
         } catch (error) {
             if (!isActive()) return false;
@@ -501,6 +520,16 @@ export async function loadPostsWithPagination(container, type, options = {}) {
             }
             return false;
         }
+    }
+
+    if (resume) {
+        pagination.page = saved.page;
+        pagination.hasMore = saved.hasMore;
+        nextCursor = saved.cursor;
+        trigger.textContent = saved.label;
+        (await advertisingStatePromise).count = saved.adCount;
+        if (!pagination.hasMore) disconnect();
+        return { loadMore, isActive, disconnect };
     }
 
     const loadedFirstPage = await loadMore({ cachedOnly: Boolean(options.cachedOnly) });

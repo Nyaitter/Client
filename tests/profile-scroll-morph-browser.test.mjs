@@ -575,9 +575,11 @@ function searchRequest(page, condition) {
             await checkbox.press('Space');
             assert.equal(await checkbox.isChecked(), true);
             await page.waitForFunction(() => document.querySelector('.advanced-search-editor .nui-toggle-track').matches(':has(+ .nui-toggle-label)'), null, { timeout: 1000 });
-            await page.waitForTimeout(250);
+            await page.waitForFunction(color => {
+                const track = document.querySelector('.advanced-search-editor .nui-toggle-track');
+                return track && getComputedStyle(track).backgroundColor === color;
+            }, accent);
             assert.equal(await authorSheet.locator('#advanced-search-editor-title').innerText(), '投稿者を除く');
-            assert.equal(await authorSheet.locator('.nui-toggle-track').evaluate(el => getComputedStyle(el).backgroundColor), accent);
             await page.keyboard.press('Escape');
             await authorSheet.waitFor({ state: 'detached' });
             await dialog.locator('[data-edit="keywords"]').click();
@@ -592,6 +594,7 @@ function searchRequest(page, condition) {
             }, accent, { timeout: 3000 });
             await page.keyboard.press('Escape');
             await keywordSheet.waitFor({ state: 'detached' });
+            await page.waitForFunction(() => history.state?.nyaitterModal === 'advanced-search');
 
             for (const [route, filter] of [['bookmarks', 'bookmarked'], ['likes', 'liked']]) {
                 await page.goto(origin + `/?view=${route}#${route}`);

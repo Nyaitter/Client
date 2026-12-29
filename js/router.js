@@ -209,8 +209,7 @@ async function navigateRoute(generation) {
         return;
     }
 
-    // 戻る・進むで戻ったときだけ移動先のキャッシュとスクロール位置を
-    // 保持し、それ以外の画面移動では読み直させる。
+    // 通常の移動では、再利用できない一覧だけを読み直す。
     const isTraversalNavigation = isHistoryTraversalNavigation();
     if (!isTraversalNavigation) {
         invalidateScreenCachesForRoute(hash);
