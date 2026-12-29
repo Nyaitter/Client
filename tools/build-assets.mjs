@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, readdirSync, s
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import bundles, { compatibilityStylesheets } from './stylesheetBundles.mjs';
+import { writeClientVersions } from './clientVersions.mjs';
 
 process.chdir(fileURLToPath(new URL('../', import.meta.url)));
 const siblingEsbuild = '../Nyaitter_Nyaitter/node_modules/.bin/esbuild';
@@ -164,4 +165,5 @@ for (const list of cssByBundle.values()) {
     list.sort((a, b) => statSync(`css/${b}`).mtimeMs - statSync(`css/${a}`).mtimeMs);
     for (const file of list.slice(RETAIN_PREVIOUS_BUILDS)) unlinkSync(`css/${file}`);
 }
+writeClientVersions(process.cwd());
 console.table(sizes);

@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -7,8 +6,6 @@ import vm from 'node:vm';
 
 const ROOT = new URL('..', import.meta.url).pathname;
 const swSource = await readFile(join(ROOT, 'sw.js'), 'utf8');
-
-const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
 function loadServiceWorker() {
     const listeners = new Map();
@@ -40,6 +37,7 @@ function loadServiceWorker() {
         ready: Promise.resolve(),
         apiUrl: (path) => new URL(path, 'https://api.client.test/').href,
         userFileEndpoint: '',
+        clientNap: 'nyantorusabu/Client',
     };
     vm.runInNewContext(swSource, sandbox, { filename: 'sw.js' });
     return Object.assign(sandbox, { listeners });
@@ -56,48 +54,72 @@ function fakeVersionCache(entries) {
     };
 }
 
-async function matchStored(sw, cache, relative, cacheName) {
-    sw.__cache = cache;
-    sw.__cacheName = cacheName;
-    sw.__relative = relative;
-    return vm.runInNewContext(
-        "matchStoredVersionFile(__cache, __cacheName, 'nyantorusabu/Client', 'version-1', __relative)",
-        sw,
-    );
+function fakeCaches(byName) {
+    return {
+        keys: async () => [...byName.keys()],
+        open: async (name) => {
+            if (!byName.has(name)) byName.set(name, fakeVersionCache({}));
+            return byName.get(name);
+        },
+    };
 }
 
-test('版キャッシュ内の翻訳 JSON がマニフェストのハッシュと違えば配信しない', async () => {
+const COMMIT = 'a'.repeat(40);
+
+test('版のファイルはキャッシュに無ければ CDN のコミット固定パスから取得し、版キャッシュへ入れる', async () => {
     const sw = loadServiceWorker();
-    const newPack = '{"post.note_reasons_positive":"参考になった点"}';
-    const oldPack = '{"post.note_rate_with_reason":"この理由で評価"}';
-    const manifest = JSON.stringify({ files: { 'langs/ja.json': sha256(newPack) } });
-    const cache = fakeVersionCache({ 'version-manifest.json': manifest, 'langs/ja.json': oldPack });
-    const response = await matchStored(sw, cache, 'langs/ja.json', 'nap-page:nyantorusabu/client:version-1');
-    assert.equal(response, null);
+    const byName = new Map();
+    const fetchCalls = [];
+    sw.caches = fakeCaches(byName);
+    sw.fetch = async (url) => {
+        fetchCalls.push(String(url));
+        return new Response('{"ok":true}', { status: 200, headers: { 'Content-Type': 'application/json' } });
+    };
+    sw.__url = new URL('https://client.test/langs/ja.json');
+    sw.__commit = COMMIT;
+    const first = await vm.runInNewContext('matchVersionResponse(__url, false, __commit)', sw);
+    const versionCache = `client-version:nyantorusabu/client:${COMMIT}`;
+    assert.deepEqual(fetchCalls, [`https://cdn.nyaitter.jp/nyantorusabu/client/${COMMIT}/langs/ja.json`]);
+    assert.equal(first.versionId, COMMIT);
+    assert.equal(await first.response.text(), '{"ok":true}');
+    assert.ok(byName.has(versionCache));
+    const second = await vm.runInNewContext('matchVersionResponse(__url, false, __commit)', sw);
+    assert.equal(fetchCalls.length, 1);
+    assert.equal(await second.response.text(), '{"ok":true}');
 });
 
-test('版キャッシュ内の翻訳 JSON がマニフェストのハッシュと一致すれば配信する', async () => {
+test('版キャッシュに格納済みのファイルは CDN に取りに行かずそのまま返す', async () => {
     const sw = loadServiceWorker();
-    const newPack = '{"post.note_reasons_positive":"参考になった点"}';
-    const manifest = JSON.stringify({ files: { 'langs/ja.json': sha256(newPack) } });
-    const cache = fakeVersionCache({ 'version-manifest.json': manifest, 'langs/ja.json': newPack });
-    const response = await matchStored(sw, cache, 'langs/ja.json', 'nap-page:nyantorusabu/client:version-1');
-    assert.ok(response);
-    assert.equal(await response.text(), newPack);
+    const byName = new Map();
+    sw.caches = fakeCaches(byName);
+    byName.set(`client-version:nyantorusabu/client:${COMMIT}`, fakeVersionCache({ 'index.html': '<html>cached</html>' }));
+    sw.fetch = async () => { throw new Error('unexpected network fetch'); };
+    sw.__url = new URL('https://client.test/some/path');
+    sw.__commit = COMMIT;
+    const result = await vm.runInNewContext('matchVersionResponse(__url, true, __commit)', sw);
+    assert.equal(await result.response.text(), '<html>cached</html>');
+    assert.equal(result.versionId, COMMIT);
 });
 
-test('JS の照合と、画像など対象外ファイルの扱いは変わらない', async () => {
+test('版の指定がコミットでなければ版キャッシュも CDN も使わない', async () => {
     const sw = loadServiceWorker();
-    const newJs = 'export const value = 2;';
-    const oldJs = 'export const value = 1;';
-    const manifest = JSON.stringify({ files: { 'js/modules/postActions.js': sha256(newJs) } });
-    const badCache = fakeVersionCache({ 'version-manifest.json': manifest, 'js/modules/postActions.js': oldJs });
-    assert.equal(await matchStored(sw, badCache, 'js/modules/postActions.js', 'nap-page:nyantorusabu/client:version-1'), null);
-    const goodCache = fakeVersionCache({ 'version-manifest.json': manifest, 'js/modules/postActions.js': newJs, 'favicon.png': 'png' });
-    const ok = await matchStored(sw, goodCache, 'js/modules/postActions.js', 'nap-page:nyantorusabu/client:version-1');
-    assert.equal(await ok.text(), newJs);
-    const image = await matchStored(sw, goodCache, 'favicon.png', 'nap-page:nyantorusabu/client:version-1');
-    assert.equal(await image.text(), 'png');
+    sw.caches = fakeCaches(new Map());
+    sw.fetch = async () => { throw new Error('unexpected network fetch'); };
+    sw.__url = new URL('https://client.test/langs/ja.json');
+    sw.__legacy = 'e3f408c2de3efcb81e1f3c6ceeddac5c63458c302b326f19dbb35e6ad8d8d29b';
+    const result = await vm.runInNewContext('matchVersionResponse(__url, false, __legacy)', sw);
+    assert.equal(result, null);
+});
+
+test('記録された版が旧形式の ID のときは版として扱わない', async () => {
+    const sw = loadServiceWorker();
+    const legacy = 'e3f408c2de3efcb81e1f3c6ceeddac5c63458c302b326f19dbb35e6ad8d8d29b';
+    const byName = new Map([['nyaitter-version-record', fakeVersionCache({ 'https://version.record/selected': legacy })]]);
+    sw.caches = fakeCaches(byName);
+    const recorded = await vm.runInNewContext('readRecordedVersionId()', sw);
+    assert.equal(recorded, '');
+    byName.set('nyaitter-version-record', fakeVersionCache({ 'https://version.record/selected': COMMIT }));
+    assert.equal(await vm.runInNewContext('readRecordedVersionId()', sw), COMMIT);
 });
 
 test('push notification previews omit truncated URL attachment metadata', async () => {

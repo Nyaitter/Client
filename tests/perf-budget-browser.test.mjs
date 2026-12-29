@@ -30,7 +30,6 @@ async function startFixture(t, guestBrowsingAllowed) {
     cpSync(join(root, globals), join(site, globals));
     const manifest = JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8'));
     writeFileSync(join(site, 'manifest.json'), JSON.stringify({ ...manifest, api_url: '/fixture-api' }));
-    writeFileSync(join(site, 'nap.json'), JSON.stringify({ include: ['**'] }));
     git('init', '-q');
     git('add', '.');
     git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', 'commit', '-qm', 'Fixture');

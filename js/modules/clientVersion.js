@@ -1,23 +1,27 @@
 import { t } from './i18n.js';
-import { showAppConfirm } from '../utils/helpers.js';
-import { createNapPage, ensurePersistentStorage } from '../../vendor/nap/client/nap-page.js';
 
 const RELOAD_DELAY_MS = 400;
 const PAGE_SIZE = 20;
+const VERSIONS_PATH = './client-versions.json';
 const VERSION_LIST_TIMEOUT_MS = 12000;
+const GIT_COMMIT_PATTERN = /^[0-9a-f]{40}$/;
 let bound = false;
 let boundToggle = null;
 let boundCheckButton = null;
 let boundVersionTabs = null;
-let versionTab = 'stable';
+let versionTab = 'main';
 let loadInFlight = null;
-let napPage = null;
 let switching = false;
 let listView = null;
 
 const ALWAYS_LATEST_KEY = 'nyaitter-always-latest';
 const CURRENT_VERSION_KEY = 'nyaitter-current-version';
-const SELECTED_VERSION_CODE_KEY = 'nyaitter-current-version-code';
+const VERSION_RECORD_CACHE = 'nyaitter-version-record';
+const VERSION_RECORD_KEY = 'https://version.record/selected';
+
+function getClientSource() {
+    return String(globalThis.NyaitterClientConfig?.clientNap || '').trim().toLowerCase();
+}
 
 // 使用中の版の控え。Cache Storage 側の記録が消えても版を特定できるよう、
 // こちらにも残す。
@@ -32,23 +36,6 @@ function readCurrentVersionMirror() {
 function writeCurrentVersionMirror(versionId) {
     try {
         if (versionId) window.localStorage.setItem(CURRENT_VERSION_KEY, String(versionId));
-    } catch (_) {}
-}
-
-// 切り替えで選ばれた版のコード。版IDが同じ版が複数あるとき、
-// 使用中を実際に選ばれた版へ付けるために使う。
-function readSelectedVersionCode() {
-    try {
-        return window.localStorage.getItem(SELECTED_VERSION_CODE_KEY) || '';
-    } catch (_) {
-        return '';
-    }
-}
-
-function writeSelectedVersionCode(code) {
-    try {
-        if (code) window.localStorage.setItem(SELECTED_VERSION_CODE_KEY, String(code));
-        else window.localStorage.removeItem(SELECTED_VERSION_CODE_KEY);
     } catch (_) {}
 }
 
@@ -80,61 +67,57 @@ async function isClientUpdateSupported() {
     }
 }
 
-function getNapPage() {
-    if (napPage) return napPage;
-    const source = String(globalThis.NyaitterClientConfig?.clientNap || '').trim();
-    if (!source) return null;
-    napPage = createNapPage({ source });
-    void ensurePersistentStorage();
-    return napPage;
-}
-
-const VERSION_RECORD_CACHE = 'nyaitter-version-record';
-const VERSION_RECORD_KEY = 'https://version.record/selected';
-
 // Service Worker が配信版を決める記録。有効化した版と記録がずれると、
 // 切り替えたはずの版と違う版が配信され続けるため、有効化と同時に書く。
-async function recordCurrentVersionId(versionId) {
-    if (!versionId || typeof caches === 'undefined') return;
+async function writeVersionRecord(commit) {
+    if (!commit || typeof caches === 'undefined') return;
     try {
         const recordCache = await caches.open(VERSION_RECORD_CACHE);
-        await recordCache.put(VERSION_RECORD_KEY, new Response(String(versionId), {
+        await recordCache.put(VERSION_RECORD_KEY, new Response(String(commit), {
             headers: { 'Content-Type': 'text/plain; charset=utf-8' },
         }));
     } catch (_) {}
 }
 
-async function getCurrentVersionCandidates() {
-    const page = getNapPage();
-    if (!page || typeof caches === 'undefined') return [];
-    const candidates = [];
+async function readVersionRecord() {
+    if (typeof caches === 'undefined') return '';
     try {
         const recordCache = await caches.open(VERSION_RECORD_CACHE);
         const record = await recordCache.match(VERSION_RECORD_KEY);
-        if (record) {
-            const recorded = (await record.text()).trim();
-            if (recorded) candidates.push(recorded);
-        }
-    } catch (_) {}
-    let stored = [];
+        return record ? (await record.text()).trim() : '';
+    } catch (_) {
+        return '';
+    }
+}
+
+// 切り替え後の版だけを残し、他の版のキャッシュを片付ける。
+async function activateVersion(commit) {
+    if (typeof caches === 'undefined') return;
+    const source = getClientSource();
+    if (!source) return;
+    const keep = `client-version:${source}:${commit}`;
     try {
-        const prefix = page.cacheName('');
-        const keys = await caches.keys();
-        for (const key of keys) {
-            if (!key.startsWith(prefix)) continue;
-            const id = key.slice(prefix.length);
-            if (id) stored.push(id);
+        for (const key of await caches.keys()) {
+            if ((key.startsWith('client-version:') || key.startsWith('nap-page:')) && key !== keep) {
+                await caches.delete(key);
+            }
         }
     } catch (_) {}
-    // 控えは、保存済みの中にある版を指すときだけ列挙より前に置く。
-    const mirrored = readCurrentVersionMirror();
-    if (mirrored && !candidates.includes(mirrored) && (stored.includes(mirrored) || !stored.length)) {
-        candidates.push(mirrored);
-    }
-    for (const id of stored) {
-        if (!candidates.includes(id)) candidates.push(id);
-    }
-    return candidates;
+}
+
+// 版のキャッシュがブラウザの都合で消されにくくする。
+async function requestPersistentStorage() {
+    try {
+        if (typeof navigator === 'undefined' || !navigator.storage) return;
+        if (typeof navigator.storage.persisted === 'function' && await navigator.storage.persisted()) return;
+        if (typeof navigator.storage.persist === 'function') await navigator.storage.persist();
+    } catch (_) {}
+}
+
+// 起動中のビルド。index.html が読み込むモジュールの置き場所で見分ける。
+function runningDist() {
+    const source = document.getElementById('boot-module')?.getAttribute('src') || '';
+    return source.match(/(dist\/[0-9a-f]{16})\//)?.[1] || '';
 }
 
 function setStatus(text) {
@@ -148,158 +131,91 @@ function formatDate(value) {
     return `${date.getFullYear()}/${date.getMonth() + 1}/${date.getDate()}`;
 }
 
-function buildVersionRow({ versionId, versionCode, title, sub, label, latest, deprecated, description, date, current, disabled, onSelect }) {
+function normalizeVersions(data) {
+    const list = Array.isArray(data?.versions) ? data.versions : [];
+    return list.filter((entry) => entry
+        && typeof entry.commit === 'string' && GIT_COMMIT_PATTERN.test(entry.commit)
+        && typeof entry.date === 'string'
+        && typeof entry.branch === 'string'
+        && typeof entry.message === 'string'
+        && typeof entry.dist === 'string');
+}
+
+async function fetchVersions({ fresh = false, signal } = {}) {
+    const url = fresh ? `${VERSIONS_PATH}?t=${Date.now()}` : VERSIONS_PATH;
+    const response = await fetch(url, { cache: fresh ? 'no-store' : 'no-cache', signal });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return normalizeVersions(await response.json());
+}
+
+function buildVersionRow({ entry, latest, current, disabled, onSelect }) {
     const item = document.createElement('li');
     item.className = 'settings-client-version-row nui-list-item' + (current ? ' settings-client-version-row--current' : '');
     item.setAttribute('data-nui', 'list-item');
     if (current) item.setAttribute('aria-current', 'true');
-    item.dataset.versionId = versionId || '';
-    item.dataset.versionCode = versionCode || '';
+    item.dataset.commit = entry.commit;
+    item.dataset.dist = entry.dist || '';
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'settings-client-version-select';
     button.disabled = !!disabled;
     const body = document.createElement('span');
     body.className = 'settings-client-version-body';
-    const main = document.createElement('span');
-    main.className = 'settings-client-version-main';
-    const titleElement = document.createElement('span');
-    titleElement.className = 'settings-client-version-code';
-    titleElement.textContent = title;
-    main.appendChild(titleElement);
-    if (sub && sub !== title) {
-        const subElement = document.createElement('span');
-        subElement.className = 'settings-client-version-id';
-        subElement.textContent = sub;
-        main.appendChild(subElement);
-    }
-    body.appendChild(main);
-    if (description) {
-        const descriptionElement = document.createElement('span');
-        descriptionElement.className = 'settings-client-version-description';
-        descriptionElement.textContent = description;
-        body.appendChild(descriptionElement);
-    }
-    button.appendChild(body);
-    const side = document.createElement('span');
-    side.className = 'settings-client-version-side';
-    if (label) {
-        const chip = document.createElement('span');
-        chip.className = 'settings-client-version-label';
-        chip.textContent = label;
-        side.appendChild(chip);
-    }
-    if (deprecated) {
-        const chip = document.createElement('span');
-        chip.className = 'settings-client-version-label settings-client-version-label--deprecated';
-        chip.textContent = t('settings.client.deprecated');
-        side.appendChild(chip);
-    }
+    const top = document.createElement('span');
+    top.className = 'settings-client-version-top';
+    const code = document.createElement('span');
+    code.className = 'settings-client-version-code';
+    code.textContent = entry.short || entry.commit.slice(0, 7);
+    top.appendChild(code);
     if (latest) {
-        const chip = document.createElement('span');
-        chip.className = 'settings-client-version-label settings-client-version-label--latest';
-        chip.textContent = t('settings.client.latest_version');
-        side.appendChild(chip);
-    }
-    if (date && date.replace(/\D/g, '') !== String(title || '').replace(/\D/g, '')) {
-        const dateElement = document.createElement('span');
-        dateElement.className = 'settings-client-version-date';
-        dateElement.textContent = date;
-        side.appendChild(dateElement);
+        const badge = document.createElement('span');
+        badge.className = 'settings-client-version-label settings-client-version-label--latest';
+        badge.textContent = t('settings.client.latest_version');
+        top.appendChild(badge);
     }
     if (current) {
         const marker = document.createElement('span');
         marker.className = 'settings-client-version-current';
         marker.textContent = t('settings.client.in_use');
-        side.appendChild(marker);
-    } else if (!disabled) {
+        top.appendChild(marker);
+    }
+    const date = formatDate(entry.date);
+    if (date) {
+        const dateElement = document.createElement('span');
+        dateElement.className = 'settings-client-version-date';
+        dateElement.textContent = date;
+        top.appendChild(dateElement);
+    }
+    if (!current && !disabled) {
         const action = document.createElement('span');
         action.className = 'settings-client-version-action';
         action.setAttribute('aria-hidden', 'true');
-        side.appendChild(action);
+        top.appendChild(action);
     }
-    button.appendChild(side);
+    body.appendChild(top);
+    if (entry.message) {
+        const description = document.createElement('span');
+        description.className = 'settings-client-version-description';
+        description.textContent = entry.message;
+        body.appendChild(description);
+    }
+    button.appendChild(body);
     if (onSelect) button.addEventListener('click', onSelect);
     item.appendChild(button);
     return item;
 }
 
-async function selectVersion(entry) {
-    if (entry.deprecated && !(await showAppConfirm(t('settings.client.deprecated_confirm')))) return;
-    await switchToVersion(entry);
-}
-
 async function switchToVersion(entry) {
-    if (switching || !entry) return;
+    if (switching || !entry || !GIT_COMMIT_PATTERN.test(entry.commit || '')) return;
     switching = true;
-    const page = getNapPage();
     const list = document.getElementById('settings-client-versions');
-    if (list) {
-        list.querySelectorAll('button').forEach((button) => { button.disabled = true; });
-    }
-    let row = null;
-    if (list) {
-        const rows = [...list.children];
-        row = rows.find((item) => item.dataset.versionId === entry.id && item.dataset.versionCode === (entry.code || ''))
-            || rows.find((item) => item.dataset.versionId === entry.id)
-            || null;
-    }
+    list?.querySelectorAll('button').forEach((button) => { button.disabled = true; });
     try {
-        setStatus(t('settings.client.downloading'));
-        if (row) {
-            row.classList.add('settings-client-version-row--downloading');
-            row.style.setProperty('--version-progress', '0%');
-        }
-        const ref = entry.tag ? `${entry.id}-${entry.tag}` : entry.id;
-        const PHASE_COUNT = 3;
-        let phaseIndex = 0;
-        const setOverallProgress = (fraction) => {
-            if (!row) return;
-            const clamped = Math.min(1, Math.max(0, fraction || 0));
-            const percent = Math.min(100, Math.round(((phaseIndex + clamped) / PHASE_COUNT) * 100));
-            row.style.setProperty('--version-progress', `${percent}%`);
-        };
-        let lastSizeLabel = '';
-        const version = await page.fetchVersion(ref, {
-            onProgress: (progress) => {
-                if (progress.phase === 'unpack') {
-                    phaseIndex = 1;
-                    setStatus(t('settings.client.unpacking'));
-                    setOverallProgress(progress.total ? progress.fetched / progress.total : 0);
-                    return;
-                }
-                phaseIndex = 0;
-                if (progress.bytesTotal) {
-                    const label = `${(progress.bytes / 1048576).toFixed(1)} MB / ${(progress.bytesTotal / 1048576).toFixed(1)} MB`;
-                    if (label !== lastSizeLabel) {
-                        lastSizeLabel = label;
-                        setStatus(t('settings.client.downloading_size', { size: label }));
-                    }
-                    setOverallProgress(progress.bytes / progress.bytesTotal);
-                } else if (progress.bytes) {
-                    const label = `${(progress.bytes / 1048576).toFixed(1)} MB`;
-                    if (label !== lastSizeLabel) {
-                        lastSizeLabel = label;
-                        setStatus(t('settings.client.downloading_size', { size: label }));
-                    }
-                } else if (progress.total) {
-                    setStatus(t('settings.client.downloading'));
-                    setOverallProgress((progress.fetched + progress.cached) / progress.total);
-                }
-            },
-        });
-        phaseIndex = 2;
-        setStatus(t('settings.client.saving'));
-        await page.store(version, {
-            onProgress: ({ done, total }) => {
-                if (total) setOverallProgress(done / total);
-            },
-        });
-        if (row) row.style.setProperty('--version-progress', '100%');
-        await page.activate(version.versionId);
-        await recordCurrentVersionId(version.versionId);
-        writeCurrentVersionMirror(version.versionId);
-        writeSelectedVersionCode(entry.code || '');
+        setStatus('');
+        await requestPersistentStorage();
+        await writeVersionRecord(entry.commit);
+        writeCurrentVersionMirror(entry.commit);
+        await activateVersion(entry.commit);
         try {
             const registration = await navigator.serviceWorker?.getRegistration();
             if (registration?.update) {
@@ -319,8 +235,7 @@ async function switchToVersion(entry) {
 }
 
 function versionTabEntries(entries) {
-    if (versionTab === 'stable') return entries.filter((entry) => !entry.tag && !entry.deprecated);
-    if (versionTab === 'unstable') return entries.filter((entry) => !!entry.tag && !entry.deprecated);
+    if (versionTab === 'main') return entries.filter((entry) => entry.branch === 'main');
     return [...entries];
 }
 
@@ -376,18 +291,11 @@ function appendVersionRows() {
         const entry = ordered[i];
         const isCurrent = entry === currentEntry;
         list.appendChild(buildVersionRow({
-            versionId: entry.id,
-            versionCode: entry.code || '',
-            title: entry.code || entry.source?.slice(0, 7) || entry.id.slice(0, 12),
-            sub: entry.code || entry.source ? entry.id.slice(0, 12) : '',
-            label: entry.tag || '',
+            entry,
             latest: entry === latestEntry,
-            deprecated: !!entry.deprecated,
-            description: entry.description || '',
-            date: formatDate(entry.at),
             current: isCurrent,
             disabled: !supported || switching || isCurrent,
-            onSelect: () => void selectVersion(entry),
+            onSelect: () => void switchToVersion(entry),
         }));
     }
     listView.rendered = end;
@@ -407,21 +315,10 @@ function fillVersionList() {
     }
 }
 
-// 使用中の版は1件だけに定める。版IDが同じ版が複数あるときは、
-// 切り替えで選ばれたコードの版を優先し、無ければ正式版を採る。
-function pickCurrentEntry(entries, currentId) {
-    if (!currentId) return null;
-    const same = entries.filter((entry) => entry.id === currentId);
-    if (!same.length) return null;
-    const code = readSelectedVersionCode();
-    return same.find((entry) => code && entry.code === code) || same.find((entry) => !entry.tag) || same[0];
-}
-
 async function runLoad(list, { announce = false } = {}) {
     listView = null;
     if (announce) setStatus('');
-    const page = getNapPage();
-    if (!page) {
+    if (!getClientSource()) {
         showListMessage(list, 'settings.client.no_source');
         return;
     }
@@ -429,41 +326,30 @@ async function runLoad(list, { announce = false } = {}) {
     showListMessage(list, 'settings.client.checking', true);
     let entries = [];
     try {
-        entries = await page.versions({ fresh: announce, signal });
+        entries = await fetchVersions({ fresh: announce, signal });
     } catch (_) {
         showListMessage(list, 'settings.client.offline');
         return;
     }
-    const supported = await isClientUpdateSupported();
-    const bootPath = document.getElementById('boot-module')?.getAttribute('src')?.replace(/^\.\//, '');
-    const [runningId, cachedCandidates] = await Promise.all([
-        page.runningVersion(bootPath, signal),
-        getCurrentVersionCandidates(),
-    ]);
-    const candidates = runningId ? [runningId, ...cachedCandidates] : cachedCandidates;
-    const pickCurrent = () => candidates.find((id) => entries.some((entry) => entry.id === id)) || '';
-    let currentId = pickCurrent();
-    if (!announce && entries.length && !currentId && candidates.length && !signal.aborted) {
-        try {
-            entries = await page.versions({ fresh: true, signal });
-        } catch (_) {}
-        currentId = pickCurrent() || candidates[0];
-    }
-    currentId ||= candidates[0];
-    if (currentId) writeCurrentVersionMirror(currentId);
-    const formal = entries.filter((entry) => !entry.tag && !entry.deprecated);
-    const latestEntry = formal.length ? formal[formal.length - 1] : null;
-    const currentEntry = pickCurrentEntry(entries, currentId);
-    await Promise.all([...new Set([latestEntry, currentEntry].filter(Boolean))].map(async (entry) => {
-        const summary = await page.gitSummary(entry);
-        if (summary) entry.description = summary;
-    }));
     if (!list.isConnected) return;
+    if (!entries.length) {
+        showListMessage(list, 'settings.client.empty');
+        return;
+    }
+    const supported = await isClientUpdateSupported();
+    const recorded = await readVersionRecord();
+    const mirrored = readCurrentVersionMirror();
+    const dist = runningDist();
+    const currentEntry = entries.find((entry) => entry.commit === recorded)
+        || entries.find((entry) => entry.commit === mirrored)
+        || entries.find((entry) => entry.dist === dist)
+        || null;
+    if (recorded) writeCurrentVersionMirror(recorded);
     listView = {
         list,
-        entries: [...entries].reverse(),
+        entries,
         ordered: [],
-        latestEntry,
+        latestEntry: entries[0],
         currentEntry,
         supported,
         rendered: 0,
@@ -509,8 +395,7 @@ export function clientVersionPanel() {
             <h4 class="nui-section-title" id="settings-client-title">${t('settings.client.versions')}</h4>
             <div class="settings-client-versions-panel">
                 <div class="settings-client-tabs nui-tabs" role="tablist" data-nui="tabs">
-                    <button type="button" class="tab-button nui-tab active is-active" data-client-version-tab="stable" role="tab" aria-selected="true">${t('settings.client.tab.stable')}</button>
-                    <button type="button" class="tab-button nui-tab" data-client-version-tab="unstable" role="tab" aria-selected="false">${t('settings.client.tab.unstable')}</button>
+                    <button type="button" class="tab-button nui-tab active is-active" data-client-version-tab="main" role="tab" aria-selected="true">${t('settings.client.tab.main')}</button>
                     <button type="button" class="tab-button nui-tab" data-client-version-tab="all" role="tab" aria-selected="false">${t('settings.client.tab.all')}</button>
                 </div>
                 <ul id="settings-client-versions" class="settings-client-version-list nui-list nui-list--flush"></ul>
