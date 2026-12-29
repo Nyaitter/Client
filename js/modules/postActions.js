@@ -235,12 +235,20 @@ async function applyPostChange(id, mergePost, isCurrent) {
     }
 }
 
+function mergePostResponse(existing, incoming) {
+    return {
+        ...existing,
+        ...incoming,
+        translation_noop_language: incoming.translation_noop_language,
+        translation_noop_mask_language: incoming.translation_noop_mask_language,
+    };
+}
+
 export function applySavedPostEdit(post, isCurrent) {
     const id = Number(post.id);
     if (!Number.isInteger(id) || id <= 0) return;
     return applyPostChange(id, existing => ({
-        ...existing,
-        ...post,
+        ...mergePostResponse(existing, post),
         attachments: post.attachments.map(attachment => {
             if (attachment?.type !== 'poll') return attachment;
             const previous = Array.isArray(existing.attachments) && existing.attachments.find(item =>
@@ -281,7 +289,7 @@ export async function refreshDisplayedPost(postId) {
             if (!isCurrent()) return;
             if (pending.dirty || Number(freshPost?.id) !== id) continue;
 
-            await applyPostChange(id, post => ({ ...post, ...freshPost }), () => isCurrent() && !pending.dirty);
+            await applyPostChange(id, post => mergePostResponse(post, freshPost), () => isCurrent() && !pending.dirty);
         } while (pending.dirty && isCurrent() && cardsForPostRefresh(id).size > 0);
     } finally {
         if (pendingPostRefreshes.get(id) === pending) pendingPostRefreshes.delete(id);

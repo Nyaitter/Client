@@ -38,6 +38,11 @@ for (const [label, mobile] of [['mobile', true], ['pc', false]]) {
         const skeletonHeights = await heightsByPost(page, '.url-card-skeleton');
         assert.equal(Object.keys(skeletonHeights).length, 6);
 
+        for (const id of Object.keys(skeletonHeights)) {
+            const post = page.locator(`#timeline > .post[data-post-id="${id}"]`);
+            await post.scrollIntoViewIfNeeded();
+            await post.locator('.url-card').waitFor({ state: 'attached' });
+        }
         await page.waitForFunction(() => document.querySelectorAll('#timeline .url-card').length === 6
             && document.querySelectorAll('#timeline .url-card-skeleton').length === 0);
         await page.waitForTimeout(300);
@@ -81,9 +86,10 @@ for (const [label, mobile] of [['mobile', true], ['pc', false]]) {
         await page.locator('#post-detail-screen:not(.hidden) .post-detail-main').waitFor();
         await page.goBack();
         await page.locator('#main-screen:not(.hidden)').waitFor();
-        await page.waitForFunction(() => document.querySelectorAll('#timeline .url-card').length === 6
-            && document.querySelectorAll('#timeline .url-card-skeleton').length === 0);
+        await page.locator('#timeline > .post[data-post-id="105"] .url-card').waitFor({ state: 'attached' });
         await page.waitForTimeout(500);
+        const loadedIds = Object.keys(await heightsByPost(page, '.url-card'));
+        assert.ok(loadedIds.includes('105'));
 
         const topAfter = await postTop(page, anchorId);
         assert.ok(Math.abs(topAfter - topBefore) <= 3,
@@ -95,10 +101,12 @@ for (const [label, mobile] of [['mobile', true], ['pc', false]]) {
         await page.locator('#post-detail-screen:not(.hidden) .post-detail-main').waitFor();
         await page.goBack();
         await page.locator('#main-screen:not(.hidden)').waitFor();
-        await page.waitForFunction(() => document.querySelectorAll('#timeline > .post[data-post-id]').length === 12
-            && document.querySelectorAll('#timeline .url-card').length === 6);
-        const skeletonsOnReturn = await page.locator('#timeline .url-card-skeleton').count();
-        assert.equal(skeletonsOnReturn, 0);
+        await page.waitForFunction(() => document.querySelectorAll('#timeline > .post[data-post-id]').length === 12);
+        for (const id of loadedIds) {
+            const cached = page.locator(`#timeline > .post[data-post-id="${id}"]`);
+            await cached.locator('.url-card').waitFor({ state: 'attached' });
+            assert.equal(await cached.locator('.url-card-skeleton').count(), 0);
+        }
         await page.waitForTimeout(400);
         const topCached = await postTop(page, anchorId);
         assert.ok(Math.abs(topCached - topBefore) <= 2,
@@ -120,6 +128,12 @@ test('dark theme keeps URL card skeletons and cards without errors (mobile)', { 
     const { page, errors } = client;
     await page.locator('#timeline > .post').first().waitFor();
     await page.waitForFunction(() => document.querySelectorAll('#timeline .url-card-skeleton').length === 6);
+    const ids = Object.keys(await heightsByPost(page,'.url-card-skeleton'));
+    for (const id of ids) {
+        const post = page.locator(`#timeline > .post[data-post-id="${id}"]`);
+        await post.scrollIntoViewIfNeeded();
+        await post.locator('.url-card').waitFor({ state: 'attached' });
+    }
     await page.waitForFunction(() => document.querySelectorAll('#timeline .url-card').length === 6
         && document.querySelectorAll('#timeline .url-card-skeleton').length === 0);
     assert.deepEqual(errors, []);

@@ -2,6 +2,7 @@ import { createUrlCardSkeletonElement, postTextWithoutUrlAttachments } from '../
 import { getCurrentUser } from '../state.js';
 import { getSafeHttpUrl } from '../utils/helpers.js';
 import { preserveViewportAround } from './scrollAnchor.js';
+import { whenVisible } from './translate.js';
 
 const urlCardCache = new Map();
 const resolvedUrlCards = new Map();
@@ -358,7 +359,7 @@ function asLinkCard(card) {
     };
 }
 
-async function replaceWithNestedPost(placeholder, card, contextOptions) {
+async function replaceWithNestedPost(placeholder, card, contextOptions, isCurrent = () => true) {
     const nestedContainer = document.createElement('div');
     nestedContainer.className = 'nested-repost-container';
     const nestedPostEl = await contextOptions.renderPost(
@@ -366,6 +367,7 @@ async function replaceWithNestedPost(placeholder, card, contextOptions) {
         card.post.author || card.post.user,
         { ...(contextOptions.options || {}), isNested: true, clampHeight: true },
     );
+    if (!isCurrent()) return;
     if (!nestedPostEl || !placeholder.parentElement) {
         if (placeholder.parentElement) preserveViewportAround(placeholder, () => placeholder.remove());
         return;
@@ -403,21 +405,33 @@ export function appendUrlAttachment(container, targetUrl, contextOptions = {}) {
     const placeholder = createUrlCardSkeletonElement();
     container.appendChild(placeholder);
 
-    void getUrlCard(targetUrl).then(async (card) => {
-        if (!placeholder.parentElement) return;
-        if (!card) {
-            preserveViewportAround(placeholder, () => placeholder.remove());
-            return;
-        }
-        if (card.type === 'nyaitter_post' && card.post
-            && typeof contextOptions.renderPost === 'function') {
-            await replaceWithNestedPost(placeholder, card, contextOptions);
-            return;
-        }
-        const cardLink = buildLinkCardElement(asLinkCard(card));
-        preserveViewportAround(placeholder, () => placeholder.replaceWith(cardLink));
-        remeasureUrlAttachment(cardLink);
-    });
+    const visibilityTarget = contextOptions.visibilityTarget;
+    const deferred = visibilityTarget && typeof IntersectionObserver !== 'undefined';
+    const viewerId = getCurrentUser()?.id;
+    const client = globalThis.NyaitterClientInstance;
+    const isCurrent = () => !deferred || (placeholder.isConnected
+        && getCurrentUser()?.id === viewerId && globalThis.NyaitterClientInstance === client);
+    const load = () => {
+        if (!isCurrent()) return;
+        void getUrlCard(targetUrl).then(async (card) => {
+            if (!isCurrent() || !placeholder.parentElement) return;
+            if (!card) {
+                preserveViewportAround(placeholder, () => placeholder.remove());
+                return;
+            }
+            if (card.type === 'nyaitter_post' && card.post
+                && typeof contextOptions.renderPost === 'function') {
+                await replaceWithNestedPost(placeholder, card, contextOptions, isCurrent);
+                return;
+            }
+            const cardLink = buildLinkCardElement(asLinkCard(card));
+            preserveViewportAround(placeholder, () => placeholder.replaceWith(cardLink));
+            remeasureUrlAttachment(cardLink);
+        });
+    };
+    // クランプしたURLカードではなく、ポスト全体の表示を待つ。
+    if (deferred) whenVisible(visibilityTarget, load);
+    else load();
 }
 
 export async function resolveUrlAttachment(url) {

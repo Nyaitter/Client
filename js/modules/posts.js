@@ -836,6 +836,7 @@ export async function renderPost(post, author, options = {}) {
     };
 
     const postContent = postBody.children[0];
+    const urlCardVisibilityTarget = !readOnly && !detailTimestamp && !isNested ? postEl : null;
     if (post.content) {
         if (post.mask) postContent.classList.add('hidden');
         const contentHtml = renderNyarkDown(
@@ -869,6 +870,7 @@ export async function renderPost(post, author, options = {}) {
                         const url = urlSlots[Number(slot.dataset.urlAttachment)];
                         slot.replaceChildren();
                         if (url) appendUrlAttachment(slot, url, {
+                            visibilityTarget: urlCardVisibilityTarget,
                             renderPost: quoteDepth < 2 ? renderPost : null,
                             options: { ...options, quoteDepth: quoteDepth + 1 },
                         });
@@ -878,6 +880,7 @@ export async function renderPost(post, author, options = {}) {
         }
         if (!post.mask && !splitUrlAttachmentMode(post.content).explicit && !urlSlots.length) {
             appendUrlCard(postBody, post.content, {
+                visibilityTarget: urlCardVisibilityTarget,
                 hasExistingQuote: Boolean(post.repost_to && post.reposted_post),
                 renderPost,
                 options,

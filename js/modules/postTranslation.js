@@ -6,9 +6,10 @@ import { renderNyarkDown } from './nyarkdown.js';
 import { connectPostAnimation, disconnectPostAnimation } from './posts.js';
 
 export function setupPostTranslationNow(post, postBody, userCache) {
+    const targetLanguage = getLanguage();
     const maskTextEl = postBody.querySelector('.post-mask-alert-text');
     const maskReason = typeof post.mask_reason === 'string' ? post.mask_reason.trim() : '';
-    if (maskReason && maskTextEl) {
+    if (maskReason && maskTextEl && !sameLanguage(post.translation_noop_mask_language, targetLanguage)) {
         translateText(maskReason).then((result) => {
             if (!result || !maskTextEl.isConnected) return;
             if (!result.sourceLanguage || sameLanguage(result.sourceLanguage, getLanguage())) return;
@@ -21,6 +22,7 @@ export function setupPostTranslationNow(post, postBody, userCache) {
     const contentEl = postBody.querySelector('.post-content');
     const text = postTextWithoutUrlAttachments(post.content);
     if (!contentEl || !text) return;
+    if (text === post.content && sameLanguage(post.translation_noop_language, targetLanguage)) return;
     translateText(text).then((result) => {
         if (!result || !contentEl.isConnected) return;
         if (!result.sourceLanguage || sameLanguage(result.sourceLanguage, getLanguage())) return;
