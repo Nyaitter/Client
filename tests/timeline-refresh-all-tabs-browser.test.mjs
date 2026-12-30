@@ -43,6 +43,7 @@ function createApi() {
     const stateFor = ({ api, url }) => {
         if (api === '/groups/grp1/posts') return states.get('group:grp1');
         if (api === '/lists/news/timeline') return states.get('list:news');
+        if (api === '/posts/recommended/head') return states.get('foryou');
         if (api === '/posts/page') {
             const mode = url.searchParams.get('mode');
             const tab = url.searchParams.get('tab');
@@ -138,7 +139,7 @@ async function waitForPost(page, id) {
 }
 
 function assertTabRequest(request, key) {
-    if (key === 'foryou') assert.equal(request.mode, 'recommended');
+    if (key === 'foryou') assert.equal(request.api, '/posts/recommended/head');
     else if (key === 'group:grp1') assert.equal(request.api, '/groups/grp1/posts');
     else if (key === 'list:news') assert.equal(request.api, '/lists/news/timeline');
     else assert.equal(request.tab, key);
@@ -280,7 +281,7 @@ test('consecutive taps queue a refresh and a failed refresh recovers', { timeout
     let phase = 'initial';
     let refreshCalls = 0;
     const onApi = async ({ api, json, route }) => {
-        if (api !== '/posts/page') return false;
+        if (api !== '/posts/page' && api !== '/posts/recommended/head') return false;
         if (phase === 'initial') return json({ posts: existing, context: { users: [viewer] }, has_more: false }), true;
         if (phase === 'error') {
             return route.fulfill({ status: 500, json: { error: 'failed' } }), true;
@@ -358,7 +359,7 @@ for (const tab of ['foryou', 'following']) {
             initialHash: '#',
             accountSettings: { home_tabs: ['foryou', 'following'] },
             onApi: async ({ api, url, json }) => {
-                if (api !== '/posts/page') return false;
+                if (api !== '/posts/page' && api !== '/posts/recommended/head') return false;
                 const key = url.searchParams.get('mode') === 'recommended' ? 'foryou' : url.searchParams.get('tab');
                 const offset = Number(url.searchParams.get('offset') || 0);
                 const cursor = url.searchParams.get('cursor');
@@ -402,7 +403,7 @@ test('Changing Home tabs cancels an unfinished old page and never paints its res
         initialHash: '#',
         accountSettings: { home_tabs: ['foryou', 'following'] },
         onApi: async ({ api, url, json }) => {
-            if (api !== '/posts/page') return false;
+            if (api !== '/posts/page' && api !== '/posts/recommended/head') return false;
             if (url.searchParams.get('mode') === 'recommended') {
                 started.resolve();
                 await release.promise;

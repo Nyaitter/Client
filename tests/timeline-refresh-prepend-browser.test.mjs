@@ -57,7 +57,7 @@ for (const [label, mobile] of [['mobile', true], ['pc', false]]) {
             mobile,
             posts: existing,
             onApi: async ({ api, json }) => {
-                if (api === '/posts/page') return json({
+                if (api === '/posts/page' || api === '/posts/recommended/head') return json({
                     posts: serverHead,
                     context: { users: [{ id: 17, name: 'Viewer', handle_id: 'viewer' }] },
                     has_more: false,
@@ -87,7 +87,7 @@ for (const [label, mobile] of [['mobile', true], ['pc', false]]) {
             mobile,
             posts: existing,
             onApi: async ({ api, json }) => {
-                if (api === '/posts/page') return json({
+                if (api === '/posts/page' || api === '/posts/recommended/head') return json({
                     posts: serverHead,
                     context: { users: [{ id: 17, name: 'Viewer', handle_id: 'viewer' }] },
                     has_more: false,
@@ -133,24 +133,16 @@ for (const [label, mobile] of [['mobile', true], ['pc', false]]) {
     });
 }
 
-test('a full page of new posts shows a gap control that bridges to the existing list (mobile)', { timeout: 90000 }, async (t) => {
+test('a full ranked page prepends without a chronological gap (mobile)', { timeout: 90000 }, async (t) => {
     const freshPage = Array.from({ length: 30 }, (_, index) => newPost(300 + index, `大量の新着 ${index}`));
-    const bridgePage = Array.from({ length: 5 }, (_, index) => newPost(330 + index, `間のポスト ${index}`));
     let mode = 'initial';
     const client = await openClient({
         mobile: true,
         posts: existing,
         onApi: async ({ api, url, json }) => {
-            if (api !== '/posts/page') return false;
+            if (api !== '/posts/page' && api !== '/posts/recommended/head') return false;
             if (mode === 'initial') {
                 return json({ posts: existing, context: { users: [] }, has_more: false }), true;
-            }
-            if (url.searchParams.get('cursor') === 'gap-cursor') {
-                return json({
-                    posts: [...bridgePage, ...existing],
-                    context: { users: [] },
-                    has_more: false,
-                }), true;
             }
             return json({
                 posts: freshPage,
@@ -168,17 +160,12 @@ test('a full page of new posts shows a gap control that bridges to the existing 
 
     await tapActiveTab(page);
     await page.waitForFunction(() => document.querySelectorAll('#timeline > .post[data-post-id]').length === 40);
-    assert.equal(await page.locator('.timeline-gap-button').count(), 1);
-
-    await page.locator('.timeline-gap-button').click();
-    await page.waitForFunction(() => document.querySelectorAll('#timeline > .post[data-post-id]').length === 45);
     const ids = await listIds(page);
     assert.deepEqual(ids, [
         ...freshPage.map((post) => String(post.id)),
-        ...bridgePage.map((post) => String(post.id)),
         ...existing.map((post) => String(post.id)),
     ]);
-    assert.equal(new Set(ids).size, 45);
+    assert.equal(new Set(ids).size, 40);
     assert.equal(await page.locator('.timeline-gap').count(), 0);
     assert.deepEqual(errors, []);
 });

@@ -62,7 +62,7 @@ const getNotificationTargetHash = async (...args) =>
 import { internalLinkDestination } from './utils/internalLink.js';
 import {
     beginScrollRouteTransition,
-    isSameSearchHashHistoryTraversal,
+    isSameScrollHashHistoryTraversal,
     saveScrollPosition,
     scrollActiveScreenToTop,
 } from './modules/scroll.js';
@@ -229,9 +229,9 @@ export function setupGlobalEventListeners() {
         router();
     });
 
-    // 同じ検索語の別履歴にまとめて移動した場合だけ、hashchange の代わりに描画する。
+    // 同じ URL の別履歴に移動した場合は hashchange の代わりに描画する。
     window.addEventListener('popstate', () => {
-        if (globalThis.NyaitterServerStatus && isSameSearchHashHistoryTraversal()) router();
+        if (globalThis.NyaitterServerStatus && isSameScrollHashHistoryTraversal()) router();
     });
 
     // ---- Image modal close & spoiler keyboard toggle ----
@@ -272,6 +272,18 @@ function rememberZoomOriginFor(link) {
     if (!/^#(post\/|profile\/|groups\/|admin\/reports\/)/.test(href)) return;
     const rect = link.getBoundingClientRect();
     if (rect.width > 0 && rect.height > 0) setZoomOrigin(rect);
+}
+
+function navigateHashLink(destinationHash) {
+    const same = destinationHash === (window.location.hash || '#');
+    if (same && !destinationHash.startsWith('#profile/')) return;
+    beginScrollRouteTransition();
+    if (same) {
+        window.history.pushState(null, '', destinationHash);
+        void router();
+    } else {
+        window.location.hash = destinationHash;
+    }
 }
 
 function handleGlobalClick(e) {
@@ -318,13 +330,12 @@ function handleGlobalClick(e) {
         e.preventDefault();
         const destinationHash = hashLink.getAttribute('href') || '#';
         const currentHash = window.location.hash || '#';
-        if (destinationHash !== currentHash) {
-            beginScrollRouteTransition();
+        if (destinationHash !== currentHash || destinationHash.startsWith('#profile/')) {
             if (hashLink.classList.contains('post-time')) {
                 const post = hashLink.closest('.post');
                 if (post) setZoomOrigin(post.getBoundingClientRect());
             }
-            window.location.hash = destinationHash;
+            navigateHashLink(destinationHash);
         } else if (hashLink.matches('.nav-item.active[href="#"]')) {
             void refreshTimelineInPlace({ tab: getCurrentTimelineTab() });
         }
@@ -348,11 +359,7 @@ function handleGlobalClick(e) {
         } catch (_) {}
         if (destinationHash) {
             e.preventDefault();
-            const currentHash = window.location.hash || '#';
-            if (destinationHash !== currentHash) {
-                beginScrollRouteTransition();
-                window.location.hash = destinationHash;
-            }
+            navigateHashLink(destinationHash);
             return;
         }
     }

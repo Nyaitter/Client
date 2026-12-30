@@ -129,9 +129,17 @@ export function getSearchHistoryTab(hash = window.location.hash) {
     return saved?.hash === hash && SEARCH_TABS.has(saved.tab) ? saved.tab : 'posts';
 }
 
-export function isSameSearchHashHistoryTraversal() {
+function isProfileHash(hash) {
+    return hash.startsWith('#profile/');
+}
+
+function isHistoryScopedHash(hash) {
+    return hash.startsWith('#search/') || isProfileHash(hash);
+}
+
+export function isSameScrollHashHistoryTraversal() {
     const hash = window.location.hash;
-    if (hash !== currentEntryHash || !hash.startsWith('#search/')) return false;
+    if (hash !== currentEntryHash || !isHistoryScopedHash(hash)) return false;
     const entry = window.history.state?.__nyaitterNavSeq;
     return Number.isInteger(entry) && entry !== currentEntrySeq;
 }
@@ -161,6 +169,10 @@ export function getScrollRouteKey(hash = window.location.hash || '#', tab = null
         const searchTab = tab ?? getSearchHistoryTab(normalizedHash);
         const entry = normalizedHash === window.location.hash ? window.history.state?.__nyaitterNavSeq : null;
         return `${userScope}:${normalizedHash}:${searchTab}:${entry ?? ''}`;
+    }
+    if (isProfileHash(normalizedHash)) {
+        const entry = window.history.state?.__nyaitterNavSeq ?? '';
+        return `${userScope}:${normalizedHash}:${entry}`;
     }
     if (normalizedHash === '#dm' && tab) {
         return `${userScope}:#dm:${tab}`;
@@ -329,7 +341,7 @@ export function scheduleScrollPositionSave() {
 export function beginScrollRouteTransition() {
     stopScrollAnchorSession();
     const wasRestoring = scrollRestoreInProgress;
-    const isSameHashTraversal = isSameSearchHashHistoryTraversal();
+    const isSameHashTraversal = isSameScrollHashHistoryTraversal();
     scrollRestoreVersion += 1;
     scrollRestoreInProgress = false;
     updateNavigationKind();
@@ -337,7 +349,7 @@ export function beginScrollRouteTransition() {
     // that navigation reset erase the outgoing route's previously saved position.
     if (activeScrollRouteKey) {
         const currentY = window.scrollY || 0;
-        if (activeScrollHash?.startsWith('#search/')) {
+        if (activeScrollHash && isHistoryScopedHash(activeScrollHash)) {
             // 復元途中で離れる場合は、元の位置を残す。
             if (!wasRestoring) {
                 if (activeScrollHash !== window.location.hash || isSameHashTraversal) {
@@ -379,6 +391,7 @@ export function restoreScrollPosition(targetRouteKey = null) {
     const routeKey = targetRouteKey || getScrollRouteKey();
     activeScrollRouteKey = routeKey;
     activeScrollHash = window.location.hash;
+    currentEntryHash = activeScrollHash;
     if (claimedInitialScroll) {
         const claimed = claimedInitialScroll;
         claimedInitialScroll = null;
@@ -549,7 +562,7 @@ if (typeof window !== 'undefined') {
             // That event belongs to neither the outgoing route nor its save timer.
             if (
                 !activeScrollRouteKey || window.location.hash !== activeScrollHash ||
-                isSameSearchHashHistoryTraversal()
+                isSameScrollHashHistoryTraversal()
             ) return;
             lastObservedScrollY = window.scrollY || 0;
             scheduleScrollPositionSave();

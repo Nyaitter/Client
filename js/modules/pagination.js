@@ -4,6 +4,7 @@ import { t } from './i18n.js';
 
 import {
     getAllUsersCache,
+    getCurrentUser,
     getCurrentPagination,
     setCurrentPagination,
 } from '../state.js';
@@ -23,7 +24,6 @@ import { getSavedScrollTargetY, scrollWindowTo } from './scroll.js';
 import { createViewportObserver } from '../utils/viewport.js';
 import { getPostsPerPage } from './theme.js';
 import { ICONS } from '../icons.js';
-import { fetchProfileSearchPage } from './profileReactionSearch.js';
 
 export function isPrivateSectionError(error) {
     return error?.status === 403 && error?.data?.visibility === 'private';
@@ -143,6 +143,7 @@ export async function fetchOptimizedPostPage(
         const from = page * pageSize;
         if (options.userId != null) {
             if (options.scopedQuery) {
+                const { fetchProfileSearchPage } = await import('./profileReactionSearch.js');
                 const { rows: posts, hasMore, nextCursor } = await fetchProfileSearchPage(type, options, pageSize, beforeCursor);
                 return { posts, hasMore, nextCursor, showPinPost: false, context: null };
             }
@@ -183,7 +184,10 @@ export async function fetchOptimizedPostPage(
 
     const client = globalThis.NyaitterClientInstance;
     const advanced = type === 'search' && options.postSearch;
-    const data = advanced
+    const history = type === 'timeline' && options.tab === 'foryou' && page === 0 && getCurrentUser()
+        ? await import('./foryouHistory.js') : null;
+    const seen = history?.getForyouSeen();
+    const data = seen?.length ? await history.fetchForyouHead(client, { limit: pageSize, seen, signal: options.signal }) : advanced
         ? await client.request('GET', '/posts/page', {
             query: { mode: 'search', q: pageQuery.query, limit: pageSize, ...advanced,
                 ...(pageQuery.cursor ? { cursor: pageQuery.cursor } : { offset: pageQuery.offset }) },

@@ -56,7 +56,6 @@ import { tryOpenQuickSpaceDetail } from './quickspaceBridge.js';
 import { isDataSaverEnabled } from './theme.js';
 import {
     queueRealtimeTimelineUpdate,
-    markRealtimeForyouNewArrival,
     activateDisplayedPostIndex,
     registerDisplayedPostElement,
     unregisterDisplayedPostElement,
@@ -455,7 +454,6 @@ export function handleRealtimeEvent(event) {
 
     if (event.type === 'timeline_new') {
         if (event.stream === 'foryou' && Number(event.author_id) !== Number(user.id)) {
-            markRealtimeForyouNewArrival(Number(event.author_id));
             void loadTimelineScreenModule()
                 .then((module) => module.handleRealtimeForyouSignal?.())
                 .catch(() => {});

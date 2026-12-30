@@ -55,9 +55,14 @@ const screenHandlers = {
     profile: async (params, showScreenFn) => {
         let userId = params.userId;
         if ((userId === null || userId === undefined) && params.handle) {
+            const hash = window.location.hash;
+            const entry = window.history.state?.__nyaitterNavSeq;
+            const viewerId = getCurrentUser()?.id;
             const data = await globalThis.NyaitterClientInstance.users
                 .get(`@${params.handle}`)
                 .catch(() => null);
+            if (window.location.hash !== hash || window.history.state?.__nyaitterNavSeq !== entry
+                || getCurrentUser()?.id !== viewerId) return;
             userId = Number(data?.user?.id);
             if (isUserId(userId)) {
                 const subpage = params.subpage && params.subpage !== 'posts' ? `/${params.subpage}` : '';

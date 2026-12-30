@@ -44,8 +44,7 @@ export {
 export const pendingRealtimeTimelineUpdates = new Map();
 // 保留中のポストの投稿者。ストリーム別はポストIDから引き、おすすめは到着順に積む。
 const pendingRealtimeTimelineAuthors = new Map();
-let foryouNewArrivalPending = false;
-let foryouNewArrivalAuthors = [];
+const foryouInsertedPosts = new Map();
 
 export function timelineStreamForTab(tab) {
     if (tab === 'following') return 'following';
@@ -58,11 +57,17 @@ export function timelineSubscribeStreamForTab(tab) {
     return timelineStreamForTab(tab);
 }
 
-export function markRealtimeForyouNewArrival(authorId = null) {
-    foryouNewArrivalPending = true;
-    const id = Number(authorId);
-    if (isUserId(id)) {
-        foryouNewArrivalAuthors = [id, ...foryouNewArrivalAuthors.filter((a) => a !== id)].slice(0, 10);
+export function markRealtimeForyouInserted(posts) {
+    const previous = [...foryouInsertedPosts];
+    foryouInsertedPosts.clear();
+    for (const post of posts) {
+        const id = Number(post.id);
+        if (Number.isSafeInteger(id) && id > 0) {
+            foryouInsertedPosts.set(id, Number(post.author?.id ?? post.userid ?? post.user_id));
+        }
+    }
+    for (const [id, authorId] of previous) {
+        if (!foryouInsertedPosts.has(id)) foryouInsertedPosts.set(id, authorId);
     }
     updateRealtimeTimelineIndicator(getCurrentTimelineTab());
 }
@@ -706,7 +711,7 @@ export function getPendingRealtimeTimelinePostIds(stream) {
 }
 
 export function hasPendingRealtimeTimelineUpdate(tab = getCurrentTimelineTab()) {
-    if (tab === 'foryou') return foryouNewArrivalPending;
+    if (tab === 'foryou') return foryouInsertedPosts.size > 0;
     const stream = timelineStreamForTab(tab);
     if (!stream) return false;
     return (pendingRealtimeTimelineUpdates.get(stream) || []).length > 0;
@@ -717,7 +722,7 @@ export function updateRealtimeTimelineIndicator(tab = getCurrentTimelineTab()) {
     if (!indicator) return;
     const isMainTimeline = (window.location.hash || '#') === '#';
     const isRealtimeActive = Boolean(getRealtimeChannel());
-    if (isMainTimeline && isRealtimeActive && hasPendingRealtimeTimelineUpdate(tab)) {
+    if (isMainTimeline && (tab === 'foryou' || isRealtimeActive) && hasPendingRealtimeTimelineUpdate(tab)) {
         indicator.classList.remove('hidden');
     } else {
         indicator.classList.add('hidden');
@@ -727,7 +732,7 @@ export function updateRealtimeTimelineIndicator(tab = getCurrentTimelineTab()) {
 
 // 保留中の新しいポストの投稿者を、新しい順に最大3人まで返す。
 function getPendingRealtimeAuthorIds(tab) {
-    if (tab === 'foryou') return foryouNewArrivalAuthors.slice(0, 3);
+    if (tab === 'foryou') return [...new Set([...foryouInsertedPosts.values()].filter(isUserId))].slice(0, 3);
     const stream = timelineStreamForTab(tab);
     if (!stream) return [];
     const authors = pendingRealtimeTimelineAuthors.get(stream);
@@ -750,18 +755,20 @@ function renderRealtimeTimelineIndicatorContent(tab) {
     const button = document.querySelector('#new-posts-indicator button');
     if (!button) return;
     const authorIds = getPendingRealtimeAuthorIds(tab);
-    const signature = authorIds.join(',');
+    const count = tab === 'foryou' ? foryouInsertedPosts.size : 0;
+    const label = count ? `${t('timeline.new_posts')} (${count})` : t('timeline.new_posts');
+    const signature = JSON.stringify([tab, count, authorIds]);
     if (button.dataset.indicatorAuthors === signature) return;
     button.dataset.indicatorAuthors = signature;
     button.replaceChildren();
     if (authorIds.length === 0) {
         button.classList.remove('new-posts-indicator--avatars');
         button.removeAttribute('aria-label');
-        button.textContent = t('timeline.new_posts');
+        button.textContent = label;
         return;
     }
     button.classList.add('new-posts-indicator--avatars');
-    button.setAttribute('aria-label', t('timeline.new_posts'));
+    button.setAttribute('aria-label', label);
     const arrow = document.createElement('span');
     arrow.className = 'new-posts-indicator-arrow';
     arrow.innerHTML = ICONS.arrowUp;
@@ -776,6 +783,11 @@ function renderRealtimeTimelineIndicatorContent(tab) {
         stack.appendChild(img);
     }
     button.appendChild(stack);
+    if (count) {
+        const number = document.createElement('span');
+        number.textContent = String(count);
+        button.appendChild(number);
+    }
 }
 
 export function queueRealtimeTimelineUpdate(stream, postId, authorId = null) {
@@ -828,8 +840,7 @@ export function removePendingRealtimeTimelinePostIds(stream, postIds) {
 export function clearRealtimeTimelineUpdate(tab = null) {
     if (tab) {
         if (tab === 'foryou') {
-            foryouNewArrivalPending = false;
-            foryouNewArrivalAuthors = [];
+            foryouInsertedPosts.clear();
         }
         const stream = timelineStreamForTab(tab);
         if (stream) {
@@ -837,8 +848,7 @@ export function clearRealtimeTimelineUpdate(tab = null) {
             pendingRealtimeTimelineAuthors.delete(stream);
         }
     } else {
-        foryouNewArrivalPending = false;
-        foryouNewArrivalAuthors = [];
+        foryouInsertedPosts.clear();
         pendingRealtimeTimelineUpdates.clear();
         pendingRealtimeTimelineAuthors.clear();
     }

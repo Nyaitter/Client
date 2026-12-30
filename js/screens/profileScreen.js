@@ -58,6 +58,8 @@ import { openPostSearch } from '../utils/postSearchOptions.js';
 import { animateTabContentSwitch } from '../modules/tabSwipe.js';
 import {
     getScrollRouteKey,
+    getSavedScrollTargetY,
+    scrollWindowTo,
     saveScrollPosition,
     restoreScrollPosition,
     beginScrollRouteTransition,
@@ -573,6 +575,7 @@ export async function switchProfileTab(
     { forceRefresh = false, resetScroll = false } = {},
 ) {
     if (!user?.id) return;
+    const context = getActiveScreenContext();
     const normalizedUserId = Number(user.id);
     const normalizedTab = String(subpage || 'posts');
     const previousTab = currentProfileTab;
@@ -630,9 +633,10 @@ export async function switchProfileTab(
         () => loadProfileTabContent(user, normalizedTab),
     );
 
-    if (!resetScroll) {
-        restoreScrollPosition(targetRouteKey);
-    }
+    if (context !== getActiveScreenContext() || context?.signal.aborted
+        || currentProfileTab !== normalizedTab || window.location.hash !== targetHash
+        || getScrollRouteKey(targetHash) !== targetRouteKey) return;
+    restoreScrollPosition(targetRouteKey);
 }
 
 export function resetProfileTabNavigation(userId, subpage) {
@@ -660,7 +664,11 @@ export async function showProfileScreen(userId, subpage = 'posts', showScreenFn 
     const context = showScreenCompat('profile-screen', showScreenFn);
     if (!context) return;
     incrementRouterGeneration();
-    const { isCurrent } = bindPaginationOptionsToRoute({ signal: context.signal });
+    const viewerId = getCurrentUser()?.id;
+    const { isCurrent } = bindPaginationOptionsToRoute({
+        signal: context.signal,
+        isCurrent: () => getCurrentUser()?.id === viewerId,
+    });
     renderHeader();
     setupProfileScrollTracking();
 
@@ -673,6 +681,7 @@ export async function showProfileScreen(userId, subpage = 'posts', showScreenFn 
     profileTabs.innerHTML = '';
     // 前回表示の名残で持ち上げ（has-profile-banner）が残らないよう、描画前に必ず外す。
     profileHeader.classList.remove('has-profile-banner');
+    if (getSavedScrollTargetY() === 0) scrollWindowTo(0);
 
     try {
         const userResult = await getPublicProfile(userId);

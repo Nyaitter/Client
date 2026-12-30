@@ -168,6 +168,7 @@ async function navigateRoute(generation) {
     if (location.hash === '#messages') history.replaceState(history.state, '', '#dm');
     incrementRouterGeneration();
     beginScrollRouteTransition();
+    const navigationEntry = window.history.state?.__nyaitterNavSeq;
     setIsLoadingMore(false);
 
     applyInterfaceTheme(getCurrentUser()?.settings?.theme || 'light');
@@ -257,19 +258,19 @@ async function navigateRoute(generation) {
         showScreen('main-screen');
         DOM.timeline.innerHTML = `<p class="error-message">${t('router.load_error')}</p>`;
     } finally {
-        if (generation !== routerGeneration) return;
+        if (generation !== routerGeneration || window.history.state?.__nyaitterNavSeq !== navigationEntry) return;
         // 復元キーは描画後の状態で確定させる（タイムラインのタブは描画中に
         // 決まるため、遷移開始時点のキーでは別のタブの位置を復元しうる）。
-        // メニューで行き来しても、行き先のスクロール位置は残す。戻ったときに
-        // 前の位置へ戻る。タブの切替では、タブ側が自分の位置を消す。
-        restoreScrollPosition(getScrollRouteKey(hash));
+        // ハンドルから ID に正規化されたプロフィールも描画済み URL で復元する。
+        const scrollKey = getScrollRouteKey((location.hash || '#').startsWith('#profile/') ? location.hash : hash);
+        restoreScrollPosition(scrollKey);
         // 戻る・進むでは、画面の切替の後片付け（絶対配置や変形の解除）で
         // 高さが変わった瞬間にブラウザがスクロール位置を丸めることがある。
         // 動きが終わったころに一度だけ合わせ直す。
         if (isTraversalNavigation) {
             window.setTimeout(() => {
-                if (generation !== routerGeneration) return;
-                restoreScrollPosition(getScrollRouteKey());
+                if (generation !== routerGeneration || getScrollRouteKey() !== scrollKey) return;
+                restoreScrollPosition(scrollKey);
             }, 420);
         }
     }
