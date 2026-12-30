@@ -301,7 +301,8 @@ function buildMediaEmbedElement(embed) {
 
 function remeasureUrlAttachment(node) {
     // URLカードは非同期で差し込まれるため、大きいポストの縮小・省略をやり直す。
-    void import('./posts.js').then(({ remeasurePostSize }) => {
+    void import('./posts.js').then(({ finalizePostSizes, remeasurePostSize }) => {
+        if (node instanceof Element && node.matches('.nested-repost-container')) finalizePostSizes(node);
         let post = node instanceof Element ? node.closest('.post') : null;
         while (post) {
             remeasurePostSize(post);

@@ -1040,15 +1040,27 @@ export async function renderPost(post, author, options = {}) {
         && post.attachments.some((attachment) => attachment?.type === 'video');
     // 動画はコントロールごと表示するため、高さ制限の対象にしない。
     if (clampHeight && !post.mask && !hasVideoAttachment) {
-        const targetEl = postBody || postMain.querySelector('.post-body, .post-content');
+        const targetEl = postBody || postMain.querySelector(':scope > .post-body, :scope > .post-content');
         if (targetEl && (post.content || (post.attachments && post.attachments.length > 0) || post.reposted_post)) {
             const useShrink = getCurrentUser()?.settings?.large_post_display === 'shrink';
 
             if (useShrink) {
                 postEl.dataset.shrinkContent = '1';
+                if (!targetEl.querySelector('.attachment-item-video')) targetEl.dataset.postSizeTarget = 'shrink';
                 postEl.__finalizeImagesRoot = targetEl;
                 postEl.__finalizeSize = () => {
                     let inner = targetEl.querySelector(':scope > .post-scale-inner');
+                    // A quoted video may be added asynchronously; native controls must remain unscaled.
+                    if (targetEl.querySelector('.attachment-item-video')) {
+                        if (inner) {
+                            inner.style.width = '';
+                            inner.style.transform = '';
+                        }
+                        targetEl.style.height = '';
+                        delete targetEl.dataset.postSizeTarget;
+                        return;
+                    }
+                    targetEl.dataset.postSizeTarget = 'shrink';
                     if (!inner) {
                         inner = document.createElement('div');
                         inner.className = 'post-scale-inner';
@@ -1096,9 +1108,12 @@ export async function renderPost(post, author, options = {}) {
                     targetEl.style.height = `${Math.min(laidOutHeight * scale, heightLimit)}px`;
                 };
             } else {
+                // Only the post's own text is collapsed; attachments and quoted posts have independent layout.
+                const clampEl = targetEl.querySelector(':scope > .post-content') ||
+                    (targetEl.classList.contains('post-content') ? targetEl : null);
+                if (!clampEl) return postEl;
                 postEl.dataset.clampContent = '1';
-                // 画像は本文の高さ制限の外に置き、全体を切らずに見せる。
-                const clampEl = targetEl.querySelector(':scope > .post-content') || targetEl;
+                clampEl.dataset.postSizeTarget = 'clamp';
                 // 切り取られていないポストに開閉ボタンを置かない。溢れたときに作る。
                 let toggleBtn = null;
                 const ensureToggleBtn = () => {
@@ -1107,15 +1122,8 @@ export async function renderPost(post, author, options = {}) {
                     toggleBtn.type = 'button';
                     toggleBtn.className = 'post-clamp-toggle';
                     toggleBtn.textContent = t('post.show_more');
-                    toggleBtn.addEventListener('click', () => {
-                        const expanded = clampEl.classList.toggle('post-content-expanded');
-                        postEl.classList.toggle('post-expanded', expanded);
-                        targetEl.querySelectorAll('.post-content').forEach((c) => {
-                            c.classList.toggle('post-content-expanded', expanded);
-                        });
-                        toggleBtn.textContent = expanded ? t('common.close') : t('post.show_more');
-                        toggleBtn.classList.toggle('expanded', expanded);
-                    });
+                    toggleBtn.setAttribute('aria-expanded', 'false');
+                    toggleBtn.dataset.action = 'toggle-post-clamp';
                     targetEl.after(toggleBtn);
                     return toggleBtn;
                 };
@@ -1124,6 +1132,17 @@ export async function renderPost(post, author, options = {}) {
                 postEl.__clampTargetEl = clampEl;
                 postEl.__hideClampToggle = () => toggleBtn?.classList.remove('is-visible');
                 postEl.__finalizeSize = () => {
+                    if (clampEl.querySelector('.attachment-item-video')) {
+                        delete clampEl.dataset.postSizeTarget;
+                        clampEl.classList.remove('post-content-expanded');
+                        if (toggleBtn) {
+                            toggleBtn.classList.remove('is-visible', 'expanded');
+                            toggleBtn.setAttribute('aria-expanded', 'false');
+                            toggleBtn.textContent = t('post.show_more');
+                        }
+                        return;
+                    }
+                    clampEl.dataset.postSizeTarget = 'clamp';
                     if (clampEl.classList.contains('post-content-expanded')) {
                         ensureToggleBtn().classList.add('is-visible');
                         return;
@@ -1200,6 +1219,8 @@ function watchPostSize(postEl) {
 
 let clampSizeObserver = null;
 const clampSizeTargets = new Set();
+const queuedClampEntries = new Map();
+let clampMeasureFrame = null;
 
 function settlePostSize(postEl) {
     // URLカードは計測のあとで差し込まれるので、確定後も測り直せるように残す。
@@ -1232,29 +1253,36 @@ function watchClampPostSize(postEl) {
     if (clampSizeTargets.has(postEl)) return true;
     if (!clampSizeObserver) {
         clampSizeObserver = new ResizeObserver((entries) => {
-            for (const entry of entries) {
-                const target = entry.target.__clampPostEl;
-                if (!target || typeof target.__finalizeSize !== 'function') {
-                    clampSizeObserver.unobserve(entry.target);
-                    if (target) clampSizeTargets.delete(target);
-                    continue;
+            for (const entry of entries) queuedClampEntries.set(entry.target, entry);
+            if (clampMeasureFrame !== null) return;
+            clampMeasureFrame = requestAnimationFrame(() => {
+                clampMeasureFrame = null;
+                const pending = [...queuedClampEntries.values()];
+                queuedClampEntries.clear();
+                for (const entry of pending) {
+                    const target = entry.target.__clampPostEl;
+                    if (!target || typeof target.__finalizeSize !== 'function') {
+                        clampSizeObserver.unobserve(entry.target);
+                        if (target) clampSizeTargets.delete(target);
+                        continue;
+                    }
+                    if (!target.isConnected) {
+                        clampSizeObserver.unobserve(entry.target);
+                        clampSizeTargets.delete(target);
+                        continue;
+                    }
+                    // 非表示の間は大きさが取れない。表示された時点で届く分で判定する。
+                    if (entry.contentRect.width === 0 || entry.contentRect.height === 0) continue;
+                    const clampLimit = Number.parseFloat(window.getComputedStyle(entry.target).maxHeight);
+                    if (Number.isFinite(clampLimit) && entry.contentRect.height < clampLimit - 1) {
+                        target.__hideClampToggle?.();
+                    } else {
+                        target.__finalizeSize();
+                    }
+                    if (!hasUnsettledPostImages(target)) settlePostSize(target);
+                    else watchPostSize(target);
                 }
-                if (!target.isConnected) {
-                    clampSizeObserver.unobserve(entry.target);
-                    clampSizeTargets.delete(target);
-                    continue;
-                }
-                // 非表示の間は大きさが取れない。表示された時点で届く分で判定する。
-                if (entry.contentRect.width === 0 || entry.contentRect.height === 0) continue;
-                const clampLimit = Number.parseFloat(window.getComputedStyle(entry.target).maxHeight);
-                if (Number.isFinite(clampLimit) && entry.contentRect.height < clampLimit - 1) {
-                    target.__hideClampToggle?.();
-                } else {
-                    target.__finalizeSize();
-                }
-                if (!hasUnsettledPostImages(target)) settlePostSize(target);
-                else watchPostSize(target);
-            }
+            });
         });
     }
     clampSizeTargets.add(postEl);
@@ -1263,6 +1291,17 @@ function watchClampPostSize(postEl) {
     return true;
 }
 
+
+export function togglePostClamp(button) {
+    const body = button?.previousElementSibling;
+    const target = body?.matches('[data-post-size-target="clamp"]')
+        ? body : body?.querySelector(':scope > [data-post-size-target="clamp"]');
+    if (!target || target.closest('.post') !== button.closest('.post')) return;
+    const expanded = target.classList.toggle('post-content-expanded');
+    button.setAttribute('aria-expanded', String(expanded));
+    button.textContent = expanded ? t('common.close') : t('post.show_more');
+    button.classList.toggle('expanded', expanded);
+}
 
 export function remeasurePostSize(node) {
     const postEl = node instanceof Element ? node.closest('.post') : null;

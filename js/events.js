@@ -50,6 +50,7 @@ import {
     preloadPostInteractions,
     preparePostMenuOpen,
     closePostMenu,
+    togglePostClamp,
 } from './modules/posts.js';
 const openDmManageModal = async (id) => (await import('./modules/dmModals.js')).openDmManageModal(id);
 // 通知の表示まわりは通知画面か通知の操作でだけ必要なため、使う時点で読み込む。
@@ -357,6 +358,13 @@ function handleGlobalClick(e) {
     // ── data-action dispatch ──────────────────────────────────────────────
     const actionTarget = target.closest('[data-action]');
     const action = actionTarget?.dataset.action;
+
+    if (action === 'toggle-post-clamp') {
+        e.preventDefault();
+        e.stopPropagation();
+        togglePostClamp(actionTarget);
+        return;
+    }
 
     if (action === 'refresh-realtime-timeline') {
         e.preventDefault();
