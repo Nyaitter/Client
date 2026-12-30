@@ -5,87 +5,162 @@
     display: none;
 }
 
-#lists-screen .collection-row-link {
-    grid-template-columns: 36px minmax(0, 1fr) .7rem;
-}
-
-#lists-screen .collection-row-meta {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
+/* List navigation uses the same compact header controls and rows as
+   Nyaitter's other collection screens. */
+#page-header .lists-header {
+    justify-content: flex-start;
     gap: .5rem;
-}
-
-#lists-screen .lists-row-icon {
-    display: grid;
-    place-items: center;
-    width: 36px;
-    height: 36px;
-    border-radius: 12px;
-    background: color-mix(in srgb, var(--primary-color) 12%, transparent);
-    color: var(--primary-color);
-}
-
-#lists-screen .lists-row-icon svg {
-    width: 18px;
-    height: 18px;
-}
-
-.lists-privacy-badge {
-    flex: none;
-    padding: .24rem .5rem;
-    border-radius: var(--nui-radius-pill);
-    background: var(--nui-surface);
-    color: var(--nui-muted);
-    font-size: .75rem;
-    font-weight: 700;
-    line-height: 1.2;
+    width: 100%;
+    min-width: 0;
 }
 
 #page-header .lists-header > h2 {
+    flex: 1;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
-.lists-row-count {
-    color: var(--nui-muted);
-    font-size: .875rem;
+.lists-header-tools {
+    display: flex;
+    align-items: center;
+    flex: none;
+    gap: .2rem;
 }
 
-.lists-summary {
-    display: grid;
-    justify-items: center;
-    gap: .65rem;
-    padding: 1.35rem 1rem 1.5rem;
-    border-bottom: 1px solid var(--nui-border);
-    text-align: center;
-}
-
-.lists-summary-title {
-    max-width: 100%;
-    margin: 0;
+#page-header .lists-header-action {
+    width: 40px;
+    height: 40px;
+    border: 0;
+    border-radius: var(--nui-radius-sm);
+    background: transparent;
     color: var(--nui-text);
-    font-size: clamp(1.4rem, 4.8vw, 1.8rem);
-    line-height: 1.3;
+}
+
+#page-header .lists-header-action:hover,
+#page-header .lists-header-action[aria-expanded='true'] {
+    background: var(--nui-surface);
+}
+
+#page-header .lists-header-action svg {
+    width: 20px;
+    height: 20px;
+}
+
+.lists-private-mark {
+    display: inline-flex;
+    flex-shrink: 0;
+    color: var(--nui-muted);
+}
+
+.lists-private-mark svg {
+    width: 15px;
+    height: 15px;
+}
+
+#lists-screen .collection-section-title {
+    font-size: .875rem;
+    color: var(--nui-text);
+    padding: .95rem 1rem .35rem;
+}
+
+#lists-screen .collection-row-link {
+    grid-template-columns: 28px minmax(0, 1fr) .7rem;
+    gap: .7rem;
+    min-height: 60px;
+    padding: .8rem 1rem;
+    box-sizing: border-box;
+}
+
+#lists-screen .collection-row-link:hover {
+    background: var(--nui-surface);
+}
+
+#lists-screen .collection-row-title {
+    font-size: 1rem;
+    line-height: 1.45;
     overflow-wrap: anywhere;
 }
 
-.lists-summary-lock {
-    display: inline-flex;
-    margin-inline-start: .4rem;
-    vertical-align: .02em;
+#lists-screen .collection-row-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: .32rem;
     color: var(--nui-muted);
+    font-size: .84rem;
+    line-height: 1.4;
 }
 
-.lists-summary-lock svg {
-    width: .72em;
-    height: .72em;
+#lists-screen .collection-row-desc {
+    color: var(--nui-muted);
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
 }
 
-.lists-summary-owner {
+#lists-screen .lists-row-icon {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    color: var(--nui-muted);
+    background: transparent;
+}
+
+#lists-screen .lists-row-icon svg {
+    width: 22px;
+    height: 22px;
+}
+
+.lists-name-editor {
+    display: flex;
+    align-items: flex-end;
+    flex-wrap: wrap;
+    gap: .55rem;
+    width: 100%;
     min-width: 0;
-    max-width: 100%;
+    padding-block: .45rem;
+}
+
+.lists-name-label {
+    display: grid;
+    flex: 1 1 10rem;
+    gap: .35rem;
+    min-width: 0;
+    color: var(--nui-text);
+    font-size: .9rem;
+    font-weight: 600;
+}
+
+.lists-name-label .nui-input {
+    width: 100%;
+    min-height: 42px;
+    font: inherit;
+    font-weight: 400;
+}
+
+.lists-name-actions {
+    display: flex;
+    gap: .4rem;
+    align-items: center;
+    justify-content: flex-end;
+    margin-inline-start: auto;
+}
+
+.lists-name-actions > button {
+    min-height: 42px;
+    white-space: nowrap;
+}
+
+.lists-summary {
+    display: flex;
+    flex-direction: column;
+    gap: .65rem;
+    padding: .85rem 1rem 1rem;
+    border-bottom: 1px solid var(--nui-border);
 }
 
 .lists-summary-owner:empty {
@@ -95,30 +170,44 @@
 .lists-owner-profile {
     display: flex;
     align-items: center;
-    gap: .45rem;
+    gap: .5rem;
     color: var(--nui-text);
     text-decoration: none;
+    min-width: 0;
 }
 
 .lists-summary .lists-owner-profile .lists-user-avatar {
-    width: 26px;
-    height: 26px;
+    width: 36px;
+    height: 36px;
 }
 
 .lists-summary .lists-owner-profile .lists-user-copy {
+    display: grid;
+    min-width: 0;
+    font-size: .9rem;
+}
+
+.lists-summary .lists-description {
+    margin: 0;
+    color: var(--nui-text);
+    font-size: .9375rem;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.lists-summary-footer {
     display: flex;
     flex-wrap: wrap;
-    justify-content: center;
-    align-items: baseline;
-    column-gap: .4rem;
-    font-size: .875rem;
+    align-items: center;
+    justify-content: space-between;
+    gap: .55rem;
 }
 
 .lists-summary-members {
     display: inline-flex;
     align-items: center;
-    gap: .35rem;
-    min-height: 32px;
+    gap: .3rem;
+    min-height: 42px;
     color: var(--nui-muted);
     font-size: .9rem;
     text-decoration: none;
@@ -133,16 +222,10 @@
     color: var(--primary-color);
 }
 
-.lists-summary .lists-description {
-    max-width: 32rem;
-    margin: 0;
-    color: var(--nui-muted);
-    font-size: .875rem;
-    overflow-wrap: anywhere;
-}
-
-.lists-summary :is(.nui-button, .nui-button-secondary) {
+.lists-summary-footer :is(.nui-button, .nui-button-secondary) {
     min-height: 40px;
+    margin-inline-start: auto;
+    font-size: .9rem;
 }
 
 .lists-readonly-members {
@@ -156,18 +239,19 @@
 
 .lists-management {
     display: grid;
-    gap: 1rem;
-    width: min(100%, 42rem);
+    gap: 1.15rem;
+    width: 100%;
     box-sizing: border-box;
     margin-inline: auto;
     padding: 1rem;
 }
 
 .lists-management .lists-section {
-    padding: .85rem;
-    border: 1px solid var(--nui-border);
-    border-radius: var(--nui-radius-lg);
-    background: var(--nui-surface);
+    padding: 0;
+    border: 0;
+    border-bottom: 1px solid var(--nui-border);
+    border-radius: 0;
+    background: transparent;
 }
 
 .lists-section-header {
@@ -176,6 +260,7 @@
     justify-content: space-between;
     gap: .6rem;
     min-height: 40px;
+    padding-bottom: .3rem;
 }
 
 .lists-section-header .nui-section-title {
@@ -187,7 +272,11 @@
 
 .lists-setting-rows {
     display: grid;
-    margin-top: .35rem;
+    margin-top: .25rem;
+}
+.lists-setting-rows .lists-name-editor {
+    padding: .35rem 0 .85rem;
+    border-bottom: 1px solid var(--nui-border);
 }
 
 .lists-setting-row {
@@ -209,19 +298,13 @@
 
 .lists-setting-row:last-child {
     border-bottom: 0;
-    padding-bottom: .15rem;
+    padding-bottom: .8rem;
 }
 
 .lists-setting-copy {
     display: grid;
     gap: .15rem;
     min-width: 0;
-}
-
-.lists-setting-label {
-    color: var(--nui-muted);
-    font-size: .75rem;
-    font-weight: 700;
 }
 
 .lists-setting-value {
@@ -249,9 +332,10 @@
 #lists-screen .lists-management .lists-delete-button {
     width: 100%;
     min-height: 44px;
-    border: 1px solid color-mix(in srgb, var(--nui-danger) 35%, var(--nui-border));
-    border-radius: var(--nui-radius-pill);
-    background: var(--nui-surface);
+    border: 0;
+    border-radius: var(--nui-radius-sm);
+    background: transparent;
+    justify-content: flex-start;
     color: var(--nui-danger);
 }
 
@@ -296,11 +380,30 @@
     background: var(--primary-color);
 }
 
-#lists-screen .lists-accent-action,
 .lists-search-dialog .user-invite-action:not(:disabled) {
     border-color: color-mix(in srgb, var(--primary-color) 42%, var(--nui-border));
     background: color-mix(in srgb, var(--primary-color) 10%, var(--nui-bg));
     color: var(--primary-color);
+}
+
+.lists-add-member-action {
+    display: inline-flex;
+    gap: .35rem;
+    align-items: center;
+    min-height: 40px;
+    white-space: nowrap;
+}
+
+.lists-action-glyph {
+    display: inline-grid;
+    place-items: center;
+    width: 16px;
+    height: 16px;
+}
+
+.lists-action-glyph svg {
+    width: 16px;
+    height: 16px;
 }
 
 .lists-member-row,
@@ -313,7 +416,7 @@
 
 .lists-member-row {
     justify-content: space-between;
-    padding-block: .55rem;
+    padding-block: .7rem;
     border-bottom: 1px solid var(--nui-border);
 }
 
@@ -333,8 +436,8 @@
 
 .lists-user-avatar {
     flex: none;
-    width: 36px;
-    height: 36px;
+    width: 40px;
+    height: 40px;
     border-radius: 50%;
     object-fit: cover;
 }

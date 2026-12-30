@@ -3,7 +3,7 @@ import { renderPost, finalizePostSizes } from '../modules/posts.js';
 import { cacheUser, getCachedUser } from '../modules/cache.js';
 import { createUserInvitePicker } from '../modules/userInvite.js';
 import { getAllUsersCache, getCurrentUser } from '../state.js';
-import { showAppConfirm, showAppPrompt, getUserDisplayId } from '../utils/helpers.js';
+import { showAppConfirm, getUserDisplayId } from '../utils/helpers.js';
 import { setUserAvatarSource } from '../utils/userAvatar.js';
 import { ICONS } from '../icons.js';
 import '../iconsExtra.js';
@@ -16,20 +16,83 @@ function link(label, href, className) {
     return node;
 }
 
-function privacyBadge(list) {
-    return element('span', t(list.is_private ? 'lists.private' : 'lists.public'), 'lists-privacy-badge');
+function privateMark(list) {
+    if (!list.is_private) return null;
+    const mark = element('span', null, 'lists-private-mark');
+    mark.setAttribute('role', 'img');
+    mark.setAttribute('aria-label', t('lists.private'));
+    mark.title = t('lists.private');
+    mark.innerHTML = ICONS.lock;
+    return mark;
 }
 
-function setListsHeader(title, back, badge) {
+function setListsHeader(title, { back, mark, tools } = {}) {
     const heading = element('h2', title, 'nui-heading');
     heading.id = 'page-title';
-    const wrap = element('div', null, 'header-with-back-button lists-header');
-    const backLink = link(null, back, 'header-back-btn');
-    backLink.setAttribute('aria-label', t('common.back'));
-    backLink.innerHTML = ICONS.back;
-    wrap.append(backLink, heading);
-    if (badge) wrap.append(badge);
+    const wrap = element('div', null, `lists-header ${back ? 'header-with-back-button' : 'header-with-action-button'}`);
+    if (back) {
+        const backLink = link(null, back, 'header-back-btn');
+        backLink.setAttribute('aria-label', t('common.back'));
+        backLink.innerHTML = ICONS.back;
+        wrap.append(backLink);
+    }
+    wrap.append(heading);
+    if (mark) wrap.append(mark);
+    if (tools) wrap.append(tools);
     DOM.pageHeaderMain.replaceChildren(wrap);
+}
+
+function iconButton(label, icon, action) {
+    const control = element('button', null, 'lists-icon-button lists-header-action');
+    control.type = 'button';
+    control.setAttribute('aria-label', label);
+    control.title = label;
+    control.innerHTML = icon;
+    control.addEventListener('click', action);
+    return control;
+}
+
+// Names are edited in place instead of opening a second layer for a simple field.
+function nameEditor({ name = '', onSave, onCancel, isCurrent, status, submitLabel }) {
+    const form = element('form', null, 'lists-name-editor');
+    const label = element('label', null, 'lists-name-label');
+    label.append(element('span', t('lists.name')));
+    const input = element('input', null, 'nui-input');
+    input.type = 'text';
+    input.required = true;
+    input.value = name;
+    input.autocomplete = 'off';
+    label.append(input);
+    const controls = element('div', null, 'lists-name-actions');
+    const save = element('button', submitLabel || t('common.save'), 'nui-button');
+    save.type = 'submit';
+    const updateDisabled = () => { save.disabled = !input.value.trim() || input.value.trim() === name; };
+    input.addEventListener('input', updateDisabled);
+    updateDisabled();
+    if (onCancel) {
+        const cancel = element('button', t('common.cancel'), 'nui-button-secondary');
+        cancel.type = 'button';
+        cancel.addEventListener('click', onCancel);
+        controls.append(cancel);
+    }
+    controls.append(save);
+    form.append(label, controls);
+    form.addEventListener('submit', async event => {
+        event.preventDefault();
+        const value = input.value.trim();
+        if (!isCurrent() || save.disabled || !value || value === name) return;
+        save.disabled = true;
+        input.disabled = true;
+        status.textContent = '';
+        try { await onSave(value); }
+        catch (error) {
+            console.error(error);
+            if (isCurrent()) status.textContent = t('common.action_failed');
+        } finally {
+            if (input.isConnected) { input.disabled = false; updateDisabled(); }
+        }
+    });
+    return { form, input };
 }
 
 function renderLists({ lists }) {
@@ -41,9 +104,9 @@ function renderLists({ lists }) {
         icon.setAttribute('aria-hidden', 'true');
         const copy = element('div', null, 'collection-row-copy');
         const meta = element('p', null, 'collection-row-meta');
-        meta.append(privacyBadge(list));
+        meta.append(element('span', t(list.is_private ? 'lists.private' : 'lists.public')));
         if (list.member_count != null) {
-            meta.append(element('span', `${t('lists.members')} ${list.member_count}`, 'lists-row-count'));
+            meta.append(element('span', '·', 'lists-meta-divider'), element('span', `${list.member_count} ${t('lists.members')}`, 'lists-row-count'));
         }
         copy.append(element('span', list.name, 'collection-row-title'), meta);
         if (list.description) copy.append(element('p', list.description, 'collection-row-desc'));
@@ -123,21 +186,16 @@ function managementSection(title) {
     return { section, head };
 }
 
-async function renderManagement(view, list, lists, users, page, reload, editName) {
+async function renderManagement(view, list, lists, users, page, reload) {
     const { body, button, signal, isCurrent, status } = view;
     const id = list.id;
     const management = element('div', null, 'lists-management');
     const settings = managementSection(t('nav.settings'));
     const rows = element('div', null, 'lists-setting-rows');
-    const nameRow = element('button', null, 'lists-setting-row');
-    nameRow.type = 'button';
-    nameRow.setAttribute('aria-label', t('lists.rename'));
-    const nameCopy = element('span', null, 'lists-setting-copy');
-    nameCopy.append(element('span', t('lists.name'), 'lists-setting-label'), element('strong', list.name, 'lists-setting-value'));
-    const nameChevron = element('span', null, 'collection-row-chevron');
-    nameChevron.setAttribute('aria-hidden', 'true');
-    nameRow.append(nameCopy, nameChevron);
-    bindCollectionAction(nameRow, status, isCurrent, () => editName(list.name, name => lists.update(id, { name })));
+    const { form: nameRow } = nameEditor({
+        name: list.name, isCurrent, status,
+        async onSave(name) { await lists.update(id, { name }); await reload(); },
+    });
 
     const privacyRow = element('label', null, 'nui-toggle lists-setting-row lists-setting-toggle');
     const privacyCopy = element('span', null, 'nui-toggle-label lists-setting-copy');
@@ -201,7 +259,11 @@ async function renderManagement(view, list, lists, users, page, reload, editName
             },
         }, signal);
     });
-    add.classList.add('lists-accent-action');
+    add.classList.add('lists-add-member-action');
+    const addGlyph = element('span', null, 'lists-action-glyph');
+    addGlyph.setAttribute('aria-hidden', 'true');
+    addGlyph.innerHTML = ICONS.plus;
+    add.prepend(addGlyph);
     add.disabled = true;
 
     function renderMember(memberId) {
@@ -226,6 +288,10 @@ async function renderManagement(view, list, lists, users, page, reload, editName
         if (isCurrent()) location.hash = '#lists';
     });
     remove.className = 'nui-button-danger lists-delete-button';
+    const deleteGlyph = element('span', null, 'lists-action-glyph');
+    deleteGlyph.setAttribute('aria-hidden', 'true');
+    deleteGlyph.innerHTML = ICONS.trash;
+    remove.prepend(deleteGlyph);
     management.append(settings.section, members.section, danger);
     body.append(management);
 
@@ -269,30 +335,24 @@ async function cacheMembers(ids, users) {
 function renderListSummary(view, list, detailUrl, owned, lists, users, reload) {
     const { body, button, isCurrent } = view;
     const hero = element('section', null, 'lists-summary');
-    const title = element('h2', list.name, 'lists-summary-title');
-    if (list.is_private) {
-        const lock = element('span', null, 'lists-summary-lock');
-        lock.setAttribute('role', 'img');
-        lock.setAttribute('aria-label', t('lists.private'));
-        lock.innerHTML = ICONS.lock;
-        title.append(lock);
-    }
     const owner = element('div', null, 'lists-summary-owner');
+    hero.append(owner);
+    if (list.description) hero.append(element('p', list.description, 'lists-description'));
+    const footer = element('div', null, 'lists-summary-footer');
     const count = link(null, detailUrl + '/members', 'lists-summary-members');
     if (list.member_count != null) count.append(element('strong', list.member_count));
     count.append(element('span', t('lists.members')));
-    hero.append(title, owner);
-    if (list.description) hero.append(element('p', list.description, 'lists-description'));
-    hero.append(count);
+    footer.append(count);
     if (owned) {
-        hero.append(link(t('lists.edit'), detailUrl + '/manage', 'nui-button lists-primary-action'));
+        footer.append(link(t('lists.edit'), detailUrl + '/manage', 'nui-button-secondary lists-edit-action'));
     } else {
-        const subscribe = button(hero, t(list.subscribed ? 'lists.unsubscribe' : 'lists.subscribe'), async () => {
+        const subscribe = button(footer, t(list.subscribed ? 'lists.unsubscribe' : 'lists.subscribe'), async () => {
             await (list.subscribed ? lists.unsubscribe(list.id) : lists.subscribe(list.id));
             await reload();
         });
         if (!list.subscribed) subscribe.className = 'nui-button lists-primary-action';
     }
+    hero.append(footer);
     body.append(hero);
 
     const showOwner = user => owner.replaceChildren(userProfile(user, list.owner_id, 'lists-owner-profile'));
@@ -321,14 +381,7 @@ export async function showListsScreen({ id, ownerId, section }, showScreenFn) {
     const detailUrl = id && '#lists/' + encodeURIComponent(id);
     const back = section ? detailUrl : '#lists';
 
-    if (id || ownerId) setListsHeader(label, back);
-
-    async function editName(oldName, save) {
-        const name = (await showAppPrompt(t('lists.name'), oldName))?.trim();
-        if (!name || !isCurrent()) return;
-        await save(name);
-        await reload();
-    }
+    if (id || ownerId) setListsHeader(label, { back });
 
     function page(target, empty, fetchPage, renderPage, onAppend) {
         return appendCollectionPage({ target, status, isCurrent, fetchPage, renderPage, empty, onAppend, rowsClass: onAppend ? 'post-list' : null });
@@ -338,17 +391,36 @@ export async function showListsScreen({ id, ownerId, section }, showScreenFn) {
     try {
         if (!id) {
             if (!ownerId) {
-                const create = button(actions, t('lists.create'), () => editName('', name => lists.create({ name, isPrivate: true })));
-                create.className = 'nui-button lists-primary-action';
-                button(actions, t('lists.find'), () => openUserSearch(t('lists.find'), {
-                    href: user => '#lists/user/' + encodeURIComponent(user.id),
-                }, signal));
+                const tools = element('div', null, 'lists-header-tools');
+                const find = iconButton(t('lists.find'), ICONS.search, () => {
+                    actions.replaceChildren();
+                    create.setAttribute('aria-expanded', 'false');
+                    openUserSearch(t('lists.find'), { href: user => '#lists/user/' + encodeURIComponent(user.id) }, signal);
+                });
+                const create = iconButton(t('lists.create'), ICONS.plus, () => {
+                    if (actions.childElementCount) {
+                        actions.replaceChildren();
+                        create.setAttribute('aria-expanded', 'false');
+                        return;
+                    }
+                    const { form, input } = nameEditor({
+                        onSave: async name => { await lists.create({ name, isPrivate: true }); await reload(); },
+                        onCancel: () => { actions.replaceChildren(); create.setAttribute('aria-expanded', 'false'); create.focus(); },
+                        isCurrent, status, submitLabel: t('lists.create'),
+                    });
+                    actions.replaceChildren(form);
+                    create.setAttribute('aria-expanded', 'true');
+                    input.focus();
+                });
+                create.setAttribute('aria-expanded', 'false');
+                tools.append(find, create);
+                setListsHeader(label, { tools });
                 body.append(element('h3', t('lists.mine'), 'collection-section-title'));
             } else {
                 const user = getCachedUser(ownerId) || (await users.get(ownerId).catch(() => null))?.user;
                 if (!isCurrent()) return;
                 if (user?.id) cacheUser(user);
-                if (user?.name) setListsHeader(user.name, back);
+                if (user?.name) setListsHeader(user.name, { back });
             }
             await page(body, t('lists.empty'), params => lists.list({ ...params, ownerId }), renderLists);
             if (!ownerId && isCurrent()) {
@@ -364,8 +436,8 @@ export async function showListsScreen({ id, ownerId, section }, showScreenFn) {
                 return;
             }
             if (manage) {
-                setListsHeader(t('lists.manage_title', { name: list.name }), back, privacyBadge(list));
-                await renderManagement(view, list, lists, users, page, reload, editName);
+                setListsHeader(t('lists.manage_title', { name: list.name }), { back, mark: privateMark(list) });
+                await renderManagement(view, list, lists, users, page, reload);
             } else if (members) {
                 const panel = element('div', null, 'lists-readonly-members');
                 body.append(panel);
@@ -374,6 +446,7 @@ export async function showListsScreen({ id, ownerId, section }, showScreenFn) {
                     return isCurrent() ? member_ids.map(memberRow) : [];
                 });
             } else {
+                setListsHeader(list.name, { back, mark: privateMark(list) });
                 renderListSummary(view, list, detailUrl, owned, lists, users, reload);
                 await page(body, t('lists.empty_posts'), params => lists.timeline(id, params), async ({ posts }) => {
                     return (await Promise.all(posts.map(post => renderPost(post, post.author, {

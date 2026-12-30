@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { createHash } from 'node:crypto';
+import { ICONS } from '../js/icons.js';
 import { openClient, makePosts } from './support/client-harness.mjs';
+
+test('NyaitterHub uses the original historical icon geometry', () => {
+    assert.equal(createHash('sha256').update(ICONS.hub).digest('hex'), '92c6ffb113b0b61c5a863793f550e59e50cb02d9321b3c352e753ba1579e656e');
+});
 
 const posts = makePosts(3, { startId: 100 });
 
@@ -26,6 +32,12 @@ for (const [label, mobile] of [['mobile', true], ['pc', false]]) {
         await hubLink.waitFor({ state: 'visible' });
         assert.equal((await hubLink.textContent()).trim(), 'NyaitterHub');
         assert.equal(await hubLink.locator('svg').count(), 1);
+        const matches = await hubLink.locator('svg').evaluate((svg, expected) => {
+            const template = document.createElement('template');
+            template.innerHTML = expected;
+            return svg.isEqualNode(template.content.firstElementChild);
+        }, ICONS.hub);
+        assert.equal(matches, true, 'navigation renders the restored icon, not a substitute');
         await hubLink.click();
         await page.waitForFunction(() => window.location.hash === '#hub');
         await page.locator('#hub-screen').waitFor({ state: 'visible' });
