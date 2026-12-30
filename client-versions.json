@@ -1,6 +1,14 @@
 {
   "versions": [
     {
+      "commit": "b5bd5f525add37ac1a4ea79c870be001c6ee5719",
+      "short": "b5bd5f5",
+      "date": "2026-12-30T11:23:44+09:00",
+      "branch": "main",
+      "message": "グループメンバー検索をServer APIと共通ページ処理に統合",
+      "dist": "dist/bf8f84d5ed7165c3"
+    },
+    {
       "commit": "c73f7e91fd7ca0198f30deb5efe778fb9200f2ca",
       "short": "c73f7e9",
       "date": "2026-12-30T11:12:16+09:00",
