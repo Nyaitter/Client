@@ -95,6 +95,8 @@
   "image.next": "Next image",
   "image.prev": "Previous image",
   "image.preview": "Image preview",
+  "video.preview": "Video player",
+  "video.enlarge": "Enlarge video",
   "login.approval.checking": "Checking",
   "login.approval.description": "We sent an approval request to your signed-in device. Once it's approved there, you'll be logged in automatically.",
   "login.approval.no_device_help": "If you don't have a signed-in device, you can start account access recovery. If the request isn't blocked, this location will be trusted automatically after a waiting period based on trust level, and you'll be able to log in.",

@@ -3,7 +3,7 @@ import { randomUUID } from '../../../utils/requestId.js';
 // server reactions, inline edit, privacy sheet and read-receipt gating.
 
 import { t } from '../../i18n.js';
-import { openImageModal } from '../../../dom.js';
+import { openImageModal, openVideoModal } from '../../../dom.js';
 import { unlockAudio } from '../sound/engine.js';
 import { ICONS } from '../../../icons.js';
 import {
@@ -1891,6 +1891,11 @@ export function mountThread(host, {
                 origin: actionTarget.querySelector('img'),
                 opener: actionTarget,
             });
+            return;
+        }
+        if (action === 'open-video') {
+            const video = actionTarget.parentElement?.querySelector('video');
+            if (video) openVideoModal(video, actionTarget);
             return;
         }
         if (action === 'download-attachment') {

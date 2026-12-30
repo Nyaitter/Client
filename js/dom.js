@@ -1,3 +1,4 @@
+import { getCurrentUser } from './state.js';
 import { t } from './modules/i18n.js';
 import { reloadAfterChunkFailure } from './modules/staleChunkReload.js';
 import { mountAppShell, ensureMainJsErrorOverlay } from './appShell.js';
@@ -52,21 +53,27 @@ export const DOM = {
     },
 };
 
-export function openImageModal(...args) {
-    void import('./modules/imageModal.js')
-        .then((module) => module.openImageModal(...args))
-        .catch((error) => {
-            if (!reloadAfterChunkFailure(error)) console.error(error);
-        });
+let previewRequest = 0;
+function requestPreview(method, args, valid = () => true) {
+    const ticket = ++previewRequest;
+    void import('./modules/imageModal.js').then(module => {
+        if (ticket === previewRequest && valid()) module[method](...args);
+    }).catch(error => { if (!reloadAfterChunkFailure(error)) console.error(error); });
 }
-
+export function openImageModal(...args) { requestPreview('openImageModal', args); }
+export function openVideoModal(video, opener) {
+    const href = location.href;
+    const owner = getCurrentUser()?.id ?? null;
+    const client = globalThis.NyaitterClientInstance;
+    requestPreview('openVideoModal', [video, opener], () => video.isConnected && opener.isConnected
+        && href === location.href && owner === (getCurrentUser()?.id ?? null) && client === globalThis.NyaitterClientInstance);
+}
 export function closeImageModal(...args) {
+    const ticket = ++previewRequest;
     if (!DOM.imagePreviewModal || DOM.imagePreviewModal.classList.contains('hidden')) return;
-    void import('./modules/imageModal.js').then((module) => {
-        module.closeImageModal(...args);
-    }).catch((error) => {
-        if (!reloadAfterChunkFailure(error)) console.error(error);
-    });
+    void import('./modules/imageModal.js').then(module => {
+        if (ticket === previewRequest) module.closeImageModal(...args);
+    }).catch(error => { if (!reloadAfterChunkFailure(error)) console.error(error); });
 }
 
 export function showMainJsError(message) {

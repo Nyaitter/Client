@@ -175,6 +175,12 @@ export function animatePreviewOpen(overlay, img, origin, { reopen = false, sameI
 
     const ticket = generation;
     animateScrim(overlay, scrimFrom, 1);
+    if (img.tagName === 'VIDEO') {
+        void playPicture(frame, img, null, null, heldOpacity ?? 0, 1, FADE_MS, OPEN_EASE).then(() => {
+            if (ticket === generation) cancelPreviewImageMotion(img);
+        });
+        return;
+    }
     const begin = () => {
         if (ticket !== generation) return;
         frame.classList.remove('is-waiting');

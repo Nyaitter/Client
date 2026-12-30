@@ -94,6 +94,8 @@
   "image.next": "Image suivante",
   "image.prev": "Image précédente",
   "image.preview": "Aperçu de l'image",
+  "video.preview": "Lecteur vidéo",
+  "video.enlarge": "Agrandir la vidéo",
   "login.approval.checking": "Vérification",
   "login.approval.description": "Nous avons envoyé une demande d'approbation à votre appareil connecté. Une fois approuvée là-bas, vous serez connecté automatiquement.",
   "login.approval.no_device_help": "Si vous n'avez pas d'appareil connecté, vous pouvez lancer la récupération d'accès au compte. Si la demande n'est pas bloquée, cet emplacement deviendra automatiquement de confiance après une période d'attente basée sur le niveau de confiance, et vous pourrez vous connecter.",

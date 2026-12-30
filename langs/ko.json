@@ -94,6 +94,8 @@
   "image.next": "다음 이미지",
   "image.prev": "이전 이미지",
   "image.preview": "이미지 미리보기",
+  "video.preview": "동영상 플레이어",
+  "video.enlarge": "동영상 확대",
   "login.approval.checking": "확인 중",
   "login.approval.description": "로그인된 기기로 승인 요청을 보냈습니다. 그 기기에서 승인하면 자동으로 로그인됩니다.",
   "login.approval.no_device_help": "로그인된 기기가 없으면 계정 접근 복구를 시작할 수 있습니다. 요청이 차단되지 않으면 신뢰 수준에 따른 대기 기간이 지난 뒤 이 위치가 자동으로 신뢰되고 로그인할 수 있습니다.",

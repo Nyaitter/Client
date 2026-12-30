@@ -1,3 +1,4 @@
+import { isNativeMediaControlTarget } from './utils/nativeMedia.js';
 // The call stack (callsCore) is only needed when a call is actually started,
 // so it is imported on first use instead of during initial page load.
 const openCall = async (...args) => (await import('./modules/calls.js')).openCall(...args);
@@ -677,6 +678,7 @@ function handleGlobalClick(e) {
         // インタラクティブな要素以外をクリックした場合は
         // 詳細画面へ遷移
         const isInteractive = Boolean(
+            isNativeMediaControlTarget(target) ||
             target.closest('a') ||
             target.closest('button') ||
             target.closest('.post-menu-btn') ||

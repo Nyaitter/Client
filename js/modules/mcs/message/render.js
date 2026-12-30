@@ -141,7 +141,7 @@ function attachmentsHTML(vm, ctx) {
         } else if (kind === 'video' || kind === 'audio') {
             if (url) {
                 media = kind === 'video'
-                    ? `<video class="mcs-msg-att-video" src="${escapeAttr(url)}" controls playsinline preload="metadata"></video>`
+                    ? `<div class="attachment-item-video mcs-msg-att-video-wrap"><video class="mcs-msg-att-video" src="${escapeAttr(url)}" controls playsinline preload="metadata" aria-label="${escapeAttr(rawName)}"></video><button type="button" class="attachment-video-enlarge" data-media-control data-msg-action="open-video" data-att-id="${id}" aria-label="${escapeAttr(t('video.enlarge'))}" title="${escapeAttr(t('video.enlarge'))}">${ICONS.callExpand}</button></div>`
                     : `<audio class="mcs-msg-att-audio" src="${escapeAttr(url)}" controls preload="metadata"></audio>`;
             } else {
                 media = `<button type="button" class="mcs-msg-att-load" data-msg-action="load-media" data-att-id="${id}" data-kind="${kind}">${ICONS.preview || ICONS.attachment}<span>${escapeHTML(t('dm.attachment_load'))}</span></button>`;

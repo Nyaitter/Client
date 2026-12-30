@@ -5,6 +5,7 @@
 const openModalStack = [];
 let modalTokenCounter = 0;
 let navigationEpoch = 0;
+let pendingModalBack = null;
 
 function currentModalState() {
     try {
@@ -18,6 +19,21 @@ function currentModalState() {
 window.addEventListener('popstate', () => {
     navigationEpoch += 1;
     const { token } = currentModalState();
+    const pending = pendingModalBack;
+    pendingModalBack = null;
+    const top = openModalStack.at(-1);
+    // history.back() is asynchronous. If a preview was explicitly reopened
+    // after the previous close's back already started, preserve the new open
+    // instead of treating that old navigation as a user's second close.
+    if (pending?.reopened && location.href === pending.href && token !== pending.token
+        && top?.id === pending.id && top.token === pending.token) {
+        const reopenedToken = ++modalTokenCounter;
+        try {
+            history.pushState({ ...(history.state || {}), nyaitterModal: top.id, nyaitterModalToken: reopenedToken }, '');
+            top.token = reopenedToken;
+            return;
+        } catch (_) {}
+    }
     while (openModalStack.length > 0) {
         const top = openModalStack[openModalStack.length - 1];
         if (top.token === token) break;
@@ -42,6 +58,8 @@ export function trackModalOpen(id, close, { reuse = false } = {}) {
     if (reuse && current.id === id && Number.isSafeInteger(current.token)) {
         // 閉じてすぐ開き直した場合、前回の back() を取り消す。
         navigationEpoch += 1;
+        if (pendingModalBack?.id === id && pendingModalBack.token === current.token && pendingModalBack.href === location.href)
+            pendingModalBack.reopened = true;
         modalTokenCounter = Math.max(modalTokenCounter, current.token);
         openModalStack.push({ id, token: current.token, close });
         return;
@@ -72,9 +90,13 @@ export function trackModalClose(id) {
         if (navigationEpoch !== epoch) return;
         if (location.href !== href) return;
         if (currentModalState().token !== entry.token) return;
+        const pending = { id, token: entry.token, href, reopened: false };
+        pendingModalBack = pending;
         try {
             history.back();
-        } catch (_) {}
+        } catch (_) {
+            if (pendingModalBack === pending) pendingModalBack = null;
+        }
     }, 100);
 }
 

@@ -94,6 +94,8 @@
   "image.next": "Imagem seguinte",
   "image.prev": "Imagem anterior",
   "image.preview": "Pré-visualização da imagem",
+  "video.preview": "Reprodutor de vídeo",
+  "video.enlarge": "Ampliar vídeo",
   "login.approval.checking": "A verificar",
   "login.approval.description": "Enviámos um pedido de aprovação para o seu dispositivo com sessão iniciada. Assim que aprovar lá, iniciará sessão automaticamente.",
   "login.approval.no_device_help": "Se não tiver um dispositivo com sessão iniciada, pode iniciar a recuperação de acesso à conta. Se o pedido não for bloqueado, este site tornar-se-á automaticamente fidedigno após um período de espera baseado no nível de confiança e poderá iniciar sessão.",

@@ -1,3 +1,4 @@
+import { isNativeMediaControlTarget } from '../utils/nativeMedia.js';
 import { t } from './i18n.js';
 import { parseSearchHash } from '../utils/postSearchOptions.js';
 import {
@@ -239,7 +240,7 @@ export function setupTimelinePullToRefresh(onRefresh) {
     const startsInCallOverlay = (target) => Boolean(target?.closest?.(CALL_OVERLAY_SELECTOR));
 
     const canStartPull = (target, event) => {
-        if (window.scrollY > 0) return false;
+        if (window.scrollY > 0 || isNativeMediaControlTarget(target)) return false;
         if (!getActivePullToRefreshContext()) return false;
         if (startsInCallOverlay(target)) return false;
         if (target && target.closest('.modal-overlay:not(.hidden), dialog[open], .nyaitter-toast, textarea, input[type="text"], input[type="search"], .post-form, #advanced-theme-editor, #advtheme-rotate-handle, .markdown-syntax-panel')) {

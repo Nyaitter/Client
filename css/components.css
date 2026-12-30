@@ -4131,3 +4131,30 @@ html:root .collection-screen > .collection-actions .nui-button-secondary {
     background: var(--nui-bg);
     color: var(--nui-text);
 }
+
+#image-preview-modal[data-media-kind='video'] .image-preview-wrapper {
+    padding: max(3.75rem, calc(env(safe-area-inset-top) + 3rem))
+        max(.6rem, env(safe-area-inset-right)) max(.6rem, env(safe-area-inset-bottom))
+        max(.6rem, env(safe-area-inset-left));
+}
+#image-preview-modal[data-media-kind='video'] #image-preview-modal-content { display: none; }
+#image-preview-modal[data-media-kind='video'] .image-preview-frame {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    container-type: size;
+}
+.video-preview-player {
+    display: block;
+    width: 100%;
+    width: min(100%, calc(100cqh * var(--video-preview-ratio, 1.7778)));
+    max-height: 100%;
+    max-width: 100%;
+    height: auto;
+    aspect-ratio: var(--video-preview-ratio, 1.7778);
+    object-fit: contain;
+    background: #000;
+    pointer-events: auto;
+    cursor: auto;
+}
+.video-preview-player:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }

@@ -94,6 +94,8 @@
   "image.next": "Immagine successiva",
   "image.prev": "Immagine precedente",
   "image.preview": "Anteprima immagine",
+  "video.preview": "Lettore video",
+  "video.enlarge": "Ingrandisci video",
   "login.approval.checking": "Verifica in corso",
   "login.approval.description": "Abbiamo inviato una richiesta di approvazione al dispositivo su cui hai effettuato l'accesso. Una volta approvata lì, accederai automaticamente.",
   "login.approval.no_device_help": "Se non hai un dispositivo con accesso effettuato, puoi avviare il recupero dell'accesso all'account. Se la richiesta non viene bloccata, questo sito diventerà automaticamente attendibile dopo un periodo di attesa basato sul livello di fiducia e potrai accedere.",

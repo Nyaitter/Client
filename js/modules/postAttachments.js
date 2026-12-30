@@ -1,6 +1,7 @@
-import { openImageModal } from '../dom.js';
+import { openImageModal, openVideoModal } from '../dom.js';
 import { t } from './i18n.js';
 import { createIconElement } from '../icons.js';
+import '../iconsExtra.js';
 import {
     getSafeHttpUrl,
     downloadUserFile,
@@ -25,6 +26,8 @@ export function buildPostAttachmentItem(attachment, context) {
     const itemDiv = document.createElement('div');
     itemDiv.className = 'attachment-item';
     let previewImage = null;
+    let videoPlayer = null;
+    let enlargeButton = null;
     if (attachment.type === 'image') {
         const img = document.createElement('img');
         configureAttachmentImage(img, fileUrl);
@@ -57,11 +60,30 @@ export function buildPostAttachmentItem(attachment, context) {
     } else if (attachment.type === 'video') {
         const video = document.createElement('video');
         video.src = fileUrl;
-        video.controls = true;
+        video.controls = !attachment.mask;
         video.playsInline = true;
         video.preload = 'metadata';
-        video.onclick = (e) => e.stopPropagation();
-        itemDiv.appendChild(video);
+        video.tabIndex = attachment.mask ? -1 : 0;
+        video.setAttribute('aria-label', attachmentName);
+        if (attachment.mask) video.setAttribute('aria-hidden', 'true');
+        video.onclick = e => e.stopPropagation();
+        videoPlayer = video;
+        itemDiv.classList.add('attachment-item-video');
+        const enlarge = document.createElement('button');
+        enlarge.type = 'button';
+        enlarge.className = 'attachment-video-enlarge';
+        enlarge.dataset.mediaControl = '';
+        enlarge.dataset.i18nAriaLabel = enlarge.dataset.i18nTitle = 'video.enlarge';
+        enlarge.title = t('video.enlarge');
+        enlarge.setAttribute('aria-label', enlarge.title);
+        enlarge.appendChild(createIconElement('callExpand'));
+        enlarge.hidden = Boolean(attachment.mask);
+        enlarge.onclick = e => {
+            e.stopPropagation();
+            if (!itemDiv.classList.contains('attachment-item-masked')) openVideoModal(video, enlarge);
+        };
+        enlargeButton = enlarge;
+        itemDiv.append(video, enlarge);
     } else if (attachment.type === 'audio') {
         const audio = document.createElement('audio');
         audio.src = fileUrl;
@@ -95,6 +117,13 @@ export function buildPostAttachmentItem(attachment, context) {
                 previewImage.tabIndex = 0;
                 previewImage.removeAttribute('aria-hidden');
                 if (document.activeElement === revealButton) previewImage.focus({ preventScroll: true });
+            }
+            if (videoPlayer) {
+                videoPlayer.controls = true;
+                videoPlayer.tabIndex = 0;
+                videoPlayer.removeAttribute('aria-hidden');
+                enlargeButton.hidden = false;
+                if (document.activeElement === revealButton) videoPlayer.focus({ preventScroll: true });
             }
             revealButton.remove();
         };

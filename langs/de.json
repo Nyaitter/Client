@@ -94,6 +94,8 @@
   "image.next": "Nächstes Bild",
   "image.prev": "Vorheriges Bild",
   "image.preview": "Bildvorschau",
+  "video.preview": "Videoplayer",
+  "video.enlarge": "Video vergrößern",
   "login.approval.checking": "Wird geprüft",
   "login.approval.description": "Wir haben eine Genehmigungsanfrage an dein angemeldetes Gerät gesendet. Sobald du sie dort genehmigst, wirst du automatisch angemeldet.",
   "login.approval.no_device_help": "Wenn du kein angemeldetes Gerät hast, kannst du die Wiederherstellung des Kontozugriffs starten. Wird die Anfrage nicht blockiert, wird dieser Standort nach einer Wartezeit je nach Vertrauensstufe automatisch vertrauenswürdig und du kannst dich anmelden.",

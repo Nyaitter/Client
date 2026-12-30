@@ -8,6 +8,7 @@
  * - Seamless integration with Pull-To-Refresh (PTR)
  */
 
+import { isNativeMediaControlTarget } from '../utils/nativeMedia.js';
 import { clearRealtimeTimelineUpdate } from './cache.js';
 import { switchTimelineTab, getTimelineSnapshot } from '../screens/timelineScreen.js';
 import { openMobileSidebar } from './sidebarMobile.js';
@@ -710,6 +711,7 @@ export function setupTabSwipeNavigation() {
 
     function isInteractiveOrScrollable(target) {
         if (!target || !(target instanceof Element)) return false;
+        if (isNativeMediaControlTarget(target)) return true;
         // 下部メニューやサイドメニューから始まるスワイプは、タブ切替や
         // サイドメニューを開くきっかけにしない。タイムライン本体の
         // スワイプ切替は残す。

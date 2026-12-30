@@ -94,6 +94,8 @@
   "image.next": "下一張圖片",
   "image.prev": "上一張圖片",
   "image.preview": "圖片預覽",
+  "video.preview": "影片播放器",
+  "video.enlarge": "放大影片",
   "login.approval.checking": "確認中",
   "login.approval.description": "已向你登入的裝置傳送核准請求。在該裝置上核准後將自動登入。",
   "login.approval.no_device_help": "如果沒有已登入的裝置，可以開始帳號存取復原。如果請求未被阻擋，經過基於信任等級的等待期後，此位置將被自動信任，屆時即可登入。",

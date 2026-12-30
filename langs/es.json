@@ -94,6 +94,8 @@
   "image.next": "Imagen siguiente",
   "image.prev": "Imagen anterior",
   "image.preview": "Vista previa de la imagen",
+  "video.preview": "Reproductor de vídeo",
+  "video.enlarge": "Ampliar vídeo",
   "login.approval.checking": "Comprobando",
   "login.approval.description": "Enviamos una solicitud de aprobación a tu dispositivo con sesión iniciada. Cuando la apruebes allí, iniciarás sesión automáticamente.",
   "login.approval.no_device_help": "Si no tienes un dispositivo con sesión iniciada, puedes iniciar la recuperación de acceso a la cuenta. Si la solicitud no se bloquea, esta ubicación pasará a ser de confianza automáticamente tras un período de espera según el nivel de confianza, y podrás iniciar sesión.",

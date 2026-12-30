@@ -1,6 +1,8 @@
 import { DOM } from '../dom.js';
 import { getSafeHttpUrl } from '../utils/helpers.js';
-import { trackModalOpen, trackModalClose } from './modalHistory.js';
+import { t } from './i18n.js';
+import { canPreviewVideo, moveVideoToPreview } from './videoPreview.js';
+import { trackModalOpen, trackModalClose, trackModalForget } from './modalHistory.js';
 import {
     animatePreviewOpen,
     animatePreviewClose,
@@ -25,6 +27,8 @@ let originIndex = 0;
 let originSrc = '';
 let opener = null;
 let touchStart = null;
+let videoPreview = null;
+let backwardVideoTab = false;
 
 function showsUrl(element, url) {
     if (!(element instanceof Element)) return false;
@@ -50,11 +54,53 @@ function findOriginElement(url) {
 }
 
 function visibleControls() {
-    return [...DOM.imagePreviewModal.querySelectorAll('button:not(.hidden):not([disabled])')];
+    return [...DOM.imagePreviewModal.querySelectorAll('button:not(.hidden):not([disabled]), video[controls]')];
 }
 
 function showOrigin(active) {
     originElement?.classList.toggle('image-preview-origin-hidden', !active);
+}
+
+function setPreviewKind(kind) {
+    const overlay = DOM.imagePreviewModal;
+    if (kind === 'video') overlay.dataset.mediaKind = 'video';
+    else delete overlay.dataset.mediaKind;
+    const label = kind === 'video' ? 'video.preview' : 'image.preview';
+    overlay.dataset.i18nAriaLabel = label;
+    overlay.setAttribute('aria-label', t(label));
+}
+function clearImagePreview() {
+    DOM.imagePreviewModalContent.removeAttribute('src');
+    currentImageModalList = [];
+    currentImageModalIndex = 0;
+    showOrigin(true);
+    originElement = null;
+    originIndex = 0;
+    originSrc = '';
+}
+function clearVideoPreview(options) {
+    const previous = videoPreview;
+    videoPreview = null;
+    previous?.release(options);
+}
+function beginPreviewOpen(nextOpener) {
+    const overlay = DOM.imagePreviewModal;
+    overlay.classList.remove('hidden');
+    if (!imageModalOpen || nextOpener) opener = nextOpener || document.activeElement;
+    if (!imageModalOpen) {
+        imageModalOpen = true;
+        trackModalOpen('image-preview', () => closeImageModal({ fromHistory: true }), { reuse: true });
+    }
+    visibleControls()[0]?.focus({ preventScroll: true });
+}
+function finishPreviewClose({ discardVideo = false } = {}) {
+    const overlay = DOM.imagePreviewModal;
+    resetPreviewAnimation(overlay, videoPreview?.video || DOM.imagePreviewModalContent);
+    overlay.classList.add('hidden');
+    clearVideoPreview({ discard: discardVideo });
+    clearImagePreview();
+    setPreviewKind('image');
+    imageModalClosing = false;
 }
 
 function renderImageModalCurrent() {
@@ -94,7 +140,7 @@ function renderImageModalCurrent() {
 }
 
 export function showPrevModalImage() {
-    if (!imageModalClosing && currentImageModalIndex > 0) {
+    if (!videoPreview && !imageModalClosing && currentImageModalIndex > 0) {
         cancelPreviewImageMotion(DOM.imagePreviewModalContent);
         currentImageModalIndex--;
         showOrigin(currentImageModalIndex !== originIndex);
@@ -103,7 +149,7 @@ export function showPrevModalImage() {
 }
 
 export function showNextModalImage() {
-    if (!imageModalClosing && currentImageModalIndex < currentImageModalList.length - 1) {
+    if (!videoPreview && !imageModalClosing && currentImageModalIndex < currentImageModalList.length - 1) {
         cancelPreviewImageMotion(DOM.imagePreviewModalContent);
         currentImageModalIndex++;
         showOrigin(currentImageModalIndex !== originIndex);
@@ -118,6 +164,7 @@ function attachImageModalListeners() {
     // 画像外の背景をクリックしたときに閉じる
     DOM.imagePreviewModal.addEventListener('click', (e) => {
         if (e.target.closest('.image-modal-nav-btn') || e.target.closest('.modal-close-btn')) return;
+        if (videoPreview && e.target.closest('video')) return;
         const img = DOM.imagePreviewModalContent;
         if (e.target === img && img?.naturalWidth && img?.naturalHeight) {
             const rect = img.getBoundingClientRect();
@@ -167,7 +214,7 @@ function attachImageModalListeners() {
     const modal = DOM.imagePreviewModal;
     modal.addEventListener('touchstart', (event) => {
         touchStart = null;
-        if (event.touches.length !== 1 || event.target.closest('button')) return;
+        if (videoPreview || event.touches.length !== 1 || event.target.closest('button')) return;
         const touch = event.touches[0];
         touchStart = { id: touch.identifier, x: touch.clientX, y: touch.clientY, time: event.timeStamp };
     }, { passive: true });
@@ -176,7 +223,7 @@ function attachImageModalListeners() {
     modal.addEventListener('touchend', (event) => {
         const start = touchStart;
         touchStart = null;
-        if (!start || event.touches.length !== 0 || event.changedTouches.length !== 1
+        if (videoPreview || !start || event.touches.length !== 0 || event.changedTouches.length !== 1
             || currentImageModalList.length <= 1) return;
         const touch = event.changedTouches[0];
         if (touch.identifier !== start.id) return;
@@ -191,8 +238,22 @@ function attachImageModalListeners() {
         else showNextModalImage();
     }, { passive: false });
 
+    document.addEventListener('focusin', event => {
+        if (!imageModalOpen || !videoPreview || modal.contains(event.target)) return;
+        (backwardVideoTab ? videoPreview.video : closeBtn)?.focus({ preventScroll: true });
+        backwardVideoTab = false;
+    });
     window.addEventListener('keydown', (event) => {
         if (!imageModalOpen || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+        if (videoPreview) {
+            if (event.key === 'Tab') { backwardVideoTab = event.shiftKey; return; }
+            if (event.key !== 'Escape') return;
+            event.stopPropagation();
+            if (document.fullscreenElement === videoPreview.video || videoPreview.video.webkitDisplayingFullscreen) return;
+            event.preventDefault();
+            closeImageModal();
+            return;
+        }
         if (!['Tab', 'ArrowLeft', 'ArrowRight', 'Escape'].includes(event.key)) return;
         event.preventDefault();
         event.stopPropagation();
@@ -233,6 +294,12 @@ export function openImageModal(sourceUrl, options = {}) {
         return false;
     }
 
+    const switchingFromVideo = Boolean(videoPreview);
+    if (switchingFromVideo) {
+        resetPreviewAnimation(DOM.imagePreviewModal, videoPreview.video);
+        clearVideoPreview();
+    }
+    setPreviewKind('image');
     const previousUrl = currentImageModalList[currentImageModalIndex];
     currentImageModalList = images;
     currentImageModalIndex = Math.max(0, Math.min(initialIndex, images.length - 1));
@@ -241,7 +308,7 @@ export function openImageModal(sourceUrl, options = {}) {
     renderImageModalCurrent();
     DOM.imagePreviewModal.classList.remove('hidden');
 
-    const reopen = imageModalClosing;
+    const reopen = imageModalClosing && !switchingFromVideo;
     imageModalClosing = false;
     showOrigin(true);
     originElement = options.origin instanceof Element
@@ -256,47 +323,54 @@ export function openImageModal(sourceUrl, options = {}) {
         { reopen, sameImage: previousUrl === images[currentImageModalIndex] },
     );
 
-    if (!imageModalOpen) {
-        imageModalOpen = true;
-        opener = options.opener || document.activeElement;
-        visibleControls()[0]?.focus({ preventScroll: true });
-        trackModalOpen('image-preview', () => closeImageModal({ fromHistory: true }));
-    }
+    beginPreviewOpen(options.opener || options.origin);
     return true;
 }
 
-export function closeImageModal({ fromHistory = false } = {}) {
-    if (!DOM.imagePreviewModal || !DOM.imagePreviewModalContent) return;
-    if (imageModalClosing) return;
-    if (DOM.imagePreviewModal.classList.contains('hidden')) return;
-
+export function openVideoModal(video, expandButton) {
     const overlay = DOM.imagePreviewModal;
     const img = DOM.imagePreviewModalContent;
+    if (!overlay || !img || !canPreviewVideo(video, expandButton)) return false;
+    const sameVideo = videoPreview?.video === video;
+    if (!sameVideo && !(video.offsetWidth > 0 && video.offsetHeight > 0)) return false;
+    const reopen = sameVideo && imageModalClosing;
+    imageModalClosing = false;
+    touchStart = null;
+    backwardVideoTab = false;
+    attachImageModalListeners();
+    if (!sameVideo) {
+        resetPreviewAnimation(overlay, videoPreview?.video || img);
+        clearVideoPreview();
+        clearImagePreview();
+        setPreviewKind('video');
+        overlay.classList.remove('hidden');
+        videoPreview = moveVideoToPreview(video, expandButton, img.parentElement, ({ navigation, discard }) => {
+            closeImageModal({ fromHistory: navigation, discardVideo: discard, immediate: true, returningFocus: false });
+        });
+    }
+    for (const control of overlay.querySelectorAll('.image-modal-nav-btn, .image-modal-counter')) control.classList.add('hidden');
+    animatePreviewOpen(overlay, video, null, { reopen, sameImage: sameVideo });
+    beginPreviewOpen(expandButton);
+    return true;
+}
+
+export function closeImageModal({ fromHistory = false, discardVideo = false, immediate = false, returningFocus = true } = {}) {
+    if (!DOM.imagePreviewModal || !DOM.imagePreviewModalContent) return;
+    if (imageModalClosing && !immediate) return;
+    if (DOM.imagePreviewModal.classList.contains('hidden')) return;
+    const overlay = DOM.imagePreviewModal;
+    const media = videoPreview?.video || DOM.imagePreviewModalContent;
     imageModalClosing = true;
     touchStart = null;
-
     if (imageModalOpen) {
         imageModalOpen = false;
-        if (opener?.isConnected) opener.focus({ preventScroll: true });
+        if (returningFocus && !discardVideo && opener?.isConnected) opener.focus({ preventScroll: true });
         opener = null;
         if (!fromHistory) trackModalClose('image-preview');
     }
-
-    // 別の画像へ切り替えてから閉じたときは、元のサムネへは戻さない。
-    const back = currentImageModalIndex === originIndex && originElement?.getAttribute('src') === originSrc
-        ? originElement : null;
+    if (fromHistory) trackModalForget('image-preview');
+    if (immediate) { finishPreviewClose({ discardVideo }); return; }
+    const back = !videoPreview && currentImageModalIndex === originIndex && originElement?.getAttribute('src') === originSrc ? originElement : null;
     if (!back) showOrigin(true);
-    animatePreviewClose(overlay, img, back, () => {
-        resetPreviewAnimation(overlay, img);
-        overlay.classList.add('hidden');
-        img.removeAttribute('src');
-        currentImageModalList = [];
-        currentImageModalIndex = 0;
-        showOrigin(true);
-        originElement = null;
-        originIndex = 0;
-        originSrc = '';
-        imageModalClosing = false;
-    });
+    animatePreviewClose(overlay, media, back, () => finishPreviewClose({ discardVideo }));
 }
-

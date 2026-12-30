@@ -2347,3 +2347,36 @@ html:root #right-sidebar .widget-item:hover {
     padding: 6px 12px;
     text-align: center;
 }
+
+/* Native video controls stay inline; enlargement is a separate, explicit action. */
+.attachment-item-video {
+    position: relative;
+    min-width: 0;
+}
+.attachment-video-enlarge {
+    position: absolute;
+    z-index: 1;
+    top: .35rem;
+    right: .35rem;
+    display: grid;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    padding: 0;
+    background: rgb(0 0 0 / 68%);
+    color: #fff;
+    border: .8px solid rgb(255 255 255 / 24%);
+    border-radius: 50%;
+    cursor: pointer;
+}
+.attachment-video-enlarge[hidden] { display: none; }
+.attachment-video-enlarge svg { width: 1.2rem; height: 1.2rem; pointer-events: none; }
+.attachment-video-enlarge:hover { background: rgb(0 0 0 / 85%); }
+.attachment-video-enlarge:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.attachment-video-placeholder { display: block; max-width: 100%; max-height: 15em; }
+@media (pointer: coarse) {
+    .attachment-video-enlarge {
+        min-width: calc(44px / var(--app-scale, 1));
+        min-height: calc(44px / var(--app-scale, 1));
+    }
+}
