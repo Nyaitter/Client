@@ -82,6 +82,7 @@ export function registerPwaServiceWorker() {
 
 export async function cachePwaStartupAssets(registration) {
     if (!registration) return;
+    void import('../../client-version-policy.js').then(module => module.startAutomaticVersionChecks());
     const { active } = await navigator.serviceWorker.ready;
     const scope = registration.scope;
     const assets = performance.getEntriesByType('resource')

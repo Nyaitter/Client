@@ -37,6 +37,6 @@ jobs:
       - name: Run startup tests
         run: |
           node --test tests/static-boot-check.test.mjs
-          CHROME_PATH="$(command -v google-chrome)" node --test tests/startup-smoke-browser.test.mjs
+          CHROME_PATH="$(command -v google-chrome)" node --test tests/startup-smoke-browser.test.mjs tests/client-auto-update-browser.test.mjs tests/version-file-integrity.test.mjs
       - name: Check boot scripts
         run: node tests/static-boot-check.mjs

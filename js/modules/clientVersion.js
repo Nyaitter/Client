@@ -1,4 +1,5 @@
 import { t } from './i18n.js';
+import { readAlwaysLatest, writeAlwaysLatest, runningDist, selectManualVersion, readVersionRecord, latestMain, checkForLatest } from '../../client-version-policy.js';
 
 const RELOAD_DELAY_MS = 400;
 const PAGE_SIZE = 20;
@@ -14,43 +15,8 @@ let loadInFlight = null;
 let switching = false;
 let listView = null;
 
-const ALWAYS_LATEST_KEY = 'nyaitter-always-latest';
-const CURRENT_VERSION_KEY = 'nyaitter-current-version';
-const VERSION_RECORD_CACHE = 'nyaitter-version-record';
-const VERSION_RECORD_KEY = 'https://version.record/selected';
-
 function getClientSource() {
     return String(globalThis.NyaitterClientConfig?.clientNap || '').trim().toLowerCase();
-}
-
-// 使用中の版の控え。Cache Storage 側の記録が消えても版を特定できるよう、
-// こちらにも残す。
-function readCurrentVersionMirror() {
-    try {
-        return window.localStorage.getItem(CURRENT_VERSION_KEY) || '';
-    } catch (_) {
-        return '';
-    }
-}
-
-function writeCurrentVersionMirror(versionId) {
-    try {
-        if (versionId) window.localStorage.setItem(CURRENT_VERSION_KEY, String(versionId));
-    } catch (_) {}
-}
-
-function readAlwaysLatest() {
-    try {
-        return window.localStorage.getItem(ALWAYS_LATEST_KEY) !== '0';
-    } catch (_) {
-        return true;
-    }
-}
-
-function writeAlwaysLatest(enabled) {
-    try {
-        window.localStorage.setItem(ALWAYS_LATEST_KEY, enabled ? '1' : '0');
-    } catch (_) {}
 }
 
 function serviceWorkerApiAvailable() {
@@ -67,44 +33,6 @@ async function isClientUpdateSupported() {
     }
 }
 
-// Service Worker が配信版を決める記録。有効化した版と記録がずれると、
-// 切り替えたはずの版と違う版が配信され続けるため、有効化と同時に書く。
-async function writeVersionRecord(commit) {
-    if (!commit || typeof caches === 'undefined') return;
-    try {
-        const recordCache = await caches.open(VERSION_RECORD_CACHE);
-        await recordCache.put(VERSION_RECORD_KEY, new Response(String(commit), {
-            headers: { 'Content-Type': 'text/plain; charset=utf-8' },
-        }));
-    } catch (_) {}
-}
-
-async function readVersionRecord() {
-    if (typeof caches === 'undefined') return '';
-    try {
-        const recordCache = await caches.open(VERSION_RECORD_CACHE);
-        const record = await recordCache.match(VERSION_RECORD_KEY);
-        return record ? (await record.text()).trim() : '';
-    } catch (_) {
-        return '';
-    }
-}
-
-// 切り替え後の版だけを残し、他の版のキャッシュを片付ける。
-async function activateVersion(commit) {
-    if (typeof caches === 'undefined') return;
-    const source = getClientSource();
-    if (!source) return;
-    const keep = `client-version:${source}:${commit}`;
-    try {
-        for (const key of await caches.keys()) {
-            if ((key.startsWith('client-version:') || key.startsWith('nap-page:')) && key !== keep) {
-                await caches.delete(key);
-            }
-        }
-    } catch (_) {}
-}
-
 // 版のキャッシュがブラウザの都合で消されにくくする。
 async function requestPersistentStorage() {
     try {
@@ -112,12 +40,6 @@ async function requestPersistentStorage() {
         if (typeof navigator.storage.persisted === 'function' && await navigator.storage.persisted()) return;
         if (typeof navigator.storage.persist === 'function') await navigator.storage.persist();
     } catch (_) {}
-}
-
-// 起動中のビルド。index.html が読み込むモジュールの置き場所で見分ける。
-function runningDist() {
-    const source = document.getElementById('boot-module')?.getAttribute('src') || '';
-    return source.match(/(dist\/[0-9a-f]{16})\//)?.[1] || '';
 }
 
 function setStatus(text) {
@@ -213,9 +135,8 @@ async function switchToVersion(entry) {
     try {
         setStatus('');
         await requestPersistentStorage();
-        await writeVersionRecord(entry.commit);
-        writeCurrentVersionMirror(entry.commit);
-        await activateVersion(entry.commit);
+        await selectManualVersion(entry.commit);
+        if (boundToggle) boundToggle.checked = false;
         try {
             const registration = await navigator.serviceWorker?.getRegistration();
             if (registration?.update) {
@@ -337,19 +258,15 @@ async function runLoad(list, { announce = false } = {}) {
         return;
     }
     const supported = await isClientUpdateSupported();
-    const recorded = await readVersionRecord();
-    const mirrored = readCurrentVersionMirror();
+    const recorded = await readVersionRecord().catch(() => '');
     const dist = runningDist();
-    const currentEntry = entries.find((entry) => entry.commit === recorded)
-        || entries.find((entry) => entry.commit === mirrored)
-        || entries.find((entry) => entry.dist === dist)
-        || null;
-    if (recorded) writeCurrentVersionMirror(recorded);
+    const currentEntry = entries.find(entry => entry.dist === dist && entry.commit === recorded)
+        || entries.find(entry => entry.dist === dist) || null;
     listView = {
         list,
         entries,
         ordered: [],
-        latestEntry: entries[0],
+        latestEntry: latestMain(entries),
         currentEntry,
         supported,
         rendered: 0,
@@ -361,6 +278,7 @@ async function runLoad(list, { announce = false } = {}) {
         list.addEventListener('scroll', fillVersionList, { passive: true });
     }
     fillVersionList();
+    if (supported && readAlwaysLatest()) void checkForLatest(entries);
     if (!supported) {
         setStatus(t('settings.client.unsupported'));
     } else if (announce) {
@@ -435,8 +353,26 @@ export function bindClientSettings() {
     if (alwaysLatestToggle && alwaysLatestToggle !== boundToggle) {
         boundToggle = alwaysLatestToggle;
         alwaysLatestToggle.checked = readAlwaysLatest();
-        alwaysLatestToggle.addEventListener('change', () => {
-            writeAlwaysLatest(alwaysLatestToggle.checked);
+        alwaysLatestToggle.addEventListener('change', async () => {
+            const enabled = alwaysLatestToggle.checked;
+            alwaysLatestToggle.disabled = true;
+            try {
+                if (enabled) {
+                    writeAlwaysLatest(true);
+                    await checkForLatest(undefined, {explicit:true});
+                } else {
+                    writeAlwaysLatest(false);
+                    const current = listView?.currentEntry || (await fetchVersions({fresh:true})).find(entry => entry.dist === runningDist());
+                    if (!current) throw new Error('Current version unavailable');
+                    await selectManualVersion(current.commit);
+                }
+            } catch {
+                if (!enabled) writeAlwaysLatest(true);
+                alwaysLatestToggle.checked = readAlwaysLatest();
+                setStatus(t('settings.client.switch_failed'));
+            } finally {
+                alwaysLatestToggle.disabled = false;
+            }
         });
     }
     if (!bound) {

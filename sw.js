@@ -411,6 +411,10 @@ self.addEventListener('fetch', (event) => {
   const isStaticAsset = STATIC_ASSET_PATTERN.test(url.pathname);
   const scopePath = new URL(self.registration.scope).pathname;
   const relativePath = url.pathname.startsWith(scopePath) ? url.pathname.slice(scopePath.length) : '';
+  if (relativePath === 'client-version-policy.js' || (relativePath === 'index.html' && url.searchParams.get('nyaitter_latest_probe') === '1')) {
+    event.respondWith(fetch(request, {cache:'no-store'}).catch(() => networkUnavailable()));
+    return;
+  }
   if (request.mode === 'navigate' || isStaticAsset) {
     const cacheKey = request.mode === 'navigate' ? INDEX_CACHE_KEY : request;
     const isNavigate = request.mode === 'navigate';
@@ -424,6 +428,13 @@ self.addEventListener('fetch', (event) => {
         if (versionResult) {
           if (isNavigate && event.resultingClientId && versionResult.versionId) {
             event.waitUntil(pinClientVersion(event.resultingClientId, versionResult.versionId));
+          }
+          if (isNavigate) {
+            const html = await versionResult.response.text();
+            const bridge = '<script id="client-version-bridge" type="module" src="./client-version-policy.js"></script>';
+            const headers = new Headers(versionResult.response.headers);
+            headers.delete('Content-Length');
+            return new Response(html.replace(/<head(?:\s[^>]*)?>/i, '$&' + bridge), {headers});
           }
           return versionResult.response;
         }
