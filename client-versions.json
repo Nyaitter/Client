@@ -1,6 +1,14 @@
 {
   "versions": [
     {
+      "commit": "dc6b74ea659f0d6402ac97d5c827694b8cdeed89",
+      "short": "dc6b74e",
+      "date": "2026-12-30T09:16:34+09:00",
+      "branch": "main",
+      "message": "DM通話のチャットを通常メッセージに統合",
+      "dist": "dist/ef09619424f7f524"
+    },
+    {
       "commit": "a16d2a3fbb3a1d74ee29797ead88a140cda09f92",
       "short": "a16d2a3",
       "date": "2026-12-30T09:02:47+09:00",
