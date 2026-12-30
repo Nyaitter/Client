@@ -1,6 +1,14 @@
 {
   "versions": [
     {
+      "commit": "b401a2e37899ffa9e15ee1d4c7299942b7303d38",
+      "short": "b401a2e",
+      "date": "2026-12-30T23:37:16Z",
+      "branch": "main",
+      "message": "タグ候補の重複通信と非表示の右欄の取得を削減し、展開中のメニュー重複を修正",
+      "dist": "dist/18fffa5a23da7efa"
+    },
+    {
       "commit": "3995c20154d350078e7498bd90a78e40aa03bdfb",
       "short": "3995c20",
       "date": "2026-12-30T23:34:02Z",
@@ -391,14 +399,6 @@
       "branch": "main",
       "message": "URLカードの高さ確保・スクロールアンカー補正・PTRとタブ再タップの差分表示を追加",
       "dist": "dist/e3741ac2f2162fc9"
-    },
-    {
-      "commit": "650c07d41e1470631b4a3946c44b5aaeacc8f150",
-      "short": "650c07d",
-      "date": "2026-12-29T02:26:18+09:00",
-      "branch": "main",
-      "message": "Merge remote-tracking branch 'origin/main'",
-      "dist": "dist/bbdaba14e2dcd7d3"
     }
   ]
 }
