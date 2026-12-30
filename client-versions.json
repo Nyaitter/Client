@@ -1,6 +1,14 @@
 {
   "versions": [
     {
+      "commit": "9c97a84a51369b35c0864e636bc5b6c4ae26062d",
+      "short": "9c97a84",
+      "date": "2026-12-30T23:26:51Z",
+      "branch": "main",
+      "message": "投稿件数の再描画と通知の重複確認を効率化",
+      "dist": "dist/7a4f532343396dbf"
+    },
+    {
       "commit": "1fcbaa1ca2be673a3551a9f3980807f1946a7be7",
       "short": "1fcbaa1",
       "date": "2026-12-30T23:24:07Z",
@@ -391,14 +399,6 @@
       "branch": "main",
       "message": "高度な検索を追加式フィルターとボトムシートUIへ刷新",
       "dist": "dist/e9feb5f4d2cb9bde"
-    },
-    {
-      "commit": "70451f5218f2d146aef59a5334609a3fd77cd1b2",
-      "short": "70451f5",
-      "date": "2026-12-29T02:06:39+09:00",
-      "branch": "main",
-      "message": "Merge remote-tracking branch 'origin/main'",
-      "dist": "dist/66ae9e81d366f71b"
     }
   ]
 }
