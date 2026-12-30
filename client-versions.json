@@ -1,6 +1,14 @@
 {
   "versions": [
     {
+      "commit": "a94dd64667ff394bfb058e024b7a5f0bfad8ea0d",
+      "short": "a94dd64",
+      "date": "2026-12-30T23:09:48Z",
+      "branch": "main",
+      "message": "タイムラインの重複確認を差分更新し、起動時のキャッシュ読み出しを削減",
+      "dist": "dist/5f8ff52b8660d9c7"
+    },
+    {
       "commit": "8f22319cf48df4fa8dbe8d9a8d0048cf1a5b116c",
       "short": "8f22319",
       "date": "2026-12-31T04:44:43+09:00",
@@ -391,14 +399,6 @@
       "branch": "main",
       "message": "ゲスト閲覧制限中でもポスト詳細とプロフィールを開けるようにする",
       "dist": "dist/e05d384430710d62"
-    },
-    {
-      "commit": "656811dc3a4e5c5a9248bf45d986d8ee77af1407",
-      "short": "656811d",
-      "date": "2026-12-29T01:59:48+09:00",
-      "branch": "main",
-      "message": "報告確認の対応カードのチェックボックスを選択カード表示に整理",
-      "dist": "dist/6ec934afc6a2ed31"
     }
   ]
 }
