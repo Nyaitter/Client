@@ -1,5 +1,5 @@
 import { t } from '../modules/i18n.js';
-import { renderPost, finalizePostSizes } from '../modules/posts.js';
+import { renderPost, finalizePostSizes, ensureMentionedUsersCached, filterBlockedPosts } from '../modules/posts.js';
 import { cacheUser, getCachedUser } from '../modules/cache.js';
 import { createUserInvitePicker } from '../modules/userInvite.js';
 import { getAllUsersCache, getCurrentUser } from '../state.js';
@@ -8,7 +8,7 @@ import { setUserAvatarSource } from '../utils/userAvatar.js';
 import { ICONS } from '../icons.js';
 import '../iconsExtra.js';
 import { DOM } from '../dom.js';
-import { appendCollectionPage, bindCollectionAction, element, openCollectionScreen } from './collectionView.js';
+import { appendCollectionPage, element, openCollectionScreen } from './collectionView.js';
 
 function link(label, href, className) {
     const node = element('a', label, className);
@@ -296,7 +296,7 @@ async function renderManagement(view, list, lists, users, page, reload) {
     body.append(management);
 
     await page(panel, t('lists.members_empty'), params => lists.members(id, params), async ({ member_ids, next_cursor }) => {
-        await cacheMembers(member_ids, users);
+        await cacheMembers(member_ids, users, isCurrent);
         if (!isCurrent()) return [];
         nextCursor = next_cursor;
         member_ids.forEach(memberId => memberIds.add(Number(memberId)));
@@ -324,11 +324,11 @@ function memberRow(id) {
     return row;
 }
 
-async function cacheMembers(ids, users) {
+async function cacheMembers(ids, users, isCurrent) {
     const unknown = ids.filter(id => !getCachedUser(id));
     if (unknown.length) {
         const { users: found } = await users.getBatch(unknown);
-        found.forEach(user => cacheUser(user));
+        if (isCurrent()) found.forEach(user => cacheUser(user));
     }
 }
 
@@ -353,7 +353,7 @@ function renderListSummary(view, list, detailUrl, owned, lists, users, reload) {
         if (!list.subscribed) subscribe.className = 'nui-button lists-primary-action';
     }
     hero.append(footer);
-    body.append(hero);
+    body.prepend(hero);
 
     const showOwner = user => owner.replaceChildren(userProfile(user, list.owner_id, 'lists-owner-profile'));
     const known = owned ? getCurrentUser() : list.owner || getCachedUser(list.owner_id);
@@ -387,7 +387,43 @@ export async function showListsScreen({ id, ownerId, section }, showScreenFn) {
         return appendCollectionPage({ target, status, isCurrent, fetchPage, renderPage, empty, onAppend, rowsClass: onAppend ? 'post-list' : null });
     }
 
-    status.textContent = t('common.loading');
+    const loading = element('div', null, 'spinner');
+    loading.setAttribute('role', 'status');
+    loading.setAttribute('aria-label', t('common.loading'));
+    body.after(loading);
+    const pending = new Set();
+    function placeLoading() {
+        if (!pending.size || !isCurrent()) loading.remove();
+        else if (pending.size === 1) pending.values().next().value.append(loading);
+        else body.before(loading);
+    }
+
+    function listGroup(heading, empty, fetchPage) {
+        if (heading) body.append(element('h3', heading, 'collection-section-title'));
+        const group = element('div', null, 'lists-index-section');
+        body.append(group);
+        async function load() {
+            group.replaceChildren();
+            pending.add(group);
+            placeLoading();
+            try {
+                await page(group, empty, fetchPage, renderLists);
+            } catch (error) {
+                console.error(error);
+                if (isCurrent()) {
+                    const failure = element('p', t('common.action_failed'), 'nui-empty-text');
+                    failure.setAttribute('role', 'status');
+                    group.replaceChildren(failure);
+                    button(group, t('common.retry'), load);
+                }
+            } finally {
+                pending.delete(group);
+                placeLoading();
+            }
+        }
+        return load();
+    }
+
     try {
         if (!id) {
             if (!ownerId) {
@@ -415,18 +451,39 @@ export async function showListsScreen({ id, ownerId, section }, showScreenFn) {
                 create.setAttribute('aria-expanded', 'false');
                 tools.append(find, create);
                 setListsHeader(label, { tools });
-                body.append(element('h3', t('lists.mine'), 'collection-section-title'));
             } else {
-                const user = getCachedUser(ownerId) || (await users.get(ownerId).catch(() => null))?.user;
+                const showOwner = user => {
+                    if (!isCurrent() || !user) return;
+                    cacheUser(user);
+                    if (user.name) setListsHeader(user.name, { back });
+                };
+                const cached = getCachedUser(ownerId);
+                if (cached) showOwner(cached);
+                else users.get(ownerId).then(({ user }) => showOwner(user)).catch(error => console.warn(error));
+            }
+            const groups = [listGroup(!ownerId && t('lists.mine'), t('lists.empty'), params => lists.list({ ...params, ownerId }))];
+            if (!ownerId) groups.push(listGroup(t('lists.subscriptions'), t('lists.empty_subscriptions'), params => lists.subscriptions(params)));
+            await Promise.all(groups);
+        } else if (!manage && !members) {
+            // Both endpoints enforce list visibility. Render posts only after metadata authorizes this view.
+            const summary = lists.get(id).then(list => {
                 if (!isCurrent()) return;
-                if (user?.id) cacheUser(user);
-                if (user?.name) setListsHeader(user.name, { back });
-            }
-            await page(body, t('lists.empty'), params => lists.list({ ...params, ownerId }), renderLists);
-            if (!ownerId && isCurrent()) {
-                body.append(element('h3', t('lists.subscriptions'), 'collection-section-title'));
-                await page(body, t('lists.empty_subscriptions'), params => lists.subscriptions(params), renderLists);
-            }
+                setListsHeader(list.name, { back, mark: privateMark(list) });
+                renderListSummary(view, list, detailUrl, Number(list.owner_id) === Number(userId), lists, users, reload);
+            });
+            await page(body, t('lists.empty_posts'), async params => {
+                const [, data] = await Promise.all([summary, lists.timeline(id, params)]);
+                return data;
+            }, async ({ posts, context }) => {
+                for (const user of context?.users || []) cacheUser(user);
+                const visible = filterBlockedPosts(posts);
+                await ensureMentionedUsersCached(visible.map(post => post.content));
+                if (!isCurrent()) return [];
+                const userCache = getAllUsersCache();
+                return (await Promise.all(visible.map(post => renderPost(post, post.author, {
+                    userCache, mentionsCached: true, clampHeight: true,
+                })))).filter(Boolean);
+            }, finalizePostSizes);
         } else {
             const list = await lists.get(id);
             if (!isCurrent()) return;
@@ -442,22 +499,18 @@ export async function showListsScreen({ id, ownerId, section }, showScreenFn) {
                 const panel = element('div', null, 'lists-readonly-members');
                 body.append(panel);
                 await page(panel, t('lists.members_empty'), params => lists.members(id, params), async ({ member_ids }) => {
-                    await cacheMembers(member_ids, users);
+                    await cacheMembers(member_ids, users, isCurrent);
                     return isCurrent() ? member_ids.map(memberRow) : [];
                 });
-            } else {
-                setListsHeader(list.name, { back, mark: privateMark(list) });
-                renderListSummary(view, list, detailUrl, owned, lists, users, reload);
-                await page(body, t('lists.empty_posts'), params => lists.timeline(id, params), async ({ posts }) => {
-                    return (await Promise.all(posts.map(post => renderPost(post, post.author, {
-                        userCache: getAllUsersCache(), clampHeight: true,
-                    })))).filter(Boolean);
-                }, finalizePostSizes);
             }
         }
-        if (isCurrent()) status.textContent = '';
     } catch (error) {
         console.error(error);
-        if (isCurrent()) status.textContent = t('common.action_failed');
+        if (isCurrent()) {
+            status.textContent = t('common.action_failed');
+            button(status, t('common.retry'), reload);
+        }
+    } finally {
+        if (!pending.size) loading.remove();
     }
 }

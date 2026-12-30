@@ -465,7 +465,7 @@
     text-align: center;
 }
 
-#lists-screen :is(.post-list, .lists-member-panel > div, .collection-body > div) + button:not([hidden]) {
+#lists-screen :is(.post-list, .lists-member-panel > div, .collection-body > div, .lists-index-section > div) + button:not([hidden]) {
     display: flex;
     margin: .75rem auto;
 }
