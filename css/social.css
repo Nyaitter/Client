@@ -2576,6 +2576,7 @@ html:root .advanced-search-overlay .adv-condition-remove:focus-visible {
     text-align: center;
 }
 
+.group-list-feedback[hidden],
 .group-list-feedback button[hidden] {
     display: none;
 }
@@ -2880,18 +2881,6 @@ html:root .advanced-search-overlay .adv-condition-remove:focus-visible {
     display: flex;
     flex-direction: column;
     gap: 0;
-}
-
-.group-members-empty {
-    margin: 0;
-    padding: 1rem;
-    border: 0.8px dashed var(--border-color);
-    border-radius: 9.6px;
-    text-align: center;
-}
-
-.group-members-empty[hidden] {
-    display: none;
 }
 
 .group-member-item {

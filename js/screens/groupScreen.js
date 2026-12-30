@@ -1,3 +1,5 @@
+import { createOffsetPager } from '../utils/offsetPager.js';
+import { trackSearchComposition } from '../utils/searchIme.js';
 import { t } from '../modules/i18n.js';
 
 import { ICONS } from '../icons.js';
@@ -353,73 +355,95 @@ const PUBLIC_GROUP_PAGE_SIZE = 30;
 const GROUP_INVITES_PAGE_SIZE = 30;
 const JOIN_REQUESTS_PAGE_SIZE = 50;
 
-// 次のページへ進むのは描画に成功したときだけ。失敗後は明示的な再試行を待つ。
-function loadGroupList(view, key, { fetchPage, renderItem, pageSize = Infinity, emptyText, onPage }) {
+// All group lists use the same request, retry and next-page lifecycle.
+function createGroupList(view, key, {
+    fetchPage, renderItem, pageSize = Infinity, emptyText, onPage, onState,
+    initialQuery = '', persistent = false, autoPage = key === 'public', manualMore = true,
+}) {
     const list = view.content.querySelector(`#group-${key}-list`);
     const feedback = list.querySelector('.group-list-feedback');
     const status = feedback.querySelector('[role="status"]');
     const button = feedback.querySelector('button');
-    let offset = 0;
-    let state = 'idle';
     let observer = null;
-
-    const load = async () => {
-        if (!view.isCurrent() || state === 'loading' || state === 'done') return;
-        state = 'loading';
-        observer?.unobserve(feedback);
-        button.setAttribute('aria-disabled', 'true');
-        status.textContent = t('common.loading');
-        list.setAttribute('aria-busy', 'true');
-        try {
-            const items = await fetchPage(offset);
-            if (!view.isCurrent()) return;
-            if (!Array.isArray(items)) throw new Error(t('group.load_failed'));
+    const pager = createOffsetPager({
+        fetchPage, pageSize, initialQuery, signal: view.signal,
+        isCurrent: () => view.isCurrent() && list.isConnected,
+        onReset: () => {
+            observer?.unobserve(feedback);
+            list.replaceChildren(feedback);
+            feedback.hidden = false;
+            button.hidden = true;
+        },
+        onPage: items => {
             const previous = feedback.previousElementSibling;
-            feedback.insertAdjacentHTML('beforebegin', items.map((item) => renderItem(item)).join(''));
+            feedback.insertAdjacentHTML('beforebegin', items.map(renderItem).join(''));
             onPage?.(items, list);
-            offset += items.length;
             if (document.activeElement === button && items.length) {
                 const first = previous ? previous.nextElementSibling : list.firstElementChild;
-                first.querySelector('a,button')?.focus();
+                first?.querySelector('a,button,select')?.focus();
             }
-            if (items.length < pageSize) {
-                state = 'done';
-                if (offset) feedback.remove();
-                else if (!emptyText) list.closest('section').remove();
-                else {
-                    status.textContent = emptyText;
-                    button.remove();
-                }
+        },
+        onError: error => console.warn('グループ一覧を読み込めませんでした。', error),
+        onState: state => {
+            const { phase, loaded, query } = state;
+            observer?.unobserve(feedback);
+            feedback.hidden = false;
+            onState?.(state);
+            if (phase === 'waiting' || phase === 'loading') {
+                list.setAttribute('aria-busy', 'true');
+                button.setAttribute('aria-disabled', 'true');
+                status.textContent = t('common.loading');
                 return;
             }
-            state = 'more';
-            status.textContent = '';
-            button.textContent = t('stage.more_button');
-            button.removeAttribute('data-group-retry');
-            if (key === 'invites') button.dataset.groupInvitesMore = '';
-            button.hidden = false;
-            observer?.observe(feedback);
-        } catch (error) {
-            if (!view.isCurrent()) return;
-            state = 'failed';
-            console.warn('グループ一覧を読み込めませんでした。', error);
-            status.textContent = t('group.load_failed');
-            button.textContent = t('common.retry');
-            button.dataset.groupRetry = '';
-            button.hidden = false;
-        } finally {
             list.removeAttribute('aria-busy');
             button.removeAttribute('aria-disabled');
-        }
-    };
-    button.addEventListener('click', load);
-    if (key === 'public' && 'IntersectionObserver' in window) {
-        observer = new IntersectionObserver((entries) => {
-            if (state === 'more' && entries.some((entry) => entry.isIntersecting)) void load();
-        }, { rootMargin: '120px 0px' });
+            if (phase === 'failed') {
+                status.textContent = t('group.load_failed');
+                button.textContent = t('common.retry');
+                button.dataset.groupRetry = '';
+                button.hidden = false;
+                return;
+            }
+            if (phase === 'done') {
+                const text = typeof emptyText === 'function' ? emptyText(query) : emptyText;
+                if (persistent) {
+                    status.textContent = loaded ? '' : (text || '');
+                    button.hidden = true;
+                    feedback.hidden = !!loaded;
+                } else if (loaded) feedback.remove();
+                else if (!text) list.closest('section').remove();
+                else { status.textContent = text; button.remove(); }
+                return;
+            }
+            if (phase === 'more') {
+                status.textContent = '';
+                button.textContent = t('stage.more_button');
+                button.removeAttribute('data-group-retry');
+                if (key === 'invites') button.dataset.groupInvitesMore = '';
+                button.hidden = !manualMore && Boolean(observer);
+                observer?.observe(feedback);
+            }
+        },
+    });
+    button.addEventListener('click', () => void pager.load(), { signal: view.signal });
+    if (autoPage && 'IntersectionObserver' in window) {
+        observer = new IntersectionObserver(entries => {
+            if (pager.snapshot().phase === 'more' && entries.some(entry => entry.isIntersecting)) void pager.load();
+        }, { rootMargin: key === 'members' ? '320px 0px' : '120px 0px' });
         view.signal.addEventListener('abort', () => observer.disconnect(), { once: true });
     }
-    return load();
+    if (autoPage && key === 'members') {
+        const onScroll = () => {
+            if (pager.snapshot().phase === 'more' && feedback.getClientRects().length
+                && feedback.getBoundingClientRect().top < window.innerHeight + 400) void pager.load();
+        };
+        window.addEventListener('scroll', onScroll, { capture: true, passive: true, signal: view.signal });
+    }
+    return pager;
+}
+
+function loadGroupList(view, key, options) {
+    return createGroupList(view, key, options).load();
 }
 
 function renderGroupInviteItem(invite) {
@@ -492,7 +516,7 @@ export async function showGroupsScreen(showScreenFn = null) {
     ]);
 }
 
-export async function showGroupDetailScreen(groupId, section = 'overview', showScreenFn = null, initialManageTab = null) {
+export async function showGroupDetailScreen(groupId, section = 'overview', showScreenFn = null, initialManageTab = null, initialMemberQuery = '') {
     const view = beginGroupView(showScreenFn);
     if (!view) return;
     const { content, isCurrent } = view;
@@ -505,7 +529,7 @@ export async function showGroupDetailScreen(groupId, section = 'overview', showS
         const group = data.group;
         if (!group) throw new Error(t('group.not_found'));
         document.getElementById('page-title').textContent = group.name || t('nav.groups');
-        if (section === 'manage') await renderGroupManage(view, group, initialManageTab || 'profile');
+        if (section === 'manage') await renderGroupManage(view, group, initialManageTab || 'profile', initialMemberQuery);
         else renderGroupOverview(view, group, data.join_request || null);
     } catch (error) {
         if (!isCurrent()) return;
@@ -514,7 +538,7 @@ export async function showGroupDetailScreen(groupId, section = 'overview', showS
             <button type="button" class="nui-button-secondary group-ui-secondary-button" data-nui="button-secondary" data-group-retry>${t('common.retry')}</button>
         </div>`;
         content.querySelector('[data-group-retry]').addEventListener('click', () => {
-            if (isCurrent()) void showGroupDetailScreen(groupId, section, null, initialManageTab);
+            if (isCurrent()) void showGroupDetailScreen(groupId, section, null, initialManageTab, initialMemberQuery);
         });
     }
 }
@@ -824,7 +848,7 @@ function renderGroupMemberRow(entry, group) {
     const owner = Number(member.user_id) === Number(group.owner_id);
     const memberName = escapeHTML(user.name || t('dm.user_number', { id: member.user_id }));
     const handle = escapeHTML(getUserDisplayId(user) || `#${member.user_id}`);
-    return `<article class="nui-list-item nui-row group-member-item" data-nui="list-item" data-member-id="${Number(member.user_id)}" data-member-search-text="${escapeHTML((user.name || '').toLowerCase())} ${String(member.user_id)}">
+    return `<article class="nui-list-item nui-row group-member-item" data-nui="list-item" data-member-id="${Number(member.user_id)}">
         <div class="group-member-info">
             <img ${rankAvatarAttributes(user)} ${userAvatarAttributes(user)} class="nui-avatar group-member-avatar" alt="">
             <div class="group-member-details">
@@ -871,7 +895,7 @@ function renderJoinRequestItem(item) {
     </article>`;
 }
 
-async function renderGroupManage(view, group, initialTab = 'profile') {
+async function renderGroupManage(view, group, initialTab = 'profile', initialMemberQuery = '') {
     const { content } = view;
     if (!isGroupAdmin(group) && !hasGroupPermission(group, 'profile') && !hasGroupPermission(group, 'invite') && !hasGroupPermission(group, 'ban')) {
         content.innerHTML = `<p class="nui-empty-text">${t('group.no_manage_permission')}</p>`;
@@ -883,12 +907,10 @@ async function renderGroupManage(view, group, initialTab = 'profile') {
     const canAdmin = isGroupAdmin(group);
     const canMembers = canAdmin || canBan;
     const canTransfer = isGroupOwner(group);
-    const [memberData, requestData] = await Promise.all([
-        canMembers ? globalThis.NyaitterClientInstance.groups.getMembers(group.id, { status: 'active', limit: MEMBER_PAGE_SIZE, offset: 0 }) : Promise.resolve({ members: [] }),
-        canInvite ? globalThis.NyaitterClientInstance.groups.getJoinRequests(group.id, { status: 'pending', limit: JOIN_REQUESTS_PAGE_SIZE, offset: 0 }) : Promise.resolve({ join_requests: [] }),
-    ]);
+    const requestData = canInvite
+        ? await globalThis.NyaitterClientInstance.groups.getJoinRequests(group.id, { status: 'pending', limit: JOIN_REQUESTS_PAGE_SIZE, offset: 0 })
+        : { join_requests: [] };
     if (!view.isCurrent()) return;
-    const members = Array.isArray(memberData.members) ? memberData.members : [];
     const joinRequests = Array.isArray(requestData.join_requests) ? requestData.join_requests : [];
     const groupId = escapeHTML(String(group.id));
     const tabs = renderManageTabs(group, { canProfile, canMembers, canInvite, canAdmin, canTransfer });
@@ -912,12 +934,10 @@ async function renderGroupManage(view, group, initialTab = 'profile') {
                 ${canProfile ? `<section class="nui-section settings-group-panel" id="group-manage-panel-profile" role="tabpanel" aria-labelledby="group-manage-tab-profile" data-group-manage-panel="profile" ${selectedTab === 'profile' ? '' : 'hidden'}>${groupPanelHeading(t('group.tab_profile_label'))}${renderGroupProfileForm(group)}</section>` : ''}
                 ${canMembers ? `<section class="nui-section settings-group-panel" id="group-manage-panel-members" role="tabpanel" aria-labelledby="group-manage-tab-members" data-group-manage-panel="members" ${selectedTab === 'members' ? '' : 'hidden'}>${groupPanelHeading(t('group.members_manage_section'))}
                     <div class="nui-toolbar group-members-toolbar">
-                        <input type="search" class="group-members-search-input nui-input" id="group-member-search" placeholder="${t('group.members_search_placeholder')}" aria-label="${t('group.members_search_label')}" aria-controls="group-members-list">
-                        <span class="nui-help-text" id="group-member-count-label" role="status" aria-live="polite">${t('group.members_total', { count: members.length })}</span>
+                        <input type="search" class="group-members-search-input nui-input" id="group-member-search" maxlength="1000" value="${escapeHTML(initialMemberQuery)}" placeholder="${t('group.members_search_placeholder')}" aria-label="${t('group.members_search_label')}" aria-controls="group-members-list">
+                        <span class="nui-help-text" id="group-member-count-label" role="status" aria-live="polite"></span>
                     </div>
-                    <div class="nui-list group-members-list" id="group-members-list">${members.map((entry) => renderGroupMemberRow(entry, group)).join('') || `<p class="nui-empty-text">${t('group.members_none')}</p>`}</div>
-                    <p class="nui-empty-text group-members-empty" id="group-members-empty" hidden>${t('group.members_no_match')}</p>
-                    <div id="group-members-sentinel"></div>
+                    <div class="nui-list group-members-list" id="group-members-list"><div class="group-list-feedback"><span class="nui-help-text" role="status"></span><button type="button" class="nui-button-secondary group-ui-secondary-button" data-nui="button-secondary" hidden></button></div></div>
                 </section>` : ''}
                 ${canInvite ? `<section class="nui-section settings-group-panel" id="group-manage-panel-invites" role="tabpanel" aria-labelledby="group-manage-tab-invites" data-group-manage-panel="invites" ${selectedTab === 'invites' ? '' : 'hidden'}>
                     ${groupPanelHeading(t('group.invite_section'))}
@@ -960,9 +980,11 @@ async function renderGroupManage(view, group, initialTab = 'profile') {
     bindGroupManageEvents(group, view);
 }
 
-function refreshGroupManage(group, defaultTab = null) {
-    const activeTab = defaultTab || document.querySelector('[data-group-manage-tab].active')?.dataset.groupManageTab || 'profile';
-    return showGroupDetailScreen(group.id, 'manage', null, activeTab);
+function refreshGroupManage(group, defaultTab = null, view) {
+    if (!view.isCurrent()) return;
+    const activeTab = defaultTab || view.content.querySelector('[data-group-manage-tab].active')?.dataset.groupManageTab || 'profile';
+    const query = view.content.querySelector('#group-member-search')?.value || '';
+    return showGroupDetailScreen(group.id, 'manage', null, activeTab, query);
 }
 
 function bindGroupProfileForm(group, view) {
@@ -1099,6 +1121,7 @@ function bindGroupManageEvents(group, view) {
     const tabsContainer = document.querySelector('.settings-group-list');
     const manageDetail = document.querySelector('.group-ui-manage-detail');
     syncManageHeadingHeight();
+    let startMembers = () => {};
 
     if (tabsContainer) {
         const manageTabs = initTabGroup({
@@ -1113,37 +1136,54 @@ function bindGroupManageEvents(group, view) {
                 if (headingTitle) headingTitle.textContent = t('group.manage_heading', { name: group.name || '', tab: button.dataset.groupManageTitle || t('group.manage_fallback') });
                 if (headingDescription) headingDescription.textContent = button.dataset.groupManageDescription || '';
                 syncManageHeadingHeight();
+                if (tabId === 'members') startMembers();
             },
         });
         view.signal.addEventListener('abort', manageTabs.destroy, { once: true });
     }
     bindGroupProfileForm(group, view);
 
-    // メンバーのインクリメンタル検索
-    const memberSearchInput = document.getElementById('group-member-search');
-    const memberCountLabel = document.getElementById('group-member-count-label');
-    const memberEmpty = document.getElementById('group-members-empty');
-    const applyMemberFilter = () => {
-        const memberItems = document.querySelectorAll('.group-member-item');
-        const query = (memberSearchInput?.value || '').trim().toLowerCase();
-        let visibleCount = 0;
-        memberItems.forEach((item) => {
-            const searchText = (item.dataset.memberSearchText || '').toLowerCase();
-            const matches = !query || searchText.includes(query);
-            item.style.display = matches ? 'flex' : 'none';
-            if (matches) visibleCount += 1;
-        });
-        if (memberCountLabel) {
-            memberCountLabel.textContent = query
-                ? t('group.members_fraction', { visible: visibleCount, total: memberItems.length })
-                : t('group.members_total', { count: memberItems.length });
-        }
-        if (memberEmpty) {
-            memberEmpty.hidden = !(query && visibleCount === 0 && memberItems.length > 0);
-        }
-    };
+    const memberSearchInput = view.content.querySelector('#group-member-search');
+    const memberCountLabel = view.content.querySelector('#group-member-count-label');
     if (memberSearchInput) {
-        memberSearchInput.addEventListener('input', applyMemberFilter);
+        const pager = createGroupList(view, 'members', {
+            pageSize: MEMBER_PAGE_SIZE, initialQuery: memberSearchInput.value.trim(),
+            persistent: true, autoPage: true, manualMore: false,
+            fetchPage: async (offset, { query, signal }) => {
+                const data = await globalThis.NyaitterClientInstance.groups.getMembers(group.id, {
+                    status: 'active', limit: MEMBER_PAGE_SIZE, offset, query: query || undefined,
+                }, { signal });
+                return { items: data.members, hasMore: data.has_more, nextOffset: data.next_offset };
+            },
+            renderItem: entry => renderGroupMemberRow(entry, group),
+            emptyText: query => t(query ? 'group.members_no_match' : 'group.members_none'),
+            onState: ({ phase, loaded, query }) => {
+                const total = Number(group.member_count);
+                memberCountLabel.textContent = phase === 'done'
+                    ? t('group.members_total', { count: loaded })
+                    : !query && loaded > 0 && Number.isInteger(total) && total >= loaded
+                        ? t('group.members_fraction', { visible: loaded, total }) : '';
+            },
+        });
+        const isComposing = trackSearchComposition(memberSearchInput);
+        let timer;
+        const update = (event, immediate = false) => {
+            clearTimeout(timer);
+            const changed = pager.reset(memberSearchInput.value.trim());
+            if (isComposing(event)) return;
+            if (!changed && pager.snapshot().phase !== 'waiting') return;
+            if (immediate) void pager.load();
+            else timer = setTimeout(() => void pager.load(), 300);
+        };
+        memberSearchInput.addEventListener('compositionstart', () => clearTimeout(timer), { signal: view.signal });
+        ['input', 'compositionend', 'search', 'blur'].forEach(type =>
+            memberSearchInput.addEventListener(type, update, { signal: view.signal }));
+        memberSearchInput.addEventListener('keydown', event => {
+            if (event.key === 'Enter' && !isComposing(event)) { event.preventDefault(); update(event, true); }
+        }, { signal: view.signal });
+        view.signal.addEventListener('abort', () => clearTimeout(timer), { once: true });
+        startMembers = () => { if (pager.snapshot().phase === 'idle') void pager.load(); };
+        if (!view.content.querySelector('#group-manage-panel-members')?.hidden) startMembers();
     }
     const groupInviteForm = document.getElementById('group-invite-form');
     if (groupInviteForm) {
@@ -1195,7 +1235,7 @@ function bindGroupManageEvents(group, view) {
                 try {
                     showLoading(true);
                     await globalThis.NyaitterClientInstance.groups.respondJoinRequest(group.id, button.dataset.joinRequest, button.dataset.decision);
-                    await refreshGroupManage(group);
+                    await refreshGroupManage(group, null, view);
                 } catch (error) {
                     showAppAlert(error.message || t('group.join_request_process_failed'));
                 } finally {
@@ -1238,7 +1278,7 @@ function bindGroupManageEvents(group, view) {
         try {
             showLoading(true);
             await globalThis.NyaitterClientInstance.groups.updateMember(group.id, select.dataset.memberRole, select.value);
-            await refreshGroupManage(group, 'members');
+            await refreshGroupManage(group, 'members', view);
         } catch (error) {
             showAppAlert(error.message || t('group.role_update_failed'));
         } finally {
@@ -1248,66 +1288,17 @@ function bindGroupManageEvents(group, view) {
     membersListEl?.addEventListener('click', async (event) => {
         const button = event.target.closest('[data-ban-member]');
         if (!button) return;
-        if (!await showAppConfirm(t('group.ban_confirm'))) return;
+        if (!await showAppConfirm(t('group.ban_confirm')) || !view.isCurrent()) return;
         try {
             showLoading(true);
             await globalThis.NyaitterClientInstance.groups.banMember(group.id, button.dataset.banMember);
-            await refreshGroupManage(group, 'members');
+            await refreshGroupManage(group, 'members', view);
         } catch (error) {
             showAppAlert(error.message || t('group.ban_failed'));
         } finally {
             showLoading(false);
         }
     });
-
-    // メンバー一覧の続きをスクロールで読み込む
-    const membersSentinel = document.getElementById('group-members-sentinel');
-    if (membersListEl && membersSentinel) {
-        let offset = membersListEl.querySelectorAll('.group-member-item').length;
-        let loading = false;
-        let done = offset < MEMBER_PAGE_SIZE;
-        let observer;
-        const onScroll = () => {
-            if (!membersSentinel.getClientRects().length) return;
-            if (membersSentinel.getBoundingClientRect().top < window.innerHeight + 400) void loadMoreMembers();
-        };
-        const stop = () => {
-            observer?.disconnect();
-            window.removeEventListener('scroll', onScroll, { capture: true });
-        };
-        const loadMoreMembers = async () => {
-            if (loading || done || !view.isCurrent()) return;
-            loading = true;
-            try {
-                const data = await globalThis.NyaitterClientInstance.groups.getMembers(group.id, { status: 'active', limit: MEMBER_PAGE_SIZE, offset });
-                if (!view.isCurrent()) return;
-                const more = Array.isArray(data.members) ? data.members : [];
-                offset += more.length;
-                if (more.length) {
-                    membersListEl.insertAdjacentHTML('beforeend', more.map((entry) => renderGroupMemberRow(entry, group)).join(''));
-                    applyMemberFilter();
-                }
-                done = more.length < MEMBER_PAGE_SIZE;
-                if (done) {
-                    stop();
-                    membersSentinel.remove();
-                }
-            } catch {
-                // 失敗したページは、次に末尾が見えたときに取り直す
-            } finally {
-                loading = false;
-            }
-        };
-        if (!done) {
-            observer = new IntersectionObserver((entries) => {
-                if (entries.some((entry) => entry.isIntersecting)) void loadMoreMembers();
-            }, { rootMargin: '320px 0px' });
-            observer.observe(membersSentinel);
-            window.addEventListener('scroll', onScroll, { passive: true, capture: true });
-            view.signal.addEventListener('abort', stop, { once: true });
-            onScroll();
-        }
-    }
 
     // ロール編集ペインの開閉
     document.querySelectorAll('[data-toggle-role]').forEach((button) => {
@@ -1418,7 +1409,7 @@ function bindGroupManageEvents(group, view) {
         try {
             showLoading(true);
             await globalThis.NyaitterClientInstance.groups.createRole(group.id, { name: form.get('name'), permissions: form.getAll('permissions') });
-            await refreshGroupManage(group, 'roles');
+            await refreshGroupManage(group, 'roles', view);
         } catch (error) {
             showAppAlert(error.message || t('group.role_add_failed'));
         } finally {
@@ -1432,7 +1423,7 @@ function bindGroupManageEvents(group, view) {
         try {
             showLoading(true);
             await globalThis.NyaitterClientInstance.groups.deleteRole(group.id, button.dataset.deleteRole);
-            await refreshGroupManage(group, 'roles');
+            await refreshGroupManage(group, 'roles', view);
         } catch (error) {
             showAppAlert(error.message || t('group.role_delete_failed'));
         } finally {

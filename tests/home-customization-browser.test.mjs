@@ -214,7 +214,7 @@ test('Enabling a List tab shows its timeline on Home and hide or reorder persist
     await page.evaluate(() => { location.hash = '#'; });
     await assertHomeTabs(page, [...defaultKeys, 'list:news', 'list:mine']);
     await page.locator('#main-screen .timeline-tab-button[data-tab="list:news"]').tap();
-    await page.locator('#timeline .post').waitFor({ state: 'visible' });
+    await page.locator('#timeline .post').getByText('リストの投稿').waitFor({ state: 'visible' });
     assert.match(await page.locator('#timeline').innerText(), /リストの投稿/);
 
     await page.evaluate(() => { location.hash = '#settings/home'; });

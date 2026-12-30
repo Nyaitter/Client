@@ -67,6 +67,7 @@ export function postRoutes(postById) {
 
 export async function openClient({
     mobile = true,
+    engine = 'chromium',
     width,
     height,
     theme = 'light',
@@ -80,11 +81,11 @@ export async function openClient({
     initialHash = '',
     reducedMotion = 'reduce',
 } = {}) {
-    const { chromium } = await loadPlaywright();
-    const browser = await chromium.launch({
+    const { [engine]: browserType } = await loadPlaywright();
+    const browser = await browserType.launch(engine === 'chromium' ? {
         executablePath: process.env.NYAITTER_CHROMIUM_PATH || process.env.CHROME_PATH || '/usr/bin/google-chrome',
         args: ['--no-sandbox', '--disable-dev-shm-usage'],
-    });
+    } : { executablePath: process.env.NYAITTER_WEBKIT_PATH });
     const viewport = {
         width: width || (mobile ? 390 : 1280),
         height: height || (mobile ? 844 : 720),
