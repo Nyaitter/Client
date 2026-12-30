@@ -396,6 +396,9 @@ mark.markdown-mark {
     margin: 0.4em 0;
     cursor: pointer;
     touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
 }
 
 .markdown-attach-drop-indicator {
@@ -442,6 +445,11 @@ mark.markdown-mark {
     margin: 0.4em 0;
 }.markdown-table-wrapper {
     -webkit-touch-callout: none;
+}
+
+/* 見出し行の横ドラッグで列を入れ替える。縦のスクロールだけブラウザに任せる。 */
+[contenteditable="true"].markdown-content-editor .markdown-table th {
+    touch-action: pan-y;
 }
 
 .markdown-table th.is-drag-source,

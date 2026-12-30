@@ -998,6 +998,13 @@ const ATTACH_BLOCK_LONG_PRESS_MS = 380;
 let attachBlockDragState = null;
 const attachBlockDragCleanups = new Set();
 
+function suppressAttachSelectStart(event) {
+    const state = attachBlockDragState;
+    if (!state) return;
+    const target = event.target;
+    if (target instanceof Node && state.block?.contains(target)) event.preventDefault();
+}
+
 function cancelAttachBlockDrag() {
     const state = attachBlockDragState;
     if (!state) return;
@@ -1006,6 +1013,7 @@ function cancelAttachBlockDrag() {
     state.block?.classList?.remove('is-drag-source');
     if (state.block) state.block._attachHoldPending = false;
     hideAttachDropIndicator();
+    document.removeEventListener('selectstart', suppressAttachSelectStart, true);
     document.removeEventListener('pointermove', handleAttachBlockDragMove, true);
     document.removeEventListener('pointerup', handleAttachBlockDragUp, true);
     document.removeEventListener('pointercancel', cancelAttachBlockDrag, true);
@@ -1181,6 +1189,8 @@ function startAttachBlockDragWatch(editor, block, event) {
         state.activated = true;
         block._attachHoldActivated = true;
         block.classList.add('is-drag-source');
+        // 長押しが成立するまでに始まった文字選択は解除してドラッグへ持ち替える。
+        window.getSelection?.()?.removeAllRanges();
         editor.dispatchEvent(new CustomEvent('nyaitter-attach-dragstart', {
             bubbles: true,
             detail: { id: state.id, block },
@@ -1188,6 +1198,7 @@ function startAttachBlockDragWatch(editor, block, event) {
     }, ATTACH_BLOCK_LONG_PRESS_MS);
     attachBlockDragState = state;
     attachBlockDragCleanups.add(cancelAttachBlockDrag);
+    document.addEventListener('selectstart', suppressAttachSelectStart, true);
     document.addEventListener('pointermove', handleAttachBlockDragMove, true);
     document.addEventListener('pointerup', handleAttachBlockDragUp, true);
     document.addEventListener('pointercancel', cancelAttachBlockDrag, true);
@@ -4226,6 +4237,38 @@ function applyMarkdownTableAction(context, action) {
 
 let tableGesture = null;
 
+// 表の上で指を置いている間は、ブラウザの長押しによる文字選択を始めさせない。
+// 指を離したあとのタップ・ダブルタップでのキャレット移動や単語選択はそのまま通す。
+let tableTouchHold = null;
+
+function suppressTableTouchSelectStart(event) {
+    const hold = tableTouchHold;
+    if (!hold) return;
+    const target = event.target;
+    if (target instanceof Node && hold.wrapper.contains(target)) event.preventDefault();
+}
+
+function clearTableTouchHold() {
+    if (!tableTouchHold) return;
+    tableTouchHold = null;
+    document.removeEventListener('selectstart', suppressTableTouchSelectStart, true);
+    window.removeEventListener('pointerup', endTableTouchHold, true);
+    window.removeEventListener('pointercancel', endTableTouchHold, true);
+}
+
+function endTableTouchHold(event) {
+    if (!tableTouchHold || event.pointerId !== tableTouchHold.pointerId) return;
+    clearTableTouchHold();
+}
+
+function startTableTouchHold(pointerId, wrapper) {
+    clearTableTouchHold();
+    tableTouchHold = { pointerId, wrapper };
+    document.addEventListener('selectstart', suppressTableTouchSelectStart, true);
+    window.addEventListener('pointerup', endTableTouchHold, true);
+    window.addEventListener('pointercancel', endTableTouchHold, true);
+}
+
 function findTableEdgeZone(editor, x, y) {
     for (const wrapper of editor.querySelectorAll('.markdown-table-wrapper')) {
         const rect = wrapper.getBoundingClientRect();
@@ -4304,6 +4347,7 @@ function handleTablePointerDown(editor, event) {
         setTableCellCaret(ctx.cell, 0);
         showMarkdownTableControls(g.editor, ctx, g.startX, g.startY);
     }, 500);
+    if (event.pointerType === 'touch') startTableTouchHold(event.pointerId, wrapper);
     window.addEventListener('pointermove', handleTablePointerMove, true);
     window.addEventListener('pointerup', handleTablePointerUp, true);
     window.addEventListener('pointercancel', handleTablePointerUp, true);

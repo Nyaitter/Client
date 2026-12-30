@@ -1,7 +1,0 @@
-{
-  "version": 3,
-  "sources": ["../../js/modules/profileReactionSearch.js"],
-  "sourcesContent": ["export async function fetchProfileSearchPage(section, { userId, scopedQuery, signal }, limit, cursor) {\n    const data = await globalThis.NyaitterClientInstance.request('GET', `/users/${encodeURIComponent(userId)}/${section}`, {\n        query: { q: scopedQuery, limit, ...(cursor == null ? { offset: 0 } : { cursor }) },\n        signal,\n    });\n    const rows = data?.posts;\n    if (!Array.isArray(rows) ||\n        typeof data.has_more !== 'boolean' || (data.has_more\n            ? typeof data.next_cursor !== 'string' || !data.next_cursor || data.next_cursor === cursor\n            : data.next_cursor !== null)) {\n        throw new Error('Invalid profile search page');\n    }\n    return { rows, hasMore: data.has_more, nextCursor: data.next_cursor };\n}\n"],
-  "mappings": "AAAA,eAAsBA,EAAuBC,EAAS,CAAE,OAAAC,EAAQ,YAAAC,EAAa,OAAAC,CAAO,EAAGC,EAAOC,EAAQ,CAClG,IAAMC,EAAO,MAAM,WAAW,uBAAuB,QAAQ,MAAO,UAAU,mBAAmBL,CAAM,CAAC,IAAID,CAAO,GAAI,CACnH,MAAO,CAAE,EAAGE,EAAa,MAAAE,EAAO,GAAIC,GAAU,KAAO,CAAE,OAAQ,CAAE,EAAI,CAAE,OAAAA,CAAO,CAAG,EACjF,OAAAF,CACJ,CAAC,EACKI,EAAOD,GAAM,MACnB,GAAI,CAAC,MAAM,QAAQC,CAAI,GACnB,OAAOD,EAAK,UAAa,YAAcA,EAAK,SACtC,OAAOA,EAAK,aAAgB,UAAY,CAACA,EAAK,aAAeA,EAAK,cAAgBD,EAClFC,EAAK,cAAgB,MAC3B,MAAM,IAAI,MAAM,6BAA6B,EAEjD,MAAO,CAAE,KAAAC,EAAM,QAASD,EAAK,SAAU,WAAYA,EAAK,WAAY,CACxE",
-  "names": ["fetchProfileSearchPage", "section", "userId", "scopedQuery", "signal", "limit", "cursor", "data", "rows"]
-}
