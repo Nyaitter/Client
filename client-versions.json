@@ -1,6 +1,14 @@
 {
   "versions": [
     {
+      "commit": "01338fd6ac0fb57035aaa1c8dfbe15d71f207678",
+      "short": "01338fd",
+      "date": "2026-12-30T20:15:11+09:00",
+      "branch": "main",
+      "message": "リストの読み込み表示と取得処理を共通化・並列化",
+      "dist": "dist/b4e586873f57f79d"
+    },
+    {
       "commit": "3fd65f519bdb2e67bc533226b7331bd445e02e8e",
       "short": "3fd65f5",
       "date": "2026-12-30T11:38:52+09:00",
