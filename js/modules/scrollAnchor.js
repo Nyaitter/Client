@@ -1,6 +1,7 @@
 // 画面の上端に見えている要素を基準に、後から増えた要素や画像の読み込みで
 // 高さが変わっても、見ていた場所が動かないようにスクロールを補正する。
 
+const ANCHOR_POST_SELECTOR = '.post[data-post-id]:not(.post .post)';
 let activeSession = null;
 
 export function getActiveScreenRoot() {
@@ -23,20 +24,15 @@ export function getAnchorViewportTop(element) {
     return getLayoutTop(element) - (window.scrollY || 0);
 }
 
-function isNestedPost(element) {
-    return Boolean(element.parentElement?.closest('.post'));
-}
-
 export function findScrollAnchor(root = null) {
     const scope = root || getActiveScreenRoot();
     if (!scope?.querySelectorAll) return null;
     const scrollY = window.scrollY || 0;
-    for (const element of scope.querySelectorAll('.post[data-post-id]')) {
-        if (isNestedPost(element)) continue;
+    for (const element of scope.querySelectorAll(ANCHOR_POST_SELECTOR)) {
         const top = getLayoutTop(element);
-        const bottom = top + (element.offsetHeight || 0) - scrollY;
-        if (bottom <= 0) continue;
-        if (element.offsetWidth === 0 && element.offsetHeight === 0) continue;
+        const height = element.offsetHeight || 0;
+        if (top + height <= scrollY) continue;
+        if (height === 0 && element.offsetWidth === 0) continue;
         return { element, id: element.dataset.postId || null, top: top - scrollY };
     }
     return null;
@@ -45,12 +41,7 @@ export function findScrollAnchor(root = null) {
 export function findPostAnchorElement(id, root = null) {
     if (id === null || id === undefined || id === '') return null;
     const scope = root || getActiveScreenRoot();
-    if (!scope?.querySelectorAll) return null;
-    for (const element of scope.querySelectorAll('.post[data-post-id]')) {
-        if (isNestedPost(element)) continue;
-        if (String(element.dataset.postId) === String(id)) return element;
-    }
-    return null;
+    return scope?.querySelector?.(`${ANCHOR_POST_SELECTOR}[data-post-id="${CSS.escape(String(id))}"]`) ?? null;
 }
 
 function detachSession(session) {

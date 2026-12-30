@@ -264,24 +264,8 @@ function updateSavedScrollAnchor(routeKey, anchor) {
 function captureMainScrollAnchor() {
     if (document.body?.dataset.activeScreen !== 'main-screen') return null;
     const timeline = document.getElementById('timeline');
-    if (!timeline) return null;
-    const anchor = findScrollAnchor(timeline);
-    if (!anchor || anchor.id === null) return null;
-    return { id: String(anchor.id), top: Math.round(anchor.top * 100) / 100 };
-}
-
-function startScrollIdleAnchorGuard() {
-    if (scrollRestoreInProgress) return;
-    if ((window.scrollY || 0) <= 0) return;
-    if (document.body?.dataset.activeScreen !== 'main-screen') return;
-    const timeline = document.getElementById('timeline');
-    if (!timeline) return;
-    const anchor = findScrollAnchor(timeline);
-    if (!anchor) return;
-    startScrollAnchorSession(anchor.element, anchor.top, {
-        watch: [timeline],
-        timeoutMs: 4000,
-    });
+    const anchor = timeline ? findScrollAnchor(timeline) : null;
+    return anchor ? { ...anchor, timeline } : null;
 }
 
 export function getSavedScrollTargetY(routeKey = getScrollRouteKey()) {
@@ -321,10 +305,12 @@ export function saveScrollPosition(targetRouteKey = null) {
     updateSavedScrollPosition(routeKey, currentY);
     if (currentY > 0) {
         const anchor = captureMainScrollAnchor();
-        if (anchor) {
-            updateSavedScrollAnchor(routeKey, anchor);
-            lastObservedAnchor = anchor;
+        if (anchor?.id != null) {
+            const savedAnchor = { id: String(anchor.id), top: Math.round(anchor.top * 100) / 100 };
+            updateSavedScrollAnchor(routeKey, savedAnchor);
+            lastObservedAnchor = savedAnchor;
         }
+        return anchor;
     }
 }
 
@@ -333,8 +319,13 @@ export function scheduleScrollPositionSave() {
     if (pendingScrollSaveTimer) return;
     pendingScrollSaveTimer = setTimeout(() => {
         pendingScrollSaveTimer = null;
-        saveScrollPosition();
-        startScrollIdleAnchorGuard();
+        const anchor = saveScrollPosition();
+        if (anchor) {
+            startScrollAnchorSession(anchor.element, anchor.top, {
+                watch: [anchor.timeline],
+                timeoutMs: 4000,
+            });
+        }
     }, 100);
 }
 

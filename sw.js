@@ -212,6 +212,14 @@ async function cacheAppShell() {
   }));
 }
 
+const pendingStartupAssets = new Map();
+
+async function cacheStartupAsset(cache, href) {
+  if (await cache.match(href)) return;
+  const response = await fetch(href, { cache: 'force-cache' });
+  if (isCacheableStaticResponse(response)) await cache.put(href, response);
+}
+
 async function cacheStartupAssets(assets) {
   const scope = self.registration.scope;
   const cache = await openAssetCache();
@@ -221,10 +229,14 @@ async function cacheStartupAssets(assets) {
     const url = new URL(asset);
     if (!url.href.startsWith(scope) || url.search || !STATIC_ASSET_PATTERN.test(url.pathname)
       || /\/(?:emoji\/|sw\.js$)/.test(url.pathname)
-      || matchesEndpointPath(url, apiEndpointPath) || matchesEndpointPath(url, userFileEndpointPath)
-      || await cache.match(url.href)) return;
-    const response = await fetch(url.href, { cache: 'force-cache' });
-    if (isCacheableStaticResponse(response)) await cache.put(url.href, response);
+      || matchesEndpointPath(url, apiEndpointPath) || matchesEndpointPath(url, userFileEndpointPath)) return;
+    const href = url.href;
+    let pending = pendingStartupAssets.get(href);
+    if (!pending) {
+      pending = cacheStartupAsset(cache, href).finally(() => pendingStartupAssets.delete(href));
+      pendingStartupAssets.set(href, pending);
+    }
+    return pending;
   }));
 }
 
@@ -368,6 +380,37 @@ function versionFileType(filePath) {
   return VERSION_FILE_TYPES[ext] || 'application/octet-stream';
 }
 
+const pendingVersionFiles = new Map();
+let configWait;
+
+function waitForVersionConfig() {
+  if (!configWait) {
+    let timer;
+    configWait = Promise.race([
+      self.NyaitterClientConfig.ready,
+      new Promise(resolve => {
+        timer = setTimeout(() => {
+          configWait = null;
+          resolve();
+        }, 1000);
+      }),
+    ]).finally(() => clearTimeout(timer));
+  }
+  return configWait;
+}
+
+async function readVersionFile(source, versionId, relative) {
+  const cache = await caches.open(`client-version:${source}:${versionId}`);
+  const stored = await cache.match(relative);
+  if (stored) return stored;
+  const response = await fetch(`${CLIENT_CDN_BASE}/${source}/${versionId}/${relative}`).catch(() => null);
+  if (!response || !response.ok) return null;
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  const filled = new Response(bytes, { headers: { 'Content-Type': versionFileType(relative) } });
+  await cache.put(relative, filled.clone()).catch(() => {});
+  return filled;
+}
+
 // 選ばれた版 (コミット) のファイルを返す。版キャッシュにあればそこから、
 // 無ければ CDN のコミット固定パスから取得して版キャッシュへ残す。
 async function matchVersionResponse(url, isNavigate, versionId) {
@@ -379,22 +422,21 @@ async function matchVersionResponse(url, isNavigate, versionId) {
     let source = '';
     try {
       // 設定の解決が遅い回線で終わらなくても、キャッシュから返せる応答を止めない。
-      await Promise.race([
-        self.NyaitterClientConfig?.ready,
-        new Promise((resolve) => setTimeout(resolve, 1000)),
-      ]);
+      await waitForVersionConfig();
       source = String(self.NyaitterClientConfig?.clientNap || '').trim().toLowerCase();
     } catch (_) {}
     if (!source) return null;
-    const cache = await caches.open(`client-version:${source}:${versionId}`);
-    const stored = await cache.match(relative);
-    if (stored) return { response: stored, versionId };
-    const response = await fetch(`${CLIENT_CDN_BASE}/${source}/${versionId}/${relative}`).catch(() => null);
-    if (!response || !response.ok) return null;
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    const filled = new Response(bytes, { headers: { 'Content-Type': versionFileType(relative) } });
-    await cache.put(relative, filled.clone()).catch(() => {});
-    return { response: filled, versionId };
+    const key = JSON.stringify([source, versionId, relative]);
+    let pending = pendingVersionFiles.get(key);
+    const shared = Boolean(pending);
+    if (!shared) {
+      pending = readVersionFile(source, versionId, relative)
+        .finally(() => pendingVersionFiles.delete(key));
+      pendingVersionFiles.set(key, pending);
+    }
+    const response = await pending;
+    if (!response) return null;
+    return { response: shared ? response.clone() : response, versionId };
   } catch (_) {
     return null;
   }

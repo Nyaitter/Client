@@ -161,3 +161,45 @@ test('language requests read cached data only on failure and share concurrent do
     assert.equal(await load(), 'saved');
     assert.equal(reads, 2);
 });
+
+test('同じ版の同時取得は一度にまとめ、別の版と失敗後の再試行は分ける', async () => {
+    const sw = loadServiceWorker();
+    sw.caches = fakeCaches(new Map());
+    let downloads = 0;
+    sw.fetch = async url => {
+        downloads++;
+        return new Response(url.includes(COMMIT) ? 'first' : 'second');
+    };
+    const load = (version, path = 'main.js') =>
+        sw.matchVersionResponse(new URL(path, sw.registration.scope), false, version);
+    const reads = Array.from({ length: 10 }, () => load(COMMIT).then(r => r.response.text()));
+    reads.push(load('b'.repeat(40)).then(r => r.response.text()));
+    assert.deepEqual(await Promise.all(reads), [...Array(10).fill('first'), 'second']);
+    assert.equal(downloads, 2);
+
+    sw.fetch = async () => new Response('', { status: 503 });
+    assert.equal(await load(COMMIT, 'lazy.js'), null);
+    sw.fetch = async () => new Response('retry');
+    assert.equal(await (await load(COMMIT, 'lazy.js')).response.text(), 'retry');
+});
+
+test('複数タブが起動用ファイルを同時に保存しても照合と取得は一度だけ', async () => {
+    const sw = loadServiceWorker();
+    const assets = ['https://client.test/startup.js', 'https://client.test/sw.js'];
+    let matches = 0;
+    let downloads = 0;
+    let writes = 0;
+    let stored;
+    sw.caches.open = async () => ({
+        async match() { matches++; return stored; },
+        async put(key, value) { writes++; stored = value; },
+    });
+    sw.fetch = async () => {
+        downloads++;
+        return { ok: true, type: 'basic', headers: new Headers() };
+    };
+    await Promise.all(Array.from({ length: 5 }, () => sw.cacheStartupAssets(assets)));
+    assert.deepEqual([matches, downloads, writes], [1, 1, 1]);
+    await sw.cacheStartupAssets(assets);
+    assert.deepEqual([matches, downloads, writes], [2, 1, 1]);
+});
