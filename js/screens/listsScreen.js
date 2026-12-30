@@ -1,3 +1,4 @@
+import { createLoadingIndicator } from '../utils/loadingIndicator.js';
 import { t } from '../modules/i18n.js';
 import { renderPost, finalizePostSizes, ensureMentionedUsersCached, filterBlockedPosts } from '../modules/posts.js';
 import { cacheUser, getCachedUser } from '../modules/cache.js';
@@ -387,9 +388,7 @@ export async function showListsScreen({ id, ownerId, section }, showScreenFn) {
         return appendCollectionPage({ target, status, isCurrent, fetchPage, renderPage, empty, onAppend, rowsClass: onAppend ? 'post-list' : null });
     }
 
-    const loading = element('div', null, 'spinner');
-    loading.setAttribute('role', 'status');
-    loading.setAttribute('aria-label', t('common.loading'));
+    const loading = createLoadingIndicator();
     body.after(loading);
     const pending = new Set();
     function placeLoading() {

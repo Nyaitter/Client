@@ -1,4 +1,5 @@
 import { isHomeTimelineTab } from '../utils/homeTimelineTabs.js';
+import { lazyModule } from '../utils/lazyModule.js';
 import { syncRepostButtons } from '../modules/postRepostPending.js';
 import { DOM } from '../dom.js';
 import { t } from '../modules/i18n.js';
@@ -21,7 +22,6 @@ import {
     removePendingRealtimeTimelinePostIds,
     savePostPageCache,
     cacheUser,
-    getDisplayedPostElements,
 } from '../modules/cache.js';
 import { setRealtimeTimelineStream } from '../modules/realtimeClient.js';
 import {
@@ -31,15 +31,9 @@ import {
     renderPost,
     finalizePostSizes,
     filterBlockedPosts,
-    ensureMentionedUsersCached,
 } from '../modules/posts.js';
 import { setupTimelinePullToRefresh, getPostsPerPage, applyDataSaverButtonState } from '../modules/theme.js';
 import { loadPostsWithPagination, fetchOptimizedPostPage } from '../modules/pagination.js';
-import {
-    findScrollAnchor,
-    startScrollAnchorSession,
-    stopScrollAnchorSession,
-} from '../modules/scrollAnchor.js';
 import { showLoading } from '../utils/helpers.js';
 
 import {
@@ -265,6 +259,8 @@ export function getTimelineSnapshot(tab) {
 let renderedTimelineKey = null;
 let timelineRequest = 0;
 let foryouHistory = null;
+let foryouReplacement = null;
+let timelinePrependJob = null;
 
 function setTimelineOffline(offline) {
     DOM.timeline.closest('#main-screen').toggleAttribute('data-timeline-offline', offline);
@@ -326,6 +322,8 @@ export async function switchTimelineTab(
     const signal = getActiveScreenContext()?.signal;
     const viewerId = getCurrentUser()?.id;
     const request = ++timelineRequest;
+    timelinePrependJob?.controller.abort();
+    timelinePrependJob = null;
     const isCurrent = () => request === timelineRequest && !signal?.aborted && viewerId === getCurrentUser()?.id;
     foryouHistory?.trackForyouVisibility(null);
     foryouHistory?.cancelRealtimeForyouHead();
@@ -341,7 +339,7 @@ export async function switchTimelineTab(
 
     if (resetScroll) {
         clearSavedScrollPosition(targetRouteKey);
-        window.scrollTo({ left: 0, top: 0, behavior: 'auto' });
+        restoreScrollPosition(targetRouteKey);
     }
 
     setIsLoadingMore(false);
@@ -361,6 +359,7 @@ export async function switchTimelineTab(
     clearRealtimeTimelineUpdate(tab);
 
     if (getPostLoadObserver()) getPostLoadObserver().disconnect();
+    if (forceRefresh) timelineSnapshots.delete(timelineSnapshotKey(tab));
     const followingMode = tab === 'following' ? getFollowingTimelineMode() : undefined;
     const groupMode = groupId ? getGroupTimelineMode(groupId) : undefined;
     const cacheKey = JSON.stringify([tab, followingMode, groupMode]);
@@ -382,10 +381,11 @@ export async function switchTimelineTab(
         ? getSavedScrollTargetY(targetRouteKey)
         : 0;
     // 同じ一覧が残っていれば、戻る位置を再取得の完了まで待たず反映する。
-    const keepPreviousView = savedY > 0 && renderKey === renderedTimelineKey && DOM.timeline.querySelector('.post');
+    const hasCachedHead = pageCache.pages.has(0);
+    const keepPreviousView = savedY > 0 && renderKey === renderedTimelineKey && hasCachedHead && DOM.timeline.querySelector('.post');
     // 同じタブへ戻る場合、キャッシュがあれば古い投稿を残したまま読み直す。
     // 先に空にすると描画完了までタイムラインが空に見える。
-    const keepCachedPosts = !forceRefresh && previousTab === tab && pageCache.pages.has(0);
+    const keepCachedPosts = !forceRefresh && previousTab === tab && hasCachedHead;
     if (previousTab && previousTab !== tab && DOM.timeline?.childElementCount
         && !DOM.timeline.querySelector('.timeline-skeleton')
         && !DOM.timeline.closest('[data-timeline-offline]')) {
@@ -397,7 +397,8 @@ export async function switchTimelineTab(
         renderedTimelineKey = null;
         // このタブを前に開いていれば、そのときの一覧を先に置いておく。
         // 描き直しが終わるまでの間、空の面やスピナーではなく中身が見える。
-        DOM.timeline.innerHTML = forceRefresh ? '' : (timelineSnapshots.get(timelineSnapshotKey(tab)) || '');
+        DOM.timeline.innerHTML = forceRefresh || (tab === 'foryou' && !hasCachedHead)
+            ? '' : (timelineSnapshots.get(timelineSnapshotKey(tab)) || '');
         syncRepostButtons(DOM.timeline);
         if (DOM.timeline.querySelector('[data-x-embed-url][data-x-embed-id]')) {
             void import('../modules/urlCard.js').then(({ hydrateXUrlCards }) => {
@@ -419,10 +420,11 @@ export async function switchTimelineTab(
         listId,
         mode: groupMode,
         pageCache,
+        freshRecommendation: tab === 'foryou' && forceRefresh,
         signal,
         isCurrent,
         onTimelineHead: (page) => {
-            const saved = !forceRefresh && getOfflineTimeline(viewerId, cacheKey);
+            const saved = !forceRefresh && tab !== 'foryou' && getOfflineTimeline(viewerId, cacheKey);
             const pendingIds = new Set(saved?.realtimeIds || []);
             if (pendingIds.size) {
                 const receivedIds = new Set(page.posts.map(({ id }) => String(id)));
@@ -476,7 +478,7 @@ export async function showMainScreen(showScreenFn) {
             void switchTimelineTab(getCurrentTimelineTab(), { forceRefresh: true });
         }
     }, { signal: screenSignal });
-    setupTimelinePullToRefresh(() => refreshTimelineInPlace({ tab: getCurrentTimelineTab() }));
+    setupTimelinePullToRefresh(() => refreshTimeline({ tab: getCurrentTimelineTab() }));
     updateRealtimeTimelineIndicator();
     applyDataSaverButtonState();
 
@@ -647,83 +649,11 @@ export function scrollToTimelineTop() {
 }
 
 
-// posts は表示したい順（先頭が一番上）。表示済みのポストは動かさず、
-// まだ表示されていないものだけを先頭側へ差し込む。
-// tab と isCurrent は呼び出し側が取得開始時点のタブを渡す。取得と描画の
-// 間にタブや画面が切り替わっていたら、別ストリームのポストを今の
-// タイムラインへ差し込まない。
-async function insertPostsAtTimelineTop(posts, { isCurrent = null, foryou = false } = {}) {
-    const container = DOM.timeline;
-    if (!container || !Array.isArray(posts) || posts.length === 0) return [];
-    if (!container._renderedPostIds) container._renderedPostIds = new Set();
-    const renderedIds = container._renderedPostIds;
-    const candidateIds = new Set();
-    const candidates = posts.filter(post => {
-        const id = Number(post?.id);
-        if (!Number.isSafeInteger(id) || id <= 0 || renderedIds.has(id) || candidateIds.has(id)) return false;
-        candidateIds.add(id);
-        return true;
-    });
-    // 表示済みかどうかは候補ごとに表示要素の索引で確かめ、一覧全体は走査しない。
-    let displayedIds = null;
-    const freshPosts = candidates.filter((post) => {
-        const displayed = getDisplayedPostElements(post.id);
-        if (displayed) return !displayed.some((element) => element.parentElement === container);
-        if (!displayedIds) {
-            displayedIds = new Set([...container.querySelectorAll(':scope > .post[data-post-id]')]
-                .map((element) => Number(element.dataset.postId)));
-        }
-        return !displayedIds.has(Number(post.id));
-    });
-    if (freshPosts.length === 0) return [];
+const loadTimelineInsertion = lazyModule(() => import('./timeline/insertPosts.js'));
 
-    await ensureMentionedUsersCached(freshPosts.map((post) => post.content));
-    const rendered = await Promise.all(freshPosts.map((post) => renderPost(post, post.author, {
-        mentionsCached: true,
-        userCache: getAllUsersCache(),
-        clampHeight: true,
-    })));
-    if (typeof isCurrent === 'function' && !isCurrent()) return [];
-    const mounted = new Set([...container.querySelectorAll(':scope > .post[data-post-id]')]
-        .map(node => Number(node.dataset.postId)));
-    const accept = foryou ? foryouHistory.createForyouInsertionFilter(container) : () => true;
-    const pairs = rendered.map((element, index) => ({ element, post: freshPosts[index] }))
-        .filter(({ element, post }) => element && !mounted.has(Number(post.id)) && accept(element));
-    const elements = pairs.map(({ element }) => element);
-    if (!elements.length) return [];
-
-    elements.forEach((element, index) => {
-        element.classList.add('post-realtime-enter');
-        element.style.animationDelay = `${Math.min(index, 5) * 45}ms`;
-    });
-
-    const scrollYBefore = window.scrollY || 0;
-    // 差し込み前に、画面の上端にかかっているポストをアンカーとして記録する。
-    const anchor = scrollYBefore > 0 ? findScrollAnchor(container) : null;
-    let firstPost = null;
-    let trigger = null;
-    for (const child of container.children) {
-        if (!trigger && child.classList.contains('load-more-trigger')) trigger = child;
-        if (!firstPost && child.classList.contains('post')) firstPost = child;
-        if (firstPost && trigger) break;
-    }
-    const fragment = document.createDocumentFragment();
-    // 逆順に先頭へ入れていくと、元の順序のまま先頭に並ぶ。
-    for (const element of [...elements].reverse()) fragment.prepend(element);
-    if (firstPost) container.insertBefore(fragment, firstPost);
-    else if (trigger) container.insertBefore(fragment, trigger);
-    else container.appendChild(fragment);
-    finalizePostSizes(elements);
-    for (const { post } of pairs) renderedIds.add(Number(post.id));
-    if (anchor) {
-        startScrollAnchorSession(anchor.element, anchor.top, {
-            watch: [container, ...elements],
-            timeoutMs: 10000,
-        });
-    } else {
-        stopScrollAnchorSession();
-    }
-    return pairs.map(({ post }) => post);
+async function insertPostsAtTimelineTop(posts, options) {
+    const module = loadTimelineInsertion.current || await loadTimelineInsertion();
+    return module.insertPostsAtTimelineTop(DOM.timeline, posts, options);
 }
 
 async function insertPendingRealtimeTimelinePosts() {
@@ -780,6 +710,8 @@ async function insertPendingRealtimeTimelinePosts() {
                 && getCurrentTimelineTab() === tabAtStart && (window.location.hash || '#') === '#'
                 && !DOM.timeline.closest('[data-timeline-offline]'),
         });
+        if (request !== timelineRequest || viewerId !== getCurrentUser()?.id
+            || getCurrentTimelineTab() !== tabAtStart || (window.location.hash || '#') !== '#') return true;
         syncRealtimeTimelineCache(inserted, contextUsers, tabAtStart);
         removePendingRealtimeTimelinePostIds(stream, pendingIds);
         return true;
@@ -796,21 +728,21 @@ export function handleRealtimeForyouSignal() {
         && getCurrentTimelineTab() === 'foryou' && (window.location.hash || '#') === '#'
         && document.body.dataset.activeScreen === 'main-screen';
     if (!isCurrent()) return;
+    if (foryouReplacement?.request === request) {
+        foryouReplacement.pendingRealtime = true;
+        return;
+    }
     void import('../modules/foryouHistory.js').then(module => {
         if (!isCurrent()) return;
         foryouHistory = module;
         module.queueRealtimeForyouHead(isCurrent, () => {
             if (!isOffline() && !DOM.timeline?.closest('[data-timeline-offline]')
                 && DOM.timeline?.querySelector(':scope > .post[data-post-id]')) {
-                void refreshTimelineInPlace({ tab: 'foryou' });
+                void prependTimelineUpdates({ tab: 'foryou' });
             }
         });
     });
 }
-
-let timelineInPlaceInFlight = false;
-let timelineInPlaceQueuedTab = null;
-let timelineInPlacePromise = null;
 
 function timelineFetchTarget(tab) {
     const groupId = parseGroupTimelineTab(tab);
@@ -826,13 +758,11 @@ function timelineFetchTarget(tab) {
     };
 }
 
-// 一覧を消さずに先頭の最新分だけ取得し、まだ表示していない新着を上に重ねる。
-// PTR やタブの再タップで使う。既存の一覧がなければ通常の読み直しに戻す。
-async function refreshTimelineInPlaceOnce(tabAtStart) {
+// まだ表示していない新着だけを先頭に追加する。
+async function prependTimelinePage(tabAtStart, signal) {
     const container = DOM.timeline;
     const request = timelineRequest;
     const viewerId = getCurrentUser()?.id;
-    const signal = getActiveScreenContext()?.signal;
     const { type, options } = timelineFetchTarget(tabAtStart);
     let page;
     try {
@@ -870,12 +800,13 @@ async function refreshTimelineInPlaceOnce(tabAtStart) {
 
     const oldFirst = container.querySelector(':scope > .post[data-post-id]');
     const inserted = await insertPostsAtTimelineTop(newPosts, {
-        foryou: tabAtStart === 'foryou',
+        createInsertionFilter: tabAtStart === 'foryou' ? foryouHistory.createForyouInsertionFilter : null,
         isCurrent: () => request === timelineRequest && !signal?.aborted && viewerId === getCurrentUser()?.id
             && getCurrentTimelineTab() === tabAtStart
             && (window.location.hash || '#') === '#'
             && document.body.dataset.activeScreen === 'main-screen',
     });
+    if (request !== timelineRequest || signal?.aborted || viewerId !== getCurrentUser()?.id) return false;
     if (inserted.length > 0) {
         syncRealtimeTimelineCache(inserted, page?.context?.users || [], tabAtStart);
         if (tabAtStart === 'foryou') {
@@ -900,7 +831,28 @@ async function refreshTimelineInPlaceOnce(tabAtStart) {
     return true;
 }
 
-export async function refreshTimelineInPlace({ tab = getCurrentTimelineTab() } = {}) {
+// おすすめの明示再読込は新しい一覧を取得する。新着通知による差し込みとは分離する。
+export async function refreshTimeline({ tab = getCurrentTimelineTab() } = {}) {
+    if (tab !== 'foryou') return prependTimelineUpdates({ tab });
+    if (tab !== getCurrentTimelineTab() || document.body.dataset.activeScreen !== 'main-screen'
+        || (window.location.hash || '#') !== '#') return false;
+    const viewerId = getCurrentUser()?.id;
+    const signal = getActiveScreenContext()?.signal;
+    if (foryouReplacement?.request === timelineRequest && foryouReplacement.viewerId === viewerId
+        && foryouReplacement.signal === signal && !signal?.aborted) return foryouReplacement.promise;
+
+    const replacement = { request: timelineRequest + 1, viewerId, signal, pendingRealtime: false, promise: null };
+    foryouReplacement = replacement;
+    replacement.promise = switchTimelineTab(tab, { forceRefresh: true, resetScroll: true }).finally(() => {
+        if (foryouReplacement !== replacement) return;
+        foryouReplacement = null;
+        if (replacement.pendingRealtime && replacement.request === timelineRequest
+            && viewerId === getCurrentUser()?.id && !signal?.aborted) handleRealtimeForyouSignal();
+    });
+    return replacement.promise;
+}
+
+async function prependTimelineUpdates({ tab = getCurrentTimelineTab() } = {}) {
     const container = DOM.timeline;
     const onHome = document.body.dataset.activeScreen === 'main-screen'
         && (window.location.hash || '#') === '#';
@@ -909,34 +861,36 @@ export async function refreshTimelineInPlace({ tab = getCurrentTimelineTab() } =
         await switchTimelineTab(tab, { forceRefresh: true, resetScroll: false });
         return false;
     }
-    if (timelineInPlaceInFlight) {
-        timelineInPlaceQueuedTab = { tab, viewerId: getCurrentUser()?.id, request: timelineRequest };
-        return timelineInPlacePromise;
+    const viewerId = getCurrentUser()?.id;
+    const request = timelineRequest;
+    if (timelinePrependJob?.request === request && timelinePrependJob.viewerId === viewerId
+        && timelinePrependJob.tab === tab && !timelinePrependJob.controller.signal.aborted) {
+        timelinePrependJob.queued = true;
+        return timelinePrependJob.promise;
     }
-
-    timelineInPlaceInFlight = true;
-    timelineInPlaceQueuedTab = null;
+    const routeSignal = getActiveScreenContext()?.signal;
+    if (routeSignal?.aborted) return false;
+    const controller = new AbortController();
+    const cancel = () => controller.abort();
+    routeSignal?.addEventListener('abort', cancel, { once: true });
+    const job = { tab, request, viewerId, controller, queued: false, promise: null };
+    timelinePrependJob = job;
+    const isCurrent = () => timelinePrependJob === job && request === timelineRequest
+        && viewerId === getCurrentUser()?.id && tab === getCurrentTimelineTab() && !controller.signal.aborted;
     const run = async () => {
-        let nextTab = tab;
         let completed = true;
-        while (nextTab) {
-            timelineInPlaceQueuedTab = null;
-            const tabAtStart = nextTab;
-            nextTab = null;
-            const ok = await refreshTimelineInPlaceOnce(tabAtStart);
+        do {
+            job.queued = false;
+            const ok = await prependTimelinePage(tab, controller.signal);
             completed = ok && completed;
-            const queued = timelineInPlaceQueuedTab;
-            if (queued && queued.request === timelineRequest && queued.viewerId === getCurrentUser()?.id
-                && queued.tab === getCurrentTimelineTab()) nextTab = queued.tab;
-        }
+        } while (job.queued && isCurrent());
         return completed;
     };
-    timelineInPlacePromise = run().finally(() => {
-        timelineInPlaceInFlight = false;
-        timelineInPlaceQueuedTab = null;
-        timelineInPlacePromise = null;
+    job.promise = run().finally(() => {
+        routeSignal?.removeEventListener('abort', cancel);
+        if (timelinePrependJob === job) timelinePrependJob = null;
     });
-    return timelineInPlacePromise;
+    return job.promise;
 }
 
 function mergeTimelineUsers(...lists) {

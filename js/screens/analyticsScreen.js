@@ -1,3 +1,4 @@
+import { showLoadingStatus } from '../utils/loadingIndicator.js';
 import { postTextWithoutUrlAttachments } from '../utils/urlAttachment.js';
 import { getLanguage, t } from '../modules/i18n.js';
 import { collectionButton, element, openCollectionScreen } from './collectionView.js';
@@ -118,7 +119,7 @@ export async function showAnalyticsScreen(_, showScreenFn) {
         const isLatest = () => isCurrent() && revision === request;
         retry.hidden = true;
         syncPills();
-        status.textContent = t('common.loading');
+        showLoadingStatus(status);
         body.replaceChildren();
         try {
             const data = await analytics.overview({ days: Number(period.value) });

@@ -461,9 +461,15 @@ export function handleRealtimeEvent(event) {
     }
 
     if (event.type === 'timeline_new') {
-        if (event.stream === 'foryou' && Number(event.author_id) !== Number(user.id)) {
+        const viewingForyou = () => getCurrentUser() === user
+            && getDesiredTimelineStream() === 'foryou'
+            && (window.location.hash || '#') === '#'
+            && document.body.dataset.activeScreen === 'main-screen';
+        if (event.stream === 'foryou' && Number(event.author_id) !== Number(user.id) && viewingForyou()) {
             void loadTimelineScreenModule()
-                .then((module) => module.handleRealtimeForyouSignal?.())
+                .then((module) => {
+                    if (viewingForyou()) module.handleRealtimeForyouSignal?.();
+                })
                 .catch(() => {});
         }
         return;

@@ -4,7 +4,7 @@ import { t } from './i18n.js';
 import { openPostModal } from './posts.js';
 import { openAccountSwitcherModal } from './auth.js';
 import { getCurrentTimelineTab } from '../state.js';
-import { refreshTimelineInPlace } from '../screens/timelineScreen.js';
+import { refreshTimeline } from '../screens/timelineScreen.js';
 import {
     bindHoldableNav,
     detachPanelToViewport,
@@ -291,7 +291,7 @@ export function openMobileSidebar({ opener = document.activeElement } = {}) {
         consumeSidebarHistoryEntry({ restoreFocus: !change });
         if (change) window.location.hash = destinationHash;
         else if (destinationHash === '#') {
-            void refreshTimelineInPlace({ tab: getCurrentTimelineTab() });
+            void refreshTimeline({ tab: getCurrentTimelineTab() });
         }
     }
     const sidebarMenu = overlay.querySelector('.mobile-sidebar-menu');

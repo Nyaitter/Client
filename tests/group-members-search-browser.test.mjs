@@ -69,8 +69,17 @@ for (const engine of ['chromium', 'webkit']) test(`group member server search an
     for (let i=0;i<30&&!requests.some(r=>r.q==='missing');i++) await page.waitForTimeout(50);
     assert.ok(requests.some(r => r.q === 'missing'));
     assert.equal(await page.locator('#group-members-list').getAttribute('aria-busy'), 'true');
+    const circle = feedback.locator('[role="status"] > .spinner');
+    await circle.waitFor({ state: 'visible' });
+    assert.deepEqual(await circle.evaluate(el => {
+        const rect = el.getBoundingClientRect();
+        const label = el.nextElementSibling;
+        return [getComputedStyle(el).borderRadius, rect.width > 0 && Math.abs(rect.width - rect.height) < 1,
+            el.getAttribute('aria-hidden'), label?.textContent, label?.getBoundingClientRect().width <= 1];
+    }), ['50%', true, 'true', '読み込み中', true]);
     assert.notEqual(await feedback.textContent(), '該当するメンバーはいません。');
     releaseMissing();
+    await circle.waitFor({ state: 'detached' });
     await page.waitForFunction(() => document.querySelector('#group-members-list [role=status]')?.textContent === '該当するメンバーはいません。');
     await search.fill('retry');
     const retry = feedback.locator('[data-group-retry]');

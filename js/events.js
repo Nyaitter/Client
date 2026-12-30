@@ -19,7 +19,7 @@ import { getCurrentUser, getCurrentTimelineTab } from './state.js';
 import { router } from './router.js';
 import { tryOpenQuickSpaceDetail } from './modules/quickspaceBridge.js';
 import { clearRealtimeTimelineUpdate } from './modules/cache.js';
-import { switchTimelineTab, scrollToTimelineTop, refreshTimelineInPlace } from './screens/timelineScreen.js';
+import { switchTimelineTab, scrollToTimelineTop, refreshTimeline } from './screens/timelineScreen.js';
 import { animateTabContentSwitch } from './modules/tabSwipe.js';
 // DM/admin screens load on navigation (see screenRegistry.js); the modal
 // entry points used here follow the same on-demand loading.
@@ -337,7 +337,7 @@ function handleGlobalClick(e) {
             }
             navigateHashLink(destinationHash);
         } else if (hashLink.matches('.nav-item.active[href="#"]')) {
-            void refreshTimelineInPlace({ tab: getCurrentTimelineTab() });
+            void refreshTimeline({ tab: getCurrentTimelineTab() });
         }
         return;
     }
@@ -785,8 +785,7 @@ function handleGlobalClick(e) {
     if (timelineTab) {
         const isCurrentActive = timelineTab.classList.contains('active') || timelineTab.dataset.tab === getCurrentTimelineTab();
         if (isCurrentActive) {
-            // 表示中の一覧を消さず、新着分だけを上に重ねる。
-            void refreshTimelineInPlace({ tab: timelineTab.dataset.tab });
+            void refreshTimeline({ tab: timelineTab.dataset.tab });
             return;
         }
         clearRealtimeTimelineUpdate();

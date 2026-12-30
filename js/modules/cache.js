@@ -111,6 +111,7 @@ const lastPersistedByType = { timeline: null, profile: null, auxiliary: null, us
 const dirtyPersistTypes = new Set();
 const persistDisabledTypes = new Set();
 export const pageCacheType = new WeakMap();
+const loadedPageCaches = new WeakSet();
 
 export function isDmScreenCacheKey(key) {
     return typeof key === 'string' && key.split(':')[1] === 'dm';
@@ -434,13 +435,7 @@ export function getCachedUser(userId, userCache = null) {
 }
 
 export function getTimelinePageCacheKey() {
-    const userScope = getCurrentUser()?.id ?? 'guest';
-    const hash = window.location.hash || '#';
-    // メイン画面として描画されるハッシュではホームのキーに寄せる。
-    // 生のハッシュで分けると、同じホームでもハッシュが違うだけで
-    // 読み込み済みのタブの状態が失われて再取得になる。
-    const isMainScreen = hash === '#' || !resolveRoute(hash, getCurrentUser());
-    return `${userScope}:${isMainScreen ? '#' : hash}`;
+    return `${getCurrentUser()?.id ?? 'guest'}:#`;
 }
 
 export function getTimelinePageCache(tab, { forceRefresh = false } = {}) {
@@ -477,6 +472,7 @@ export function savePostPageCache(pageCache, pageNumber, payload) {
     const knownType = pageCacheType.get(pageCache);
     if (knownType) flagPersistType(knownType);
     pageCache.pages.set(pageNumber, payload);
+    if (pageNumber === 0) loadedPageCaches.add(pageCache);
     // Bound per-cache depth: scroll restoration replays at most 30 pages,
     // so keeping the first 50 pages preserves restore behavior while long
     // scroll sessions no longer grow this map (and the sessionStorage
@@ -603,7 +599,7 @@ export async function clearAccountLocalState(userId) {
     persistPageCaches();
 }
 
-export function invalidateTimelinePageCache() {
+export function invalidateTimelinePageCache({ preserveForyou = false } = {}) {
     const pageKey = getTimelinePageCacheKey();
     const newTabCache = () => {
         const created = { pages: new Map() };
@@ -612,7 +608,8 @@ export function invalidateTimelinePageCache() {
     };
     const existing = timelinePageCaches.get(pageKey);
     if (existing) {
-        for (const tab of existing.timelines.keys()) {
+        for (const [tab, tabCache] of existing.timelines) {
+            if (tab === 'foryou' && preserveForyou && loadedPageCaches.has(tabCache)) continue;
             if (isHomeTimelineCacheTab(tab)) existing.timelines.set(tab, newTabCache());
             else existing.timelines.delete(tab);
         }
@@ -697,7 +694,7 @@ export function invalidateScreenCachesForRoute(hash) {
     } else {
         const route = resolveRoute(normalizedHash, getCurrentUser());
         if (!route || route.name === 'main') {
-            invalidateTimelinePageCache();
+            invalidateTimelinePageCache({ preserveForyou: true });
         }
     }
     if (changed) {

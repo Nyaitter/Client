@@ -1,3 +1,4 @@
+import { showLoadingStatus } from '../utils/loadingIndicator.js';
 import { t } from '../modules/i18n.js';
 import { DOM } from '../dom.js';
 import { currentCallRoute, mountCallScreen } from '../modules/calls.js';
@@ -17,7 +18,7 @@ export async function showCallScreen(kind, id, showScreenFn) {
     const notice = document.createElement('div');
     notice.className = 'call-error nui-empty-text';
     notice.setAttribute('role', 'status');
-    notice.textContent = t('common.loading');
+    showLoadingStatus(notice);
     container.append(notice);
     context.addCleanup(() => notice.remove());
     try {

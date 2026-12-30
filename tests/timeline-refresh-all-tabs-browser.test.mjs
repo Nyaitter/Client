@@ -146,7 +146,7 @@ function assertTabRequest(request, key) {
 }
 
 for (const [label, mobile] of [['mobile', true], ['pc', false]]) {
-    test(`active tab re-tap and pull-to-refresh prepend in place on every timeline (${label})`, { timeout: 180000 }, async (t) => {
+    test(`manual reload replaces ForYou and prepends other timelines (${label})`, { timeout: 180000 }, async (t) => {
         const { states, onApi } = createApi();
         const client = await openClient({ mobile, posts: existing, onApi });
         t.after(client.close);
@@ -182,7 +182,7 @@ for (const [label, mobile] of [['mobile', true], ['pc', false]]) {
             assertTabRequest(state.requests[0], tab.key);
             assert.deepEqual(ids, [String(firstId), ...existing.map((post) => String(post.id))]);
             assert.equal(new Set(ids).size, ids.length);
-            assert.equal(await keptNodesConnected(page), true, `${tab.key} active tab must keep existing DOM nodes`);
+            assert.equal(await keptNodesConnected(page), tab.key !== 'foryou', `${tab.key} active tab DOM identity`);
             assert.equal(await page.evaluate(() => window.scrollY), 0);
 
             // 2. While scrolled: active bottom navigation / sidebar Home re-tap.
@@ -201,13 +201,17 @@ for (const [label, mobile] of [['mobile', true], ['pc', false]]) {
             assert.equal(state.requests.length, 1, `${tab.key} active Home should request once`);
             assert.deepEqual(ids, [String(secondId), String(firstId), ...existing.map((post) => String(post.id))]);
             assert.equal(new Set(ids).size, ids.length);
-            assert.equal(await keptNodesConnected(page), true, `${tab.key} active Home must keep existing DOM nodes`);
-            assert.ok(Math.abs((await postTop(page, anchorId)) - topBefore) <= 3,
-                `${tab.key} active Home moved anchor ${anchorId}`);
-            assert.equal(await topVisiblePostId(page), anchorId);
-            assert.ok(await page.evaluate(() => window.scrollY) > yBefore);
+            assert.equal(await keptNodesConnected(page), tab.key !== 'foryou', `${tab.key} active Home DOM identity`);
+            if (tab.key === 'foryou') {
+                assert.equal(await page.evaluate(() => window.scrollY), 0);
+            } else {
+                assert.ok(Math.abs((await postTop(page, anchorId)) - topBefore) <= 3,
+                    `${tab.key} active Home moved anchor ${anchorId}`);
+                assert.equal(await topVisiblePostId(page), anchorId);
+                assert.ok(await page.evaluate(() => window.scrollY) > yBefore);
+            }
 
-            // 3. Pull-to-refresh keeps the rendered posts and prepends only new ones.
+            // 3. Pull-to-refresh.
             await page.evaluate(() => window.scrollTo(0, 0));
             await page.waitForTimeout(80);
             const thirdId = firstId + 2;
@@ -224,7 +228,7 @@ for (const [label, mobile] of [['mobile', true], ['pc', false]]) {
                 ...existing.map((post) => String(post.id)),
             ]);
             assert.equal(new Set(ids).size, ids.length);
-            assert.equal(await keptNodesConnected(page), true, `${tab.key} PTR must keep existing DOM nodes`);
+            assert.equal(await keptNodesConnected(page), tab.key !== 'foryou', `${tab.key} PTR DOM identity`);
             assert.equal(await page.evaluate(() => window.scrollY), 0);
 
             if (tab.key === 'group:grp1') {
@@ -249,7 +253,7 @@ for (const [label, mobile] of [['mobile', true], ['pc', false]]) {
     });
 }
 
-test('mobile sidebar active Home re-tap refreshes in place', { timeout: 60000 }, async (t) => {
+test('mobile sidebar active Home re-tap replaces ForYou', { timeout: 60000 }, async (t) => {
     const { states, onApi } = createApi();
     const client = await openClient({ mobile: true, posts: existing, onApi });
     t.after(client.close);
@@ -272,11 +276,11 @@ test('mobile sidebar active Home re-tap refreshes in place', { timeout: 60000 },
     assert.equal(state.requests.length, 1);
     assert.deepEqual(ids, ['777', ...existing.map((post) => String(post.id))]);
     assert.equal(new Set(ids).size, ids.length);
-    assert.equal(await keptNodesConnected(page), true);
+    assert.equal(await keptNodesConnected(page), false);
     assert.deepEqual(errors, []);
 });
 
-test('consecutive taps queue a refresh and a failed refresh recovers', { timeout: 60000 }, async (t) => {
+test('consecutive taps on following queue an Add and a failed Add recovers', { timeout: 60000 }, async (t) => {
     const existingIds = existing.map((post) => String(post.id));
     let phase = 'initial';
     let refreshCalls = 0;
@@ -299,6 +303,8 @@ test('consecutive taps queue a refresh and a failed refresh recovers', { timeout
     const client = await openClient({ mobile: true, posts: existing, onApi });
     t.after(client.close);
     const { page, errors } = client;
+    await page.locator('#timeline > .post').first().waitFor();
+    await page.locator('.timeline-tab-button[data-tab="following"]').click();
     await page.locator('#timeline > .post').first().waitFor();
     await page.waitForTimeout(200);
     await markNodes(page);

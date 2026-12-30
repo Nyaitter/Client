@@ -1,3 +1,4 @@
+import { showLoadingStatus } from '../utils/loadingIndicator.js';
 import { createOffsetPager } from '../utils/offsetPager.js';
 import { trackSearchComposition } from '../utils/searchIme.js';
 import { t } from '../modules/i18n.js';
@@ -392,7 +393,7 @@ function createGroupList(view, key, {
             if (phase === 'waiting' || phase === 'loading') {
                 list.setAttribute('aria-busy', 'true');
                 button.setAttribute('aria-disabled', 'true');
-                status.textContent = t('common.loading');
+                showLoadingStatus(status, true);
                 return;
             }
             list.removeAttribute('aria-busy');

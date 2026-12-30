@@ -35,19 +35,13 @@ for (const engine of ['chromium', ...(process.env.NYAITTER_WEBKIT_PATH ? ['webki
             const { page, errors } = client;
             await page.locator('#timeline > .post').first().waitFor();
             await page.waitForTimeout(300);
-            await page.locator('#timeline > .post[data-post-id="100"]').scrollIntoViewIfNeeded();
-            await page.waitForTimeout(300);
-            await page.evaluate(() => {
-                const target = document.querySelector('#timeline > .post[data-post-id="108"]');
-                window.scrollTo(0, target.getBoundingClientRect().top + window.scrollY - window.innerHeight / 2);
-            });
-            await page.waitForTimeout(250);
-            const active = page.locator('.timeline-tab-button.active').first();
+            await viewPost(page, 100);
+            await viewPost(page, 108);
             // Duplicate, blocked, and not renderable rows must never inflate the count.
             batch = [post(100), post(201), post(201), post(202, 20), {
                 id: 203, content: 'No author', created_at: '2026-12-30T00:00:00Z',
             }, post(204)];
-            await active.click();
+            await signalForyou(page);
             await page.waitForFunction(() => document.querySelector('#timeline > .post[data-post-id="204"]'));
             await page.waitForTimeout(300);
             assert.deepEqual(await idsInOrder(page), [201, 204, ...initial.map(p => p.id)]);
@@ -62,14 +56,14 @@ for (const engine of ['chromium', ...(process.env.NYAITTER_WEBKIT_PATH ? ['webki
             assert.ok(!seen.includes(123), JSON.stringify(seen));
             assert.ok(requests[0].seen.length < requests[0].present_ids.length);
             batch = [post(201), post(204)];
-            await active.click();
+            await signalForyou(page);
             await page.waitForTimeout(350);
             assert.deepEqual(await idsInOrder(page), [201, 204, ...initial.map(p => p.id)]);
             assert.match(await indicator.getAttribute('aria-label'), /\(2\)$/);
             // A second committed refresh adds exactly one; current contents and seen
             // history exclude unviewed newly fetched cards.
             batch = [post(204), post(205)];
-            await active.click();
+            await signalForyou(page);
             await page.waitForFunction(() => document.querySelector('#timeline > .post[data-post-id="205"]'));
             await page.waitForTimeout(200);
             assert.match(await indicator.getAttribute('aria-label'), /\(3\)$/);
@@ -117,6 +111,23 @@ test('ForYou view history survives reload but never crosses viewer identity', { 
     await page.locator('#timeline > .post').first().waitFor();
     assert.ok(!heads.some(head => head.viewer === 37 && head.seen.some(row => row.id === 100)));
 });
+
+async function viewPost(page, id) {
+    await page.locator(`#timeline > .post[data-post-id="${id}"]`).evaluate(el =>
+        el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    await page.waitForFunction(id => {
+        const stored = JSON.parse(localStorage.getItem('nyaitter_foryou_history') || '{}');
+        return Object.values(stored).some(rows => rows.some(([postId]) => postId === id));
+    }, id);
+}
+
+async function signalForyou(page) {
+    await page.evaluate(async url => {
+        const now = Date.now;
+        Date.now = () => now() + 16000;
+        (await import(url)).handleRealtimeForyouSignal();
+    }, await builtTimelineModule());
+}
 
 async function builtTimelineModule() {
     const index = await readFile(new URL('../index.html', import.meta.url), 'utf8');
@@ -218,11 +229,10 @@ test('oversized present list, zero additions, and preserved bottom paging', { ti
         window.scrollTo(0, 400);
     });
     await page.waitForTimeout(300);
-    const active = page.locator('.timeline-tab-button.active').first();
     // The duplicate is outside the server-bound present list; the client must
     // still deduplicate against every mounted top-level card at commit.
     reply = [post(2029), post(900), post(900)];
-    await active.click();
+    await signalForyou(page);
     await page.waitForFunction(() => document.querySelector('#timeline > .post[data-post-id="900"]'));
     assert.equal(headRequests[0].present_ids.length, 1024);
     assert.ok(!headRequests[0].present_ids.includes(2029));
@@ -230,7 +240,7 @@ test('oversized present list, zero additions, and preserved bottom paging', { ti
     assert.equal(await page.locator('#timeline > .post[data-post-id="900"]').count(), 1);
     assert.match(await page.locator('#new-posts-indicator button').getAttribute('aria-label'), /\(1\)$/);
     reply = [];
-    await active.click();
+    await signalForyou(page);
     await page.waitForTimeout(350);
     assert.equal(headRequests.length, 2);
     assert.match(await page.locator('#new-posts-indicator button').getAttribute('aria-label'), /\(1\)$/);
@@ -312,14 +322,9 @@ for (const engine of ['chromium', ...(process.env.NYAITTER_WEBKIT_PATH ? ['webki
         t.after(client.close);
         const { page } = client;
         await page.locator('#timeline > .post[data-post-id="500"]').waitFor();
-        await page.locator('#timeline > .post[data-post-id="500"]').scrollIntoViewIfNeeded();
-        await page.waitForTimeout(350);
-        await page.evaluate(() => {
-            const node = document.querySelector('#timeline > .post[data-post-id="108"]');
-            window.scrollTo(0, node.getBoundingClientRect().top + window.scrollY - window.innerHeight / 2);
-        });
-        await page.waitForTimeout(250);
-        await page.locator('.timeline-tab-button.active').first().click();
+        await viewPost(page, 500);
+        await viewPost(page, 108);
+        await signalForyou(page);
         await page.waitForFunction(() => document.querySelector('#timeline > .post[data-post-id="504"]'));
         assert.deepEqual((await idsInOrder(page)).slice(0, 5), [502, 503, 506, 504, 500]);
         assert.ok(requests[0].present_ids.includes(500) && requests[0].present_ids.includes(701));

@@ -31,7 +31,7 @@ const handlePendingPushNotificationOpen = async () => {
     return (await import('./modules/pwa.js')).handlePendingPushNotificationOpen();
 };
 
-import { switchTimelineTab, refreshTimelineInPlace } from './screens/timelineScreen.js';
+import { switchTimelineTab, refreshTimeline } from './screens/timelineScreen.js';
 
 import { showLoading, showLoginGuidance as showLoginGuidanceToast } from './utils/helpers.js';
 import { resolveRoute, findRouteDefinition } from './routeTable.js';
@@ -79,7 +79,7 @@ async function refreshPullToRefreshContext(context) {
         return;
     }
     if (context?.type === 'timeline') {
-        await refreshTimelineInPlace({ tab: getCurrentTimelineTab() });
+        await refreshTimeline({ tab: getCurrentTimelineTab() });
         return;
     }
     if (context) await refreshScreen(context, showScreen);

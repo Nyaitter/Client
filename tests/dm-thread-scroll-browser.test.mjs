@@ -12,6 +12,7 @@ const fixture = `<!doctype html><html lang="ja" data-nyaitter-ui="nui"><head><me
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="/css/variables.css">
 <link rel="stylesheet" href="/css/core.css">
+<link rel="stylesheet" href="/css/components.css">
 <link rel="stylesheet" href="/css/mcs-base.css">
 <link rel="stylesheet" href="/css/mcs-message.css">
 <style>html,body{margin:0;padding:0;height:100%;}#host{display:flex;flex-direction:column;height:100dvh;min-height:0;}</style>
@@ -50,8 +51,10 @@ const users = {
     1: { id: 1, name: 'Me', scid: 'me', icon_data: null },
     2: { id: 2, name: 'Other', scid: 'other', icon_data: null },
 };
+const initialGate = location.search === '?holdInitial'
+    ? new Promise(resolve => { globalThis.__releaseInitial = resolve; }) : Promise.resolve();
 const api = {
-    getConversation: async () => ({ dm: [{ id: 'd1', member: [1, 2], is_accepted: true, is_pending: false, post: initial, has_more_messages: false }], members: [] }),
+    getConversation: async () => { await initialGate; return ({ dm: [{ id: 'd1', member: [1, 2], is_accepted: true, is_pending: false, post: initial, has_more_messages: false }], members: [] }); },
     getCallState: async () => ({ active: false }),
     markRead: async () => ({}),
     decryptMessage: async () => null,
@@ -107,8 +110,18 @@ test('DM会話: 新着・更新で勝手に最下部へ飛ばず、最下部に�
         const contentType = url.pathname.endsWith('.css') ? 'text/css' : url.pathname.endsWith('.json') ? 'application/json' : 'text/javascript';
         return route.fulfill({ contentType, body });
     });
-    await page.goto(origin);
+    await page.goto(origin + '?holdInitial');
+    const loading = page.locator('.mcs-msg-topstatus > .spinner');
+    await loading.waitFor({ state: 'visible' });
+    assert.deepEqual(await loading.evaluate(el => {
+        const rect = el.getBoundingClientRect();
+        return [getComputedStyle(el).borderRadius, rect.width > 0 && Math.abs(rect.width - rect.height) < 1,
+            el.getAttribute('aria-hidden'), el.nextElementSibling?.getBoundingClientRect().width <= 1,
+            el.parentElement.getAttribute('role')];
+    }), ['50%', true, 'true', true, 'status']);
+    await page.evaluate(() => globalThis.__releaseInitial());
     await page.waitForFunction(() => globalThis.__harnessReady, null, { timeout: 30_000 });
+    assert.equal(await loading.count(), 0);
 
     const state = () => page.evaluate(() => {
         const sc = document.querySelector('.mcs-msg-scroller');

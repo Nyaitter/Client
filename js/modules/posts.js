@@ -264,6 +264,18 @@ function fetchUsersByIds(userIds) {
     return Promise.all(waits);
 }
 
+// コードとリンク先の文字列は表示名へ変換しない。曖昧な記法は除外しない。
+function mentionLookupText(source) {
+    const text = source.includes('[attach=@') ? postTextWithoutUrlAttachments(source) : source;
+    return text.replace(/^```[^`\r\n]*\r?\n[\s\S]*?^```[ \t]*\r?$|`[^`\r\n]+`|\[[^\]\r\n]{1,200}\]\((https?:\/\/[^\s<>"'()]{1,2048})\)|https?:\/\/(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,6}\b(?::\d+)?(?:[/?#][A-Za-z0-9._~:@%/#?&=+-]*)?/gm,
+        (token, href, index) => {
+            if (token[0] === '`' && (text[index - 1] === '\\' || text[index - 1] === '`' || text[index + token.length] === '`')) return token;
+            if (href && !getSafeHttpUrl(href)) return token;
+            const start = href ? token.length - href.length - 1 : 0;
+            return token.slice(0, start) + token.slice(start).replace(/[@#]/g, ' ');
+        });
+}
+
 export async function ensureMentionedUsersCached(contents = []) {
     const mentionRegex = /@(-?\d+)/g;
     const handleMentionRegex = /@([A-Za-z0-9._~!$()*,-]{1,32})/g;
@@ -273,7 +285,8 @@ export async function ensureMentionedUsersCached(contents = []) {
 
     contents.forEach((source) => {
         if (!source || typeof source !== 'string') return;
-        const content = source.includes('[attach=@') ? postTextWithoutUrlAttachments(source) : source;
+        if (!source.includes('@') && !source.includes('#')) return;
+        const content = mentionLookupText(source);
         const hasAt = content.includes('@');
         const hasHash = content.includes('#');
         if (!hasAt && !hasHash) return;
@@ -1422,6 +1435,15 @@ export function renderPostPoll(...args) {
     void dispatchLazy(loadPollView, 'renderPostPoll', ...args);
 }
 
+// All composer tools use the same visible tooltip, accessible name and button semantics.
+function composerToolButton(classes, icon, label, control) {
+    const name = escapeHTML(label);
+    const state = control === 'toggle' ? ' aria-pressed="false"'
+        : control === 'expand' ? ' aria-expanded="false"'
+        : control ? ` aria-haspopup="${control}" aria-expanded="false"` : '';
+    return `<button type="button" class="${classes}" title="${name}" aria-label="${name}"${state}>${ICONS[icon]}</button>`;
+}
+
 export function createPostFormHTML(isModal = false, { draftScope = null } = {}) {
     const currentUser = getCurrentUser();
     const draftMenu = !isModal || draftScope
@@ -1441,29 +1463,21 @@ export function createPostFormHTML(isModal = false, { draftScope = null } = {}) 
                 ${isModal ? '<div id="quoting-preview-container"></div>' : ''}
                 <div class="post-form-actions post-composer-actions">
                     <div class="post-form-tools-row">
-                        <button type="button" class="attachment-button" title="${t('composer.attach')}" aria-label="${t('composer.attach')}">
-                            ${ICONS.attachment}
-                        </button>
-                        <button type="button" class="emoji-pic-button" title="${t('composer.emoji')}" aria-label="${t('composer.emoji')}">
-                            ${ICONS.emoji}
-                        </button>
-                        <button type="button" class="post-tool-btn post-options-button" title="${t('composer.options')}" aria-label="${t('composer.options')}" aria-expanded="false">${ICONS.more}</button>
+                        ${composerToolButton('attachment-button', 'attachment', t('composer.attach'))}
+                        ${composerToolButton('emoji-pic-button', 'emoji', t('composer.emoji'))}
+                        ${composerToolButton('post-tool-btn post-options-button', 'more', t('composer.options'), 'expand')}
                     </div>
                     <div class="post-form-submit-row">
                         <button id="post-submit-button" class="nui-button" data-nui="button">${t('composer.submit')}</button>
                     </div>
                     <div class="post-tools-group post-composer-options hidden" role="group" aria-label="${t('composer.options')}">
-                        <button type="button" class="post-poll-button" title="${t('composer.poll')}" aria-label="${t('composer.poll')}">${ICONS.poll}</button>
-                        <button type="button" class="post-tool-btn post-announcement-button hidden" title="${t('composer.announcement')}" aria-label="${t('composer.announcement')}" aria-pressed="false">${ICONS.megaphone}</button>
-                        <button type="button" class="post-tool-btn post-lock-button" title="${t('group.visibility.open')}" aria-label="${t('group.visibility.open')}" aria-pressed="false">
-                            ${ICONS.lock}
-                        </button>
-                        <button type="button" class="post-tool-btn post-mask-button" title="${t('composer.mask')}" aria-label="${t('composer.mask')}" aria-haspopup="menu" aria-expanded="false">
-                            ${ICONS.mask}
-                        </button>
-                        <button type="button" class="post-tool-btn post-reply-control-button" title="${t('composer.reply_control.everyone')}" aria-label="${t('composer.reply_control.everyone')}" aria-haspopup="menu" aria-expanded="false">${ICONS.reply_control}</button>
-                        <button type="button" class="post-tool-btn post-schedule-button" title="${t('composer.schedule')}" aria-label="${t('composer.schedule')}" aria-haspopup="dialog" aria-expanded="false">${ICONS.schedule}</button>
-                        <button type="button" class="post-tool-btn post-group-button" title="${t('composer.destination', { name: 'Nyaitter' })}" aria-label="${t('composer.destination', { name: 'Nyaitter' })}" aria-haspopup="menu" aria-expanded="false">${ICONS.group}</button>
+                        ${composerToolButton('post-poll-button', 'poll', t('composer.poll'))}
+                        ${composerToolButton('post-tool-btn post-announcement-button hidden', 'megaphone', t('composer.announcement'), 'toggle')}
+                        ${composerToolButton('post-tool-btn post-lock-button', 'lock', t('group.visibility.open'), 'toggle')}
+                        ${composerToolButton('post-tool-btn post-mask-button', 'mask', t('composer.mask'), 'menu')}
+                        ${composerToolButton('post-tool-btn post-reply-control-button', 'reply_control', t('composer.reply_control.everyone'), 'menu')}
+                        ${composerToolButton('post-tool-btn post-schedule-button', 'schedule', t('composer.schedule'), 'dialog')}
+                        ${composerToolButton('post-tool-btn post-group-button', 'group', t('composer.destination', { name: 'Nyaitter' }), 'menu')}
                     </div>
                     <input type="file" id="file-input" class="hidden" multiple>
                     <div id="emoji-picker" class="hidden"></div>

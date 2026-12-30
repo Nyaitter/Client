@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { openClient, makePosts, postTop, topVisiblePostId } from './support/client-harness.mjs';
+import { openClient, makePosts } from './support/client-harness.mjs';
 
 const existing = makePosts(10, { startId: 100 });
 
@@ -51,7 +51,7 @@ function tapActiveTab(page) {
 }
 
 for (const [label, mobile] of [['mobile', true], ['pc', false]]) {
-    test(`pull-to-refresh keeps existing posts and prepends only unseen new posts (${label})`, { timeout: 90000 }, async (t) => {
+    test(`pull-to-refresh replaces recommended posts (${label})`, { timeout: 90000 }, async (t) => {
         let serverHead = existing;
         const client = await openClient({
             mobile,
@@ -71,17 +71,17 @@ for (const [label, mobile] of [['mobile', true], ['pc', false]]) {
         await page.waitForTimeout(300);
         assert.equal((await listIds(page)).length, 10);
 
-        serverHead = [...batchA, ...existing];
+        serverHead = [batchA[0], existing[4], batchA[1], batchA[2]];
         await pullToRefresh(page, mobile);
-        await page.waitForFunction(() => document.querySelectorAll('#timeline > .post[data-post-id]').length === 13);
+        await page.waitForFunction(() => document.querySelectorAll('#timeline > .post[data-post-id]').length === 4);
         const ids = await listIds(page);
-        assert.deepEqual(ids, ['90', '91', '92', ...existing.map((post) => String(post.id))]);
-        assert.equal(new Set(ids).size, 13);
+        assert.deepEqual(ids, ['90', '104', '91', '92']);
+        assert.equal(new Set(ids).size, 4);
         assert.equal(await page.evaluate(() => window.scrollY), 0);
         assert.deepEqual(errors, []);
     });
 
-    test(`tab re-tap prepends new posts while scrolled and keeps the viewed post in place (${label})`, { timeout: 90000 }, async (t) => {
+    test(`tab re-tap replaces recommended posts and returns to the top (${label})`, { timeout: 90000 }, async (t) => {
         let serverHead = existing;
         const client = await openClient({
             mobile,
@@ -104,36 +104,17 @@ for (const [label, mobile] of [['mobile', true], ['pc', false]]) {
             window.scrollTo(0, target.getBoundingClientRect().top + window.scrollY - 30);
         });
         await page.waitForTimeout(200);
-        const anchorId = await topVisiblePostId(page);
-        const topBefore = await postTop(page, anchorId);
-        const yBefore = await page.evaluate(() => window.scrollY);
-
-        // 新着なし: 画面はそのまま、空にも上にも飛ばない。
-        serverHead = existing;
+        // An already displayed post remains eligible and can be placed first.
+        serverHead = [existing[6], ...batchB];
         await tapActiveTab(page);
-        await page.waitForTimeout(400);
-        assert.equal((await listIds(page)).length, 10);
-        assert.ok(Math.abs((await postTop(page, anchorId)) - topBefore) <= 1);
-        assert.equal(await page.evaluate(() => window.scrollY), yBefore);
-
-        // 新着3件: 上にだけ重なり、見ていたポストの位置は動かない。
-        serverHead = [...batchB, ...existing];
-        await tapActiveTab(page);
-        await page.waitForFunction(() => document.querySelectorAll('#timeline > .post[data-post-id]').length === 13);
-        await page.waitForTimeout(600);
-        const ids = await listIds(page);
-        assert.deepEqual(ids, ['80', '81', '82', ...existing.map((post) => String(post.id))]);
-        assert.equal(new Set(ids).size, 13);
-        const topAfter = await postTop(page, anchorId);
-        assert.ok(Math.abs(topAfter - topBefore) <= 3,
-            `anchor ${anchorId} moved from ${topBefore}px to ${topAfter}px`);
-        assert.equal(await topVisiblePostId(page), anchorId);
-        assert.ok(await page.evaluate(() => window.scrollY) > yBefore);
+        await page.waitForFunction(() => document.querySelectorAll('#timeline > .post[data-post-id]').length === 4);
+        assert.deepEqual(await listIds(page), ['106', '80', '81', '82']);
+        assert.equal(await page.evaluate(() => window.scrollY), 0);
         assert.deepEqual(errors, []);
     });
 }
 
-test('a full ranked page prepends without a chronological gap (mobile)', { timeout: 90000 }, async (t) => {
+test('a full ranked replacement has no chronological gap (mobile)', { timeout: 90000 }, async (t) => {
     const freshPage = Array.from({ length: 30 }, (_, index) => newPost(300 + index, `大量の新着 ${index}`));
     let mode = 'initial';
     const client = await openClient({
@@ -159,13 +140,10 @@ test('a full ranked page prepends without a chronological gap (mobile)', { timeo
     mode = 'refresh';
 
     await tapActiveTab(page);
-    await page.waitForFunction(() => document.querySelectorAll('#timeline > .post[data-post-id]').length === 40);
+    await page.waitForFunction(() => document.querySelectorAll('#timeline > .post[data-post-id]').length === 30);
     const ids = await listIds(page);
-    assert.deepEqual(ids, [
-        ...freshPage.map((post) => String(post.id)),
-        ...existing.map((post) => String(post.id)),
-    ]);
-    assert.equal(new Set(ids).size, 40);
+    assert.deepEqual(ids, freshPage.map((post) => String(post.id)));
+    assert.equal(new Set(ids).size, 30);
     assert.equal(await page.locator('.timeline-gap').count(), 0);
     assert.deepEqual(errors, []);
 });

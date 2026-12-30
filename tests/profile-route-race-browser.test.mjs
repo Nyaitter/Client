@@ -31,10 +31,10 @@ globalThis.fixtureUser = (id, name, me = '') => ({
         post_count: 3, groups_total: 0, visibility: { following: 'public', followers: 'public', friends: 'public' } },
 });
 globalThis.NyaitterClientInstance = {
+    request: (_method, path) => deferred('groups:' + path.split('/')[2]),
     users: {
         get: id => deferred('profile:' + id),
         getBatch: ids => deferred('mentions:' + ids.join(',')),
-        getGroups: id => deferred('groups:' + id),
         getFollowing: async () => ({ users: [], has_more: false }),
         getFollowers: async () => ({ users: [], has_more: false }),
         getFriends: async () => ({ users: [], has_more: false }),

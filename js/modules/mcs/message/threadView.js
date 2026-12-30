@@ -1,3 +1,4 @@
+import { showLoadingStatus } from '../../../utils/loadingIndicator.js';
 import { randomUUID } from '../../../utils/requestId.js';
 // Conversation pane: virtualized keyed message timeline, composer, search,
 // server reactions, inline edit, privacy sheet and read-receipt gating.
@@ -208,7 +209,7 @@ export function mountThread(host, {
                 <button type="button" class="mcs-icon-button" data-msg-action="search-close" aria-label="${escapeAttr(t('common.close'))}" title="${escapeAttr(t('common.close'))}">${ICONS.close}</button>
             </div>
             <div class="mcs-msg-scroller" data-role="scroller" role="log" aria-label="${escapeAttr(t('nav.dm'))}" tabindex="-1">
-                <div class="mcs-msg-topstatus" data-role="topstatus"></div>
+                <div class="mcs-msg-topstatus" data-role="topstatus" role="status"></div>
                 <div class="mcs-msg-spacer" data-role="top-spacer" aria-hidden="true"></div>
                 <div class="mcs-msg-list" data-role="list"></div>
                 <div class="mcs-msg-spacer" data-role="bottom-spacer" aria-hidden="true"></div>
@@ -665,13 +666,13 @@ export function mountThread(host, {
 
     function updateTopStatus() {
         if (loadingOlder) {
-            topStatus.textContent = t('common.loading');
+            showLoadingStatus(topStatus, true);
             topStatus.hidden = false;
         } else if (!state.hasMore && state.loaded && state.items.length > 0) {
             topStatus.textContent = t('mcsmsg.beginning_of_history');
             topStatus.hidden = false;
         } else if (loadingInitial) {
-            topStatus.textContent = t('common.loading');
+            showLoadingStatus(topStatus, true);
             topStatus.hidden = false;
         } else {
             topStatus.textContent = '';

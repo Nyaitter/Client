@@ -1,3 +1,4 @@
+import { showLoadingStatus } from '../utils/loadingIndicator.js';
 import { t } from '../modules/i18n.js';
 import { renderPost, finalizePostSizes } from '../modules/posts.js';
 import { getAllUsersCache } from '../state.js';
@@ -237,7 +238,7 @@ export function mountBookmarkFolders(content, all, isCurrent, signal) {
         status.textContent = '';
         renderTabs();
         if (showingAll) return;
-        status.textContent = t('common.loading');
+        showLoadingStatus(status);
         try {
             await appendCollectionPage({
                 target: results,

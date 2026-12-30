@@ -187,7 +187,9 @@ export async function fetchOptimizedPostPage(
     const history = type === 'timeline' && options.tab === 'foryou' && page === 0 && getCurrentUser()
         ? await import('./foryouHistory.js') : null;
     const seen = history?.getForyouSeen();
-    const data = seen?.length ? await history.fetchForyouHead(client, { limit: pageSize, seen, signal: options.signal }) : advanced
+    const useHead = history && (options.freshRecommendation || seen?.length);
+    if (useHead && options.freshRecommendation) history.markForyouHeadRun();
+    const data = useHead ? await history.fetchForyouHead(client, { limit: pageSize, seen, signal: options.signal }) : advanced
         ? await client.request('GET', '/posts/page', {
             query: { mode: 'search', q: pageQuery.query, limit: pageSize, ...advanced,
                 ...(pageQuery.cursor ? { cursor: pageQuery.cursor } : { offset: pageQuery.offset }) },

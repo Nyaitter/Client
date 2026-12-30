@@ -454,6 +454,8 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             relatedHasMore: true,
             relatedIds: new Set(),
             relatedHeadingShown: false,
+            relatedRestarted: false,
+            relatedFailed: false,
         });
         let listState = freshListState();
         let isLoadingList = false;
@@ -493,7 +495,20 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             return page;
         }
 
+        function restartRelatedPages() {
+            // Preserve displayed rows and their IDs; discard the incompatible chain of cached pages.
+            const prefix = listPageCacheKey('related', '');
+            for (const key of [...screenDataCaches.keys()]) {
+                if (key.startsWith(prefix)) deleteScreenDataCache(key);
+            }
+            listState.relatedCursor = null;
+            listState.relatedOffset = 0;
+            listState.relatedUseOffset = false;
+        }
+
         async function fetchRelatedPage() {
+            const state = listState;
+            const generation = listGeneration;
             const useOffset = listState.relatedUseOffset;
             const position = useOffset
                 ? listState.relatedOffset
@@ -503,12 +518,21 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
                 const cachedPage = getScreenDataCache(cacheKey);
                 if (cachedPage) return cachedPage;
             }
-            const payload = await globalThis.NyaitterClientInstance.posts.getRelated(normalizedPostId, {
-                limit: LIST_PER_PAGE,
-                ...(useOffset
-                    ? { offset: listState.relatedOffset }
-                    : (listState.relatedCursor ? { cursor: listState.relatedCursor } : {})),
-            });
+            let payload;
+            try {
+                payload = await globalThis.NyaitterClientInstance.posts.getRelated(normalizedPostId, {
+                    limit: LIST_PER_PAGE,
+                    ...(useOffset
+                        ? { offset: state.relatedOffset }
+                        : (state.relatedCursor ? { cursor: state.relatedCursor } : {})),
+                });
+            } catch (error) {
+                if (generation !== listGeneration || state !== listState || useOffset || !state.relatedCursor
+                    || state.relatedRestarted || error?.status !== 400 || error?.data?.code !== 'INVALID_RELATED_CURSOR') throw error;
+                state.relatedRestarted = true;
+                restartRelatedPages();
+                return fetchRelatedPage();
+            }
             const page = {
                 posts: Array.isArray(payload?.posts) ? payload.posts : [],
                 hasMore: Boolean(payload?.has_more),
@@ -640,7 +664,20 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
         }
 
         function updateTriggerText() {
-            if (listState.repliesHasMore || listState.relatedHasMore) {
+            if (listState.relatedFailed) {
+                const retry = document.createElement('button');
+                retry.type = 'button';
+                retry.className = 'nui-button-secondary';
+                retry.textContent = t('common.retry');
+                retry.onclick = () => {
+                    if (isLoadingList) return;
+                    restartRelatedPages();
+                    listState.relatedFailed = false;
+                    listState.relatedHasMore = true;
+                    void loadMoreList();
+                };
+                trigger.replaceChildren(t('pagination.post_load_failed') + ' ', retry);
+            } else if (listState.repliesHasMore || listState.relatedHasMore) {
                 trigger.textContent = '';
             } else if (listState.replyIds.size === 0 && listState.relatedIds.size === 0) {
                 trigger.textContent = t('pagination.empty_replies');
@@ -737,7 +774,10 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             } catch (_) {
                 if (generation !== listGeneration) return;
                 if (listState.repliesHasMore) listState.repliesHasMore = false;
-                else listState.relatedHasMore = false;
+                else {
+                    listState.relatedHasMore = false;
+                    listState.relatedFailed = true;
+                }
             } finally {
                 if (generation === listGeneration) isLoadingList = false;
             }

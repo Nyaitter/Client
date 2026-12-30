@@ -201,24 +201,15 @@ function setThemeBodyCache(id, theme) {
 }
 
 // 高度なテーマの画面でのみ使うスタイルは、必要になった時点で読み込む。
-async function listStorageFiles() {
-    const files = [];
-    let offset = 0;
-    for (;;) {
-        const data = await client().uploads.getStorage({ limit: 1000, offset });
-        const payload = data?.data || data || {};
-        const page = Array.isArray(payload.files) ? payload.files : [];
-        files.push(...page);
-        // 索引ファイルが見つかった時点で止める。後ろのページは要らない。
-        if (page.some((file) => file?.name === INDEX_FILE_NAME)) break;
-        if (page.length < 1000) break;
-        offset += page.length;
-    }
-    return files;
+async function findIndexFile(api) {
+    const data = await api.request('GET', '/uploads/storage', { query: { lookup_name: INDEX_FILE_NAME } });
+    const payload = data?.data || data || {};
+    if (!Object.hasOwn(payload, 'file')) throw new Error('Storage name lookup unavailable');
+    return payload.file;
 }
 
-async function readStorageText(key) {
-    const response = await client().requestResponse('/uploads/download', {
+async function readStorageText(key, api = client()) {
+    const response = await api.requestResponse('/uploads/download', {
         method: 'GET',
         query: { file_id: key },
     });
@@ -277,27 +268,31 @@ async function persistIndex() {
 }
 
 async function loadIndexFromStorage() {
-    const files = await listStorageFiles();
-    const indexFile = files.find((file) => file.name === INDEX_FILE_NAME);
-    indexState = emptyIndex();
-    indexKey = null;
-    if (!indexFile) return indexState;
-    try {
-        const parsed = JSON.parse(await readStorageText(indexFile.id));
-        indexKey = indexFile.id;
-        if (parsed && Array.isArray(parsed.themes)) {
-            indexState = {
-                activeId: typeof parsed.active_id === 'string' ? parsed.active_id : null,
-                themes: parsed.themes.filter((entry) => entry
-                    && typeof entry.id === 'string'
-                    && typeof entry.key === 'string'
-                    && typeof entry.title === 'string'),
-            };
+    const api = client();
+    const userId = getCurrentUser()?.id;
+    const isCurrent = () => !!userId && getCurrentUser()?.id === userId && client() === api;
+    const indexFile = await findIndexFile(api);
+    if (!isCurrent()) return emptyIndex();
+    let next = emptyIndex();
+    if (indexFile) {
+        try {
+            const parsed = JSON.parse(await readStorageText(indexFile.id, api));
+            if (parsed && Array.isArray(parsed.themes)) {
+                next = {
+                    activeId: typeof parsed.active_id === 'string' ? parsed.active_id : null,
+                    themes: parsed.themes.filter((entry) => entry
+                        && typeof entry.id === 'string'
+                        && typeof entry.key === 'string'
+                        && typeof entry.title === 'string'),
+                };
+            }
+        } catch (_) {
+            next = emptyIndex();
         }
-    } catch (_) {
-        indexState = emptyIndex();
-        indexKey = indexFile.id;
     }
+    if (!isCurrent()) return emptyIndex();
+    indexState = next;
+    indexKey = indexFile?.id || null;
     return indexState;
 }
 

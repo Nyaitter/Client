@@ -68,6 +68,7 @@ import {
 import { getMediaPerPage } from '../modules/theme.js';
 import { updateAccountData } from '../modules/accountActions.js';
 import { createViewportObserver } from '../utils/viewport.js';
+import { preserveViewportAround } from '../modules/scrollAnchor.js';
 import { positionElementRelativeToAnchor } from '../utils/anchorPosition.js';
 import { userAvatarAttributes } from '../utils/userAvatar.js';
 import {
@@ -665,6 +666,7 @@ export async function showProfileScreen(userId, subpage = 'posts', showScreenFn 
     if (!context) return;
     incrementRouterGeneration();
     const viewerId = getCurrentUser()?.id;
+    const client = globalThis.NyaitterClientInstance;
     const { isCurrent } = bindPaginationOptionsToRoute({
         signal: context.signal,
         isCurrent: () => getCurrentUser()?.id === viewerId,
@@ -686,18 +688,17 @@ export async function showProfileScreen(userId, subpage = 'posts', showScreenFn 
     try {
         const userResult = await getPublicProfile(userId);
         if (!isCurrent()) return;
-        const { data: user, error } = userResult;
-        if (error || !user) {
+        const { data, error } = userResult;
+        if (error || !data) {
             profileHeader.innerHTML = `<h2>${t('profile.user_not_found')}</h2>`;
             showLoading(false);
             return;
         }
+        const user = { ...data, groups: [...(data.groups || [])] };
         user.lock = user.visibility?.posts === 'followers_only';
         user.postCount = Number(user.post_count || 0);
         user.mediaCount = Number(user.media_count || 0);
         const followerCount = Number(user.follower_count || 0);
-        await ensureMentionedUsersCached([user.me]);
-        if (!isCurrent()) return;
 
         const updateRelationLabel = () => {
             const relationLabel = profileHeader.querySelector('.user-relation-label');
@@ -786,7 +787,8 @@ export async function showProfileScreen(userId, subpage = 'posts', showScreenFn 
         }
 
         const headerImageUrl = getUserHeaderImageUrl(user);
-        const userMeHtml = renderNyarkDown(user.me || '', getAllUsersCache(), { allowMarkdown: true, allowContentDecorations: true });
+        const renderBiography = () => renderNyarkDown(user.me || '', getAllUsersCache(), { allowMarkdown: true, allowContentDecorations: true });
+        const userMeHtml = renderBiography();
         profileHeader.classList.toggle('has-profile-banner', Boolean(headerImageUrl));
         document.body.classList.toggle('profile-has-banner', Boolean(headerImageUrl));
         const profileBannerHtml = headerImageUrl
@@ -833,8 +835,17 @@ export async function showProfileScreen(userId, subpage = 'posts', showScreenFn 
                 <div id="profile-actions" class="profile-actions profile-hero-actions"></div>
             </div>`;
 
+        const biography = profileHeader.querySelector('.user-me');
         const badges = renderUserBadges(user, { profile: true });
-        if (badges) profileHeader.querySelector('.user-me').before(badges);
+        if (badges) biography.before(badges);
+        // Resolve uncached biography mentions without holding the profile and its first page.
+        void ensureMentionedUsersCached([user.me]).then(() => {
+            if (context.signal.aborted || getActiveScreenContext() !== context
+                || getCurrentUser()?.id !== viewerId || globalThis.NyaitterClientInstance !== client
+                || !profileHeader.contains(biography)) return;
+            const resolved = renderBiography();
+            if (resolved !== userMeHtml) preserveViewportAround(biography, () => { biography.innerHTML = resolved; });
+        });
 
         if (getCurrentUser() && !isCurrentUserProfile(user)) {
             const actionsContainer = profileHeader.querySelector('#profile-actions');
@@ -893,7 +904,7 @@ export async function showProfileScreen(userId, subpage = 'posts', showScreenFn 
         profileGroupsState = {
             userId: Number(user.id),
             isCurrent,
-            total: Number(user.groups_total ?? (Array.isArray(user.groups) ? user.groups.length : 0)),
+            offset: 0, signal: context.signal,
             hasMore: Boolean(user.groups_has_more),
             loading: false,
         };
@@ -915,9 +926,13 @@ export async function showProfileScreen(userId, subpage = 'posts', showScreenFn 
 
         renderTabs(profileTabs, user, subpage);
         bindProfileTabButtons(profileTabs, user);
-        profileTabs.onscroll = () => { void loadMoreProfileGroupsOnScroll(user, profileTabs); };
-        if (!sharedGroups.some(profileGroupHasPosts)) {
-            void fillProfileGroupTabs(user, profileTabs);
+        profileTabs.onscroll = () => {
+            if (profileTabs.scrollLeft + profileTabs.clientWidth >= profileTabs.scrollWidth - 160) {
+                void appendNextProfileGroupPage(user, profileTabs).catch(console.error);
+            }
+        };
+        if (!sharedGroups.some(profileGroupHasPosts) || profileGroupTabsFit(profileTabs)) {
+            void appendNextProfileGroupPage(user, profileTabs).catch(console.error);
         }
 
         activeProfilePullRefreshUser = user;
@@ -1682,70 +1697,53 @@ function appendProfileGroupTabs(container, user, groups) {
     bindProfileTabButtons(container, user);
 }
 
-async function fetchNextProfileGroupsPage(user) {
+function queryProfileGroups(userId, state, query) {
+    return globalThis.NyaitterClientInstance.request('GET', `/users/${encodeURIComponent(userId)}/groups`, {
+        query: { has_posts: '1', ...query }, signal: state.signal,
+    });
+}
+
+// A row that fits has no scroll event to request the remaining visible tabs.
+function profileGroupTabsFit(container) {
+    return container.clientWidth > 0 && container.scrollWidth <= container.clientWidth;
+}
+
+async function appendNextProfileGroupPage(user, container) {
     const state = profileGroupsState;
-    if (!state || !state.isCurrent() || state.userId !== Number(user.id) || !state.hasMore || state.loading) return false;
+    if (!state?.isCurrent() || state.userId !== Number(user.id) || !state.hasMore || state.loading) return;
     state.loading = true;
     try {
-        const offset = Array.isArray(user.groups) ? user.groups.length : 0;
-        const data = await globalThis.NyaitterClientInstance.users.getGroups(user.id, { limit: PROFILE_GROUPS_PAGE_SIZE, offset });
-        if (!state.isCurrent()) return false;
-        const page = Array.isArray(data?.groups) ? data.groups : [];
-        const known = new Set((user.groups || []).map((group) => String(group.id)));
-        const fresh = page.filter((group) => !known.has(String(group.id)));
-        if (fresh.length > 0) {
-            user.groups = [...(user.groups || []), ...fresh];
-        }
-        if (data && Number.isFinite(Number(data.total))) state.total = Number(data.total);
-        state.hasMore = page.length > 0 && Boolean(data?.has_more);
-        return fresh.length > 0;
-    } catch (e) {
-        console.error(e);
-        return false;
+        // The first filtered page may overlap the groups included in the profile.
+        do {
+            const page = await queryProfileGroups(user.id, state, { offset: state.offset, limit: PROFILE_GROUPS_PAGE_SIZE });
+            if (!state.isCurrent() || profileGroupsState !== state) return;
+            const rows = page.groups;
+            state.offset += rows.length;
+            state.hasMore = rows.length > 0 && Boolean(page.has_more);
+            const known = new Set(user.groups.map(group => String(group.id)));
+            const fresh = rows.filter(group => !known.has(String(group.id)));
+            user.groups.push(...fresh);
+            appendProfileGroupTabs(container, user, fresh);
+            if (fresh.length && !profileGroupTabsFit(container)) return;
+        } while (state.hasMore && (state.offset === PROFILE_GROUPS_PAGE_SIZE || profileGroupTabsFit(container)));
     } finally {
         state.loading = false;
     }
 }
 
-async function loadMoreProfileGroupsOnScroll(user, container) {
-    const state = profileGroupsState;
-    if (!state || state.userId !== Number(user.id) || !state.hasMore || state.loading) return;
-    if (container.scrollLeft + container.clientWidth < container.scrollWidth - 160) return;
-    let before = Array.isArray(user.groups) ? user.groups.length : 0;
-    let loaded = await fetchNextProfileGroupsPage(user);
-    while (loaded) {
-        const fresh = (user.groups || []).slice(before);
-        appendProfileGroupTabs(container, user, fresh);
-        if (fresh.some(profileGroupHasPosts) || !state.hasMore) break;
-        before = Array.isArray(user.groups) ? user.groups.length : 0;
-        loaded = await fetchNextProfileGroupsPage(user);
-    }
-}
-
-async function fillProfileGroupTabs(user, container) {
-    const state = profileGroupsState;
-    if (!state || state.userId !== Number(user.id)) return;
-    while (
-        state.hasMore &&
-        !(Array.isArray(user.groups) && user.groups.some(profileGroupHasPosts))
-    ) {
-        const before = Array.isArray(user.groups) ? user.groups.length : 0;
-        const loaded = await fetchNextProfileGroupsPage(user);
-        if (!loaded) break;
-        appendProfileGroupTabs(container, user, (user.groups || []).slice(before));
-    }
-}
-
 async function ensureProfileGroupLoaded(user, groupId) {
     const state = profileGroupsState;
-    if (!state || state.userId !== Number(user.id)) return;
-    while (
-        state.hasMore &&
-        !(Array.isArray(user.groups) && user.groups.some((group) => String(group.id) === String(groupId)))
-    ) {
-        const loaded = await fetchNextProfileGroupsPage(user);
-        if (!loaded) break;
+    if (!state?.hasMore || user.groups.some(group => String(group.id) === groupId)) return;
+    let page;
+    try {
+        page = await queryProfileGroups(user.id, state, { group_id: groupId, limit: 1 });
+    } catch (error) {
+        // An invalid shared route behaves like an absent or inaccessible group.
+        if (error.status === 400) return;
+        throw error;
     }
+    if (!state.isCurrent() || profileGroupsState !== state) return;
+    user.groups.push(...page.groups);
 }
 
 export function renderTabs(container, user, activeTab) {

@@ -1,3 +1,4 @@
+import { showLoadingStatus } from '../../../utils/loadingIndicator.js';
 import { t } from '../../i18n.js';
 import { getCurrentUser, getAllUsersCache, getDmUnreadCounts } from '../../../state.js';
 import { cacheUsers } from '../../cache.js';
@@ -62,7 +63,7 @@ export function mountCallConversation(host, { dmId, headerEl, onUnread, onClose 
         const status = document.createElement('p');
         status.className = 'nui-empty-text';
         status.setAttribute('role', 'status');
-        status.textContent = t('common.loading');
+        showLoadingStatus(status);
         host.replaceChildren(status);
         let keyState = 'unlock';
         try { keyState = await getDmKeyState(user.id); }

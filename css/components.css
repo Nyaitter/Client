@@ -938,6 +938,23 @@ body:has(> #app-root > #image-preview-modal:not(.hidden, .modal-closing)) {
     animation: spin 1s ease infinite;
 }
 
+/* A compact circular indicator keeps inline status rows at their normal height. */
+.spinner-compact {
+    width: 1.15rem;
+    height: 1.15rem;
+    border-width: 2px;
+    margin: 0 auto;
+}
+
+.spinner-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
 /* ボタン内・メニュー内・中央寄せ済み領域のスピナーは余白を打ち消す */
 button .spinner,
 .nav-item .spinner,
