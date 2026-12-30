@@ -5,9 +5,10 @@ test('keyboard post menus close immediately and reopen in a short viewport',{tim
  const posts=makePosts(3);posts[0].userid=18;posts[0].author={id:18,name:'Other',handle_id:'other'};
  const c=await openClient({posts,mobile:true,width:580,height:320,reducedMotion:'no-preference'});t.after(c.close);
  const {page,errors}=c;
- const trigger=page.locator('#timeline > .post').first().locator('.post-menu-btn');
- await trigger.waitFor();await trigger.focus();await trigger.press('Enter');
- const menu=page.locator('.post-menu.is-visible').first();await menu.waitFor();
+ const post=page.locator('#timeline > .post').first();
+ const trigger=post.locator('.post-menu-btn');
+ const menu=post.locator('.post-header > .post-menu');
+ await trigger.waitFor();await trigger.focus();await trigger.press('Enter');await menu.waitFor({state:'visible'});
  assert.equal(await trigger.getAttribute('aria-expanded'),'true');
  assert.equal(await menu.evaluate(el=>el.contains(document.activeElement)),true);
  const bounds=await menu.evaluate(el=>({height:el.clientHeight,content:el.scrollHeight,overflow:getComputedStyle(el).overflowY,top:el.getBoundingClientRect().top,bottom:el.getBoundingClientRect().bottom}));

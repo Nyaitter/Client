@@ -2183,8 +2183,13 @@ html:root #right-sidebar .widget-item:hover {
     color: var(--sub-text-color, var(--text-color));
 }
 
-.post-schedule-actions button:hover {
-    filter: brightness(0.97);
+.post-schedule-actions .post-schedule-apply:hover {
+    background: var(--primary-hover-color);
+    border-color: var(--primary-hover-color);
+}
+
+.post-schedule-actions .post-schedule-clear:hover {
+    background: color-mix(in srgb, var(--text-color) 5%, transparent);
 }
 
 @media (max-width: 384px) {

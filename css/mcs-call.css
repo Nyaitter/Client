@@ -1168,13 +1168,21 @@ body[data-incoming-call] .nyaitter-toast:not(.is-call),
     border-radius: 24px;
     font-size: 13px;
     font-weight: 600;
-    background: var(--mcs-bg);
+    --call-toast-action-bg: var(--mcs-bg);
+    --call-toast-action-hover-ink: var(--mcs-text);
+    background: var(--call-toast-action-bg);
     color: var(--mcs-text);
 }
 .nyaitter-toast.is-call .nyaitter-toast-action svg { width: 18px; height: 18px; flex: none; }
-.nyaitter-toast.is-call .nyaitter-toast-action.is-accent { background: #137747; color: white; }
-.nyaitter-toast.is-call .nyaitter-toast-action.is-danger { background: #bd2746; color: white; }
-.nyaitter-toast.is-call .nyaitter-toast-action:hover { filter: brightness(0.91); }
+.nyaitter-toast.is-call .nyaitter-toast-action.is-accent { --call-toast-action-bg: #137747; }
+.nyaitter-toast.is-call .nyaitter-toast-action.is-danger { --call-toast-action-bg: #bd2746; }
+.nyaitter-toast.is-call .nyaitter-toast-action:is(.is-accent, .is-danger) {
+    --call-toast-action-hover-ink: black;
+    color: white;
+}
+.nyaitter-toast.is-call .nyaitter-toast-action:hover {
+    background: color-mix(in srgb, var(--call-toast-action-bg) 91%, var(--call-toast-action-hover-ink));
+}
 .mcs-prejoin-actions [data-call-action="join-mic"]:not([hidden]) { flex-basis: 100%; }
 .mcs-prejoin-actions [data-call-action="join-mic"] svg { width: 19px; height: 19px; }
 .mcs-device-toggle:has(input[aria-busy="true"]),
