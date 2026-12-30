@@ -1117,14 +1117,7 @@ export async function renderPost(post, author, options = {}) {
                 // 切り取られていないポストに開閉ボタンを置かない。溢れたときに作る。
                 let toggleBtn = null;
                 const ensureToggleBtn = () => {
-                    if (toggleBtn) return toggleBtn;
-                    toggleBtn = document.createElement('button');
-                    toggleBtn.type = 'button';
-                    toggleBtn.className = 'post-clamp-toggle';
-                    toggleBtn.textContent = t('post.show_more');
-                    toggleBtn.setAttribute('aria-expanded', 'false');
-                    toggleBtn.dataset.action = 'toggle-post-clamp';
-                    targetEl.after(toggleBtn);
+                    if (!toggleBtn?.isConnected) toggleBtn = getPostClampButton(clampEl);
                     return toggleBtn;
                 };
 
@@ -1292,15 +1285,58 @@ function watchClampPostSize(postEl) {
 }
 
 
+function getPostClampButton(target) {
+    const body = target.parentElement?.matches('.post-body') ? target.parentElement : target;
+    const existing = body.nextElementSibling;
+    if (existing?.matches('.post-clamp-toggle')) return existing;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'post-clamp-toggle';
+    button.dataset.action = 'toggle-post-clamp';
+    button.textContent = t('post.show_more');
+    button.setAttribute('aria-expanded', 'false');
+    body.after(button);
+    return button;
+}
+
+function setPostClampExpanded(target, expanded) {
+    const button = getPostClampButton(target);
+    target.classList.toggle('post-content-expanded', expanded);
+    button.setAttribute('aria-expanded', String(expanded));
+    button.textContent = expanded ? t('common.close') : t('post.show_more');
+    button.classList.toggle('expanded', expanded);
+    button.classList.add('is-visible');
+}
+
 export function togglePostClamp(button) {
     const body = button?.previousElementSibling;
     const target = body?.matches('[data-post-size-target="clamp"]')
         ? body : body?.querySelector(':scope > [data-post-size-target="clamp"]');
     if (!target || target.closest('.post') !== button.closest('.post')) return;
-    const expanded = target.classList.toggle('post-content-expanded');
-    button.setAttribute('aria-expanded', String(expanded));
-    button.textContent = expanded ? t('common.close') : t('post.show_more');
-    button.classList.toggle('expanded', expanded);
+    setPostClampExpanded(target, !target.classList.contains('post-content-expanded'));
+}
+
+// A clipped link remains in sequential keyboard focus. Reveal only clipping ancestors.
+export function revealClippedPostFocus(element) {
+    if (!(element instanceof Element)) return;
+    const selector = '[data-post-size-target="clamp"]:not(.post-content-expanded)';
+    let target = element.closest(selector);
+    let expanded = false;
+    while (target) {
+        const bounds = target.getBoundingClientRect();
+        const focus = element.getBoundingClientRect();
+        if (focus.width > 0 && focus.height > 0
+            && (focus.bottom > bounds.bottom + 1 || focus.top < bounds.top - 1)) {
+            setPostClampExpanded(target, true);
+            expanded = true;
+        }
+        target = target.parentElement?.closest(selector);
+    }
+    if (expanded) requestAnimationFrame(() => {
+        if (element.isConnected && element === document.activeElement) {
+            element.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+        }
+    });
 }
 
 export function remeasurePostSize(node) {

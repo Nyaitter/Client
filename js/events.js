@@ -51,6 +51,7 @@ import {
     preparePostMenuOpen,
     closePostMenu,
     togglePostClamp,
+    revealClippedPostFocus,
 } from './modules/posts.js';
 const openDmManageModal = async (id) => (await import('./modules/dmModals.js')).openDmManageModal(id);
 // 通知の表示まわりは通知画面か通知の操作でだけ必要なため、使う時点で読み込む。
@@ -193,6 +194,7 @@ export function setupGlobalEventListeners() {
 
     // ---- Click handler ----
     document.addEventListener('click', handleGlobalClick);
+    document.addEventListener('focusin', event => revealClippedPostFocus(event.target));
     // ---- Touch swipe for tabs navigation (Home & Profile) ----
     // スワイプ操作は初期描画に不要なため、読み込みを後回しにする。
     // 読み込みに失敗しても他のリスナー登録は止めない。
