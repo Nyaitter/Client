@@ -77,6 +77,7 @@ import {
 
 let lastPointerDownTime = 0;
 let lastPointerDownPos = { x: 0, y: 0 };
+let lastTouchRelease = null;
 let lastPressDuration = 0;
 let lastPressDistance = 0;
 let postMenuIntent = 0;
@@ -164,11 +165,15 @@ export function setupGlobalEventListeners() {
         }
         lastPointerDownTime = Date.now();
         lastPointerDownPos = { x: e.clientX, y: e.clientY };
+        lastTouchRelease = null;
         lastPressDuration = 0;
         lastPressDistance = 0;
     }, { passive: true });
     document.addEventListener('pointerup', (e) => {
         if (!lastPointerDownTime) return;
+        if (e.pointerType === 'touch' && e.isPrimary) {
+            lastTouchRelease = { x: e.clientX, y: e.clientY };
+        }
         lastPressDuration = Date.now() - lastPointerDownTime;
         lastPressDistance = Math.hypot(
             e.clientX - lastPointerDownPos.x,
@@ -177,6 +182,7 @@ export function setupGlobalEventListeners() {
     }, { passive: true });
     document.addEventListener('pointercancel', () => {
         lastPointerDownTime = 0;
+        lastTouchRelease = null;
         lastPressDuration = 0;
         lastPressDistance = 0;
     }, { passive: true });
@@ -269,7 +275,22 @@ function rememberZoomOriginFor(link) {
 }
 
 function handleGlobalClick(e) {
-    const target = e.target;
+    let target = e.target;
+    const touch = lastTouchRelease;
+    lastTouchRelease = null;
+    const isPlainClick = e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
+    const snappedAction = touch && target.closest('.post-action > button');
+    // ブラウザーが隣の本文へのタップをボタンに補正しても、操作の縦範囲はボタンに限る。
+    if (snappedAction && e.isTrusted && e.detail > 0 && isPlainClick) {
+        const rect = snappedAction.getBoundingClientRect();
+        if (touch.y < rect.top || touch.y >= rect.bottom) {
+            e.preventDefault();
+            const hit = document.elementFromPoint(touch.x, touch.y);
+            if (hit?.closest('.post') !== snappedAction.closest('.post')
+                || hit.closest('a, button, input, select, textarea, label, [role="button"]')) return;
+            target = hit;
+        }
+    }
     const intent = ++postMenuIntent;
     const previousPending = pendingMenuButton;
     pendingMenuButton = null;
@@ -277,14 +298,7 @@ function handleGlobalClick(e) {
     // ── Footnote link ─────────────────────────────────────────────────────
     // 脚注は同一ポスト内の移動で、ハッシュを変えずに対象へスクロールする。
     const footnoteLink = target.closest('a[href^="#ndfn-"], a[href^="#ndfnref-"]');
-    const isPlainFootnoteClick =
-        footnoteLink &&
-        e.button === 0 &&
-        !e.metaKey &&
-        !e.ctrlKey &&
-        !e.shiftKey &&
-        !e.altKey;
-    if (isPlainFootnoteClick) {
+    if (footnoteLink && isPlainClick) {
         const footnoteTarget = document.getElementById(
             (footnoteLink.getAttribute('href') || '#').slice(1),
         );
@@ -300,15 +314,7 @@ function handleGlobalClick(e) {
     // 詳細やプロフィールを開くリンクは、押した枠をズームの起点にする。
     // 戻ったときに、その枠へ縮んで戻れるようにするため。
     if (hashLink) rememberZoomOriginFor(hashLink);
-    const isPlainHashNavigation =
-        hashLink &&
-        !hashLink.hasAttribute('data-action') &&
-        e.button === 0 &&
-        !e.metaKey &&
-        !e.ctrlKey &&
-        !e.shiftKey &&
-        !e.altKey;
-    if (isPlainHashNavigation) {
+    if (hashLink && isPlainClick && !hashLink.hasAttribute('data-action')) {
         e.preventDefault();
         const destinationHash = hashLink.getAttribute('href') || '#';
         const currentHash = window.location.hash || '#';
@@ -327,12 +333,6 @@ function handleGlobalClick(e) {
 
     // ── Full-URL internal link navigation ─────────────────────────────────
     const pageLink = target.closest('a[href]');
-    const isPlainClick =
-        e.button === 0 &&
-        !e.metaKey &&
-        !e.ctrlKey &&
-        !e.shiftKey &&
-        !e.altKey;
     if (
         isPlainClick &&
         pageLink &&
@@ -713,20 +713,8 @@ function handleGlobalClick(e) {
 
         // インタラクティブな要素以外をクリックした場合は
         // 詳細画面へ遷移
-        const isInteractive = Boolean(
-            isNativeMediaControlTarget(target) ||
-            target.closest('a') ||
-            target.closest('button') ||
-            target.closest('.post-menu-btn') ||
-            target.closest('.attachment-item') ||
-            target.closest('.post-poll-container') ||
-            target.closest('.post-clamp-toggle') ||
-            target.closest('.post-action-btn') ||
-            target.closest('.post-action') ||
-            target.closest('.custom-emoji-btn') ||
-            target.closest('.markdown-spoiler') ||
-            target.closest('.deleted-post-container') ||
-            target.closest('input, textarea, select, label')
+        const isInteractive = isNativeMediaControlTarget(target) || target.closest(
+            'a,button,.post-menu-btn,.attachment-item,.post-poll-container,.post-clamp-toggle,.post-action-btn,.post-action,.custom-emoji-btn,.markdown-spoiler,.deleted-post-container,input,textarea,select,label',
         );
 
         if (!isInteractive) {
@@ -820,7 +808,7 @@ function handleGlobalClick(e) {
     }
 
     // ── Guest banner buttons ──────────────────────────────────────────────
-    if (target.closest('#banner-signup-button') || target.closest('#banner-login-button')) {
+    if (target.closest('#banner-signup-button,#banner-login-button')) {
         goToLoginPage();
     }
 }

@@ -131,7 +131,7 @@ test('post action icons and reaction fills stay centered', { timeout: 90_000 }, 
                 for (const action of actions) {
                     const boxes = await actionBoxes(cdp, nodeId, action);
                     assertCentered(boxes.before, boxes.button, `${action} idle icon`);
-                    assertCentered(boxes.after, boxes.button, `${action} idle tap area`);
+                    assert.equal(boxes.after, undefined, `${action} has no invisible tap area`);
                     idleCenters.set(action, boxes.button);
                 }
 
@@ -164,7 +164,7 @@ test('post action icons and reaction fills stay centered', { timeout: 90_000 }, 
                     const boxes = await actionBoxes(cdp, nodeId, action);
                     assertCentered(boxes.button, idleCenters.get(action), `${action} active button`);
                     assertCentered(boxes.before, boxes.button, `${action} active icon`);
-                    assertCentered(boxes.after, boxes.button, `${action} active tap area`);
+                    assert.equal(boxes.after, undefined, `${action} has no invisible tap area`);
                     const fill = await button.evaluate((el) => getComputedStyle(el, '::before').maskImage);
                     assert.notEqual(fill, 'none');
                     assert.notEqual(fill, outline);

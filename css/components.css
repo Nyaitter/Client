@@ -200,7 +200,7 @@ body[data-active-screen='dm-screen'][data-mcs-shell='thread'] #dm-conversation-b
     -webkit-tap-highlight-color: transparent;
 }
 [data-nyaitter-ui='nui'] .post-actions .nui-button-secondary {
-    min-height: 0;
+    min-height: 24px;
     padding: 0.25rem;
     border: 0;
     background: none;
@@ -219,16 +219,6 @@ body[data-active-screen='dm-screen'][data-mcs-shell='thread'] #dm-conversation-b
     min-width: 0;
 }
 
-/* 端末の表示倍率 0.8 を考慮し、指で押す要素は画面上24px以上を確保する。 */
-@media (max-width: 544px) {
-    .post-actions button {
-        min-width: 24px;
-    }
-    [data-nyaitter-ui='nui'] .post-actions .nui-button-secondary {
-        min-height: 24px;
-    }
-}
-
 /* 件数はアイコンの右に固定し、数値の有無や桁数でアイコンの位置を変えない。 */
 
 html:root .post-actions button {
@@ -238,13 +228,6 @@ html:root .post-actions button {
     min-height: 24px;
 }
 
-html:root .post-action > button::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    margin: auto;
-    height: 48px;
-}
 .post-action-count {
     position: absolute;
     left: calc(100% + 0.5rem);

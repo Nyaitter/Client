@@ -349,3 +349,84 @@ test('recommended pagination preserves ranking order with offset and no inferred
     assert.ok(requests.some(r => r.offset === requests[0].limit), JSON.stringify(requests));
     assert.ok(requests.every(r => r.cursor === null && r.before === null), JSON.stringify(requests));
 });
+
+for (const tab of ['foryou', 'following']) {
+    test(`${tab}: request the next page only near the bottom`, { timeout: 60000 }, async t => {
+        const ranked = makePosts(120), requests = [];
+        const client = await openClient({
+            mobile: true,
+            initialHash: '#',
+            accountSettings: { home_tabs: ['foryou', 'following'] },
+            onApi: async ({ api, url, json }) => {
+                if (api !== '/posts/page') return false;
+                const key = url.searchParams.get('mode') === 'recommended' ? 'foryou' : url.searchParams.get('tab');
+                const offset = Number(url.searchParams.get('offset') || 0);
+                const cursor = url.searchParams.get('cursor');
+                const limit = Number(url.searchParams.get('limit'));
+                const start = cursor ? ranked.findIndex(post => post.id === Number(cursor)) + 1 : offset;
+                requests.push({ key, start });
+                await json({
+                    posts: ranked.slice(start, start + limit),
+                    has_more: start + limit < ranked.length,
+                    next_cursor: String(ranked[start + limit - 1]?.id),
+                });
+                return true;
+            },
+        });
+        t.after(client.close);
+        const { page, errors } = client;
+        await page.locator('#timeline > .post').first().waitFor();
+        if (tab !== 'foryou') {
+            await page.locator(`.timeline-tab-button[data-tab="${tab}"]`).click();
+            await page.locator('#timeline > .post').first().waitFor();
+        }
+        const trigger = page.locator('#timeline .load-more-trigger');
+        await trigger.waitFor({ state: 'attached' });
+        const farAway = await trigger.evaluate(el => el.getBoundingClientRect().top > window.innerHeight + 240);
+        assert.equal(farAway, true);
+        await page.waitForTimeout(400);
+        assert.deepEqual(requests.filter(r => r.key === tab).map(r => r.start), [0]);
+        const firstCount = await page.locator('#timeline > .post').count();
+        await trigger.evaluate(el => window.scrollTo(0, window.scrollY + el.getBoundingClientRect().top - window.innerHeight - 100));
+        await page.waitForFunction(count => document.querySelectorAll('#timeline > .post').length > count, firstCount);
+        await page.waitForTimeout(300);
+        assert.deepEqual(requests.filter(r => r.key === tab).map(r => r.start), [0, firstCount]);
+        assert.deepEqual(errors, []);
+    });
+}
+
+test('Changing Home tabs cancels an unfinished old page and never paints its response', { timeout: 60000 }, async t => {
+    const started = Promise.withResolvers(), release = Promise.withResolvers(), aborted = Promise.withResolvers();
+    const posts = makePosts(10);
+    const client = await openClient({
+        initialHash: '#',
+        accountSettings: { home_tabs: ['foryou', 'following'] },
+        onApi: async ({ api, url, json }) => {
+            if (api !== '/posts/page') return false;
+            if (url.searchParams.get('mode') === 'recommended') {
+                started.resolve();
+                await release.promise;
+                await json({ posts: makePosts(1, { startId: 777 }), has_more: false }).catch(() => {});
+            } else {
+                await json({ posts, has_more: false });
+            }
+            return true;
+        },
+    });
+    t.after(async () => { release.resolve(); await client.close(); });
+    const { page, errors } = client;
+    page.on('requestfailed', request => {
+        if (new URL(request.url()).searchParams.get('mode') === 'recommended') aborted.resolve();
+    });
+    await started.promise;
+    await page.locator('.timeline-tab-button[data-tab="following"]').click();
+    await page.locator('#timeline > .post[data-post-id="100"]').waitFor();
+    await Promise.race([
+        aborted.promise,
+        new Promise((_, reject) => setTimeout(() => reject(new Error('Superseded request not aborted')), 2000)),
+    ]);
+    release.resolve();
+    await page.waitForTimeout(250);
+    assert.equal(await page.locator('#timeline > .post[data-post-id="777"]').count(), 0);
+    assert.deepEqual(errors, []);
+});

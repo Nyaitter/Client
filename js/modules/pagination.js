@@ -34,10 +34,13 @@ export function privateSectionNoticeHtml(messageKey) {
 }
 
 let paginationObserver = null;
+let activePostLoad = null;
 export let currentRouterGeneration = 0;
 export function incrementRouterGeneration() {
     paginationObserver?.disconnect();
     paginationObserver = null;
+    activePostLoad?.abort();
+    activePostLoad = null;
     currentRouterGeneration += 1;
     return currentRouterGeneration;
 }
@@ -321,6 +324,14 @@ function insertRenderedPosts(trigger, posts, state) {
 export async function loadPostsWithPagination(container, type, options = {}) {
     options = bindPaginationOptionsToRoute(options);
     if (!container.isConnected || !options.isCurrent()) return;
+    activePostLoad?.abort();
+    const controller = new AbortController();
+    const parentSignal = options.signal;
+    const abort = () => controller.abort();
+    parentSignal?.addEventListener('abort', abort, { once: true });
+    controller.signal.addEventListener('abort', () => parentSignal?.removeEventListener('abort', abort), { once: true });
+    activePostLoad = controller;
+    options.signal = controller.signal;
     const pagination = setCurrentPagination({ page: 0, hasMore: true, type, options });
     // 設定の読み込み中に別の一覧へ移った場合も、新しい一覧を上書きしない。
     await globalThis.NyaitterClientConfig?.ready;
@@ -328,7 +339,6 @@ export async function loadPostsWithPagination(container, type, options = {}) {
     const { trigger, isActive, loadMore, showLoadError, disconnect } =
         createPaginationControls(container, pagination, loadPage);
     const postPageCache = (!options.scopedQuery && options.pageCache) || { pages: new Map() };
-    const preloadPromises = new Map();
     // 広告の読み込みはポスト取得と並行し、差し込む時点で待つ。
     const advertisingStatePromise = loadAdvertisingState();
     // 同じコンテナ要素で再入される（タイムラインのタブ切替・プロフィールのタブ切替・forceRefresh）ため、
@@ -337,34 +347,11 @@ export async function loadPostsWithPagination(container, type, options = {}) {
     container.classList.add('post-list');
     let nextCursor = null;
 
-    const triggerPreloadNext = (nextPage, cursor) => {
-        if (!pagination.hasMore || options.scopedQuery || options.noPagePrefetch) return;
-        if (postPageCache.pages.has(nextPage) || preloadPromises.has(nextPage)) return;
-
-        const promise = fetchOptimizedPostPage(type, options, nextPage, cursor)
-            .then((result) => {
-                if (result && isActive()) {
-                    savePostPageCache(postPageCache, nextPage, result);
-                }
-                return result;
-            })
-            .catch(() => null)
-            .finally(() => {
-                preloadPromises.delete(nextPage);
-            });
-
-        preloadPromises.set(nextPage, promise);
-    };
-
     async function loadPage(cachedOnly) {
         let fetching = false;
         try {
             const pageNumber = pagination.page;
             let optimizedPage = postPageCache.pages.get(pageNumber);
-            if (!optimizedPage && preloadPromises.has(pageNumber)) {
-                optimizedPage = await preloadPromises.get(pageNumber);
-                if (!isActive()) return false;
-            }
             if (!optimizedPage && cachedOnly) return false;
             if (!optimizedPage) {
                 fetching = true;
@@ -460,9 +447,7 @@ export async function loadPostsWithPagination(container, type, options = {}) {
             pagination.page++;
             pagination.hasMore = hasMoreItems;
             nextCursor = optimizedPage?.nextCursor ?? null;
-            if (hasMoreItems) {
-                triggerPreloadNext(pagination.page, nextCursor);
-            } else {
+            if (!hasMoreItems) {
                 const emptyMessages = {
                     timeline: 'pagination.empty_timeline',
                     profile_posts: 'pagination.empty_profile_posts',

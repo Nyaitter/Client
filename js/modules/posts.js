@@ -1,7 +1,7 @@
 import { syncRepostButton } from './postRepostPending.js';
 import { isUserId } from '../utils/userIds.js';
 import { lazyModule, lazyAction, dispatchLazy } from '../utils/lazyModule.js';
-import { splitUrlAttachmentMode, createUrlCardSkeletonElement } from '../utils/urlAttachment.js';
+import { splitUrlAttachmentMode, createUrlCardSkeletonElement, postTextWithoutUrlAttachments } from '../utils/urlAttachment.js';
 import { preserveViewportAround } from './scrollAnchor.js';
 import { t, getLanguage } from './i18n.js';
 import { autoTranslateEnabled, whenVisible } from './translate.js';
@@ -270,8 +270,9 @@ export async function ensureMentionedUsersCached(contents = []) {
     const missingUserIds = new Set();
     const missingHandles = new Set();
 
-    contents.forEach((content) => {
-        if (!content || typeof content !== 'string') return;
+    contents.forEach((source) => {
+        if (!source || typeof source !== 'string') return;
+        const content = source.includes('[attach=@') ? postTextWithoutUrlAttachments(source) : source;
         const hasAt = content.includes('@');
         const hasHash = content.includes('#');
         if (!hasAt && !hasHash) return;
