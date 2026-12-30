@@ -12,6 +12,7 @@ import {
     messageKey,
     estimateMessageHeight,
     computeVirtualWindow,
+    extendMessageOffsets,
     searchMessages,
     normalizePreviewText,
     threadIdentity,
@@ -110,6 +111,9 @@ export function mountThread(host, {
 
     let state = createConversationState();
     let flags = [];
+    let indexedItems = null;
+    const indexByKey = new Map();
+    const offsets = [0];
     let loadingInitial = false;
     let loadingOlder = false;
     let refreshingHistory = false;
@@ -562,11 +566,32 @@ export function mountThread(host, {
         });
     };
 
-    const sortedItems = () => state.items;
+    function refreshMessageIndex() {
+        const items = state.items;
+        if (items === indexedItems) return;
+        indexedItems = items;
+        flags = computeGroups(items);
+        indexByKey.clear();
+        offsets.length = 1;
+        latestOwnKey = null;
+        items.forEach((message, index) => {
+            const key = messageKey(message);
+            indexByKey.set(key, index);
+            if (Number(message.userid) === meId && message.type !== 'system' && !(message.deleted || message.deleted_at)) {
+                latestOwnKey = key;
+            }
+        });
+    }
 
-    function buildReplyVM(message, byKey) {
+    function messageOffsets() {
+        refreshMessageIndex();
+        extendMessageOffsets(offsets, state.items.length, heightOf);
+        return offsets;
+    }
+
+    function buildReplyVM(message) {
         if (!message?.reply_to) return null;
-        const target = byKey.get(String(message.reply_to));
+        const target = state.items[indexByKey.get(String(message.reply_to))];
         if (!target) {
             return { targetId: String(message.reply_to), name: '', snippet: t('dm.reply_reference') };
         }
@@ -579,7 +604,7 @@ export function mountThread(host, {
         };
     }
 
-    function buildMessageVM(message, flag, byKey) {
+    function buildMessageVM(message, flag) {
         const key = messageKey(message);
         const own = Number(message.userid) === meId && message.type !== 'system';
         const system = message.type === 'system';
@@ -618,7 +643,7 @@ export function mountThread(host, {
             isSearchHit: searchState.matches.includes(key),
             text: editingKey === key ? editText : text,
             decryptFailed: decryptFailedRow,
-            reply: deleted || system ? null : buildReplyVM(message, byKey),
+            reply: deleted || system ? null : buildReplyVM(message),
             attachments,
             reactions,
             readCount: Number(message.read_count || 0),
@@ -691,6 +716,8 @@ export function mountThread(host, {
                 + (parseFloat(style.marginBottom) || 0);
             if (height > 0 && Math.abs((heights.get(key) || 0) - height) > 0.5) {
                 heights.set(key, height);
+                const index = indexByKey.get(key);
+                if (index !== undefined) offsets.length = Math.min(offsets.length, index + 1);
                 changed = true;
             }
         }
@@ -703,14 +730,8 @@ export function mountThread(host, {
 
     function renderWindow({ scrollBottom = false } = {}) {
         if (destroyed || !surfaceVisible) return;
-        const items = sortedItems();
-        flags = computeGroups(items);
-        const lastOwn = [...items].reverse().find((message) => (
-            Number(message.userid) === meId && message.type !== 'system' && !(message.deleted || message.deleted_at)
-        ));
-        latestOwnKey = lastOwn ? messageKey(lastOwn) : null;
-        const byKey = new Map();
-        items.forEach((message, index) => byKey.set(messageKey(message), message));
+        const items = state.items;
+        refreshMessageIndex();
         if (items.length === 0) {
             listEl.innerHTML = '';
             topSpacer.style.height = '0px';
@@ -728,9 +749,7 @@ export function mountThread(host, {
         const rowCtx = buildCtx();
         let lastWin = null;
         while (pass < 3) {
-            const win = computeVirtualWindow({
-                count: items.length,
-                heightOf,
+            const win = computeVirtualWindow(messageOffsets(), {
                 viewportHeight,
                 scrollTop: scroller.scrollTop,
                 overscan: 8,
@@ -742,7 +761,7 @@ export function mountThread(host, {
             if (bottomSpacer.style.height !== bottomHeight) bottomSpacer.style.height = bottomHeight;
             const vms = [];
             for (let index = win.start; index < win.end; index += 1) {
-                vms.push(buildMessageVM(items[index], flags[index], byKey));
+                vms.push(buildMessageVM(items[index], flags[index]));
             }
             patchKeyed(listEl, vms, {
                 keyOf: (vm) => vm.key,
@@ -760,22 +779,14 @@ export function mountThread(host, {
             if (!pinnedBottom && anchorIndex < 0) {
                 // 計測で高さが変わっても、いま画面の一番上に見えているメッセージの
                 // 位置（と行内のオフセット）を保つためのアンカー。
-                anchorIndex = win.start;
-                let acc = win.topPad;
-                while (anchorIndex < items.length - 1
-                    && acc + heightOf(anchorIndex) <= scroller.scrollTop) {
-                    acc += heightOf(anchorIndex);
-                    anchorIndex += 1;
-                }
-                anchorOffset = Math.max(0, scroller.scrollTop - acc);
+                anchorIndex = Math.min(win.firstVisible, items.length - 1);
+                anchorOffset = Math.max(0, scroller.scrollTop - offsets[anchorIndex]);
             }
             const changed = measureVisible();
             pass += 1;
             if (!changed) break;
             if (!pinnedBottom && anchorIndex >= 0) {
-                let acc = 0;
-                for (let i = 0; i < anchorIndex; i += 1) acc += heightOf(i);
-                const target = acc + anchorOffset;
+                const target = messageOffsets()[anchorIndex] + anchorOffset;
                 if (Math.abs(target - scroller.scrollTop) > 0.5) scroller.scrollTop = target;
             }
         }
@@ -1035,12 +1046,11 @@ export function mountThread(host, {
     searchInput?.addEventListener('keydown', onSearchKeydown);
 
     function scrollToKey(key) {
-        const items = sortedItems();
-        const index = items.findIndex((item) => messageKey(item) === String(key));
-        if (index < 0) return false;
+        refreshMessageIndex();
+        const index = indexByKey.get(String(key));
+        if (index === undefined) return false;
         stickBottom = false;
-        let top = 0;
-        for (let i = 0; i < index; i += 1) top += heightOf(i);
+        const top = messageOffsets()[index];
         scroller.scrollTop = Math.max(0, top - Math.min(160, scroller.clientHeight * 0.3));
         renderWindow();
         const node = [...listEl.children].find((child) => child.dataset.key === String(key));
@@ -1156,10 +1166,10 @@ export function mountThread(host, {
             else if (row.classList.contains('is-own')) wrap.closest('.mcs-msg-own-line')?.insertAdjacentHTML('afterend', html);
             else wrap.insertAdjacentHTML('beforeend', html);
         }
-        const message = state.items.find((item) => messageKey(item) === key);
-        if (message) {
-            const byKey = new Map(state.items.map((item) => [messageKey(item), item]));
-            const vm = buildMessageVM(message, flags[state.items.indexOf(message)], byKey);
+        refreshMessageIndex();
+        const index = indexByKey.get(key);
+        if (index !== undefined) {
+            const vm = buildMessageVM(state.items[index], flags[index]);
             row.dataset.sig = vm.sig;
         }
         // 行の高さが変わった分を仮想リストへ反映する。最下部を見ているときは
@@ -2000,9 +2010,7 @@ export function mountThread(host, {
                 newPill.hidden = true;
             }
             // 描画範囲が変わっていないスクロールフレームは描き直さない。
-            const nextWin = computeVirtualWindow({
-                count: state.items.length,
-                heightOf,
+            const nextWin = computeVirtualWindow(messageOffsets(), {
                 viewportHeight: scroller.clientHeight || 600,
                 scrollTop: scroller.scrollTop,
                 overscan: 8,

@@ -373,7 +373,7 @@ function handleNotificationNewEvent(event, user, notifications) {
         changed = true;
     }
     markRealtimeSummaryFresh();
-    if (changed) void updateNavAndSidebars();
+    if (changed) void updateNavAndSidebars({ badgesOnly: true });
 }
 
 function handleNotificationUnreadCountEvent(event, user) {
@@ -383,7 +383,7 @@ function handleNotificationUnreadCountEvent(event, user) {
     const changed = Number(user.notification_unread_count || 0) !== nextUnreadCount;
     user.notification_unread_count = nextUnreadCount;
     markRealtimeSummaryFresh();
-    if (changed) void updateNavAndSidebars();
+    if (changed) void updateNavAndSidebars({ badgesOnly: true });
 }
 
 export function handleRealtimeEvent(event) {
@@ -492,7 +492,7 @@ export function handleRealtimeEvent(event) {
         const changed = applyDmUnreadEvent(event);
         emitDmEvent(event);
         markRealtimeSummaryFresh();
-        if (changed) void updateNavAndSidebars();
+        if (changed) void updateNavAndSidebars({ badgesOnly: true });
     } else if ([
         'dm_message', 'dm_message_edited', 'dm_message_deleted', 'dm_typing', 'dm_message_reaction', 'dm_read',
     ].includes(event.type)) {

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createMessageOutbox } from '../js/modules/mcs/message/outbox.js';
 import { createDraftStore } from '../js/modules/mcs/message/drafts.js';
-import { applyRealtimeToState, applyReactionUpdate } from '../js/modules/mcs/message/model.js';
+import { applyRealtimeToState, applyReactionUpdate, computeVirtualWindow, extendMessageOffsets } from '../js/modules/mcs/message/model.js';
 
 const deferred = () => {
     let resolve;
@@ -114,4 +114,33 @@ test('a newer reaction version defeats a delayed HTTP response', () => {
     const stale = applyReactionUpdate(newer.state, 'message', [], 5);
     assert.equal(stale.action, 'ignored');
     assert.strictEqual(stale.state, newer.state);
+});
+
+test('virtual history reuses offsets until a measured row height changes', () => {
+    const heights = [50, 80, 40, 110, 75];
+    const offsets = [0];
+    let heightReads = 0;
+    const heightOf = (index) => {
+        heightReads += 1;
+        return heights[index];
+    };
+
+    extendMessageOffsets(offsets, heights.length, heightOf);
+    assert.equal(heightReads, 5);
+    assert.deepEqual(computeVirtualWindow(offsets, { scrollTop: 50, viewportHeight: 80, overscan: 0 }), {
+        start: 1, end: 2, firstVisible: 1, topPad: 50, bottomPad: 225, totalHeight: 355,
+    });
+    extendMessageOffsets(offsets, heights.length, heightOf);
+    assert.equal(heightReads, 5);
+
+    heights[3] = 150;
+    offsets.length = 4;
+    extendMessageOffsets(offsets, heights.length, heightOf);
+    assert.equal(heightReads, 7);
+    assert.deepEqual(computeVirtualWindow(offsets, { scrollTop: 169, viewportHeight: 151, overscan: 1 }), {
+        start: 1, end: 5, firstVisible: 2, topPad: 50, bottomPad: 0, totalHeight: 395,
+    });
+    assert.deepEqual(computeVirtualWindow(offsets, { scrollTop: 395, viewportHeight: 100, overscan: 1 }), {
+        start: 4, end: 5, firstVisible: 5, topPad: 320, bottomPad: 0, totalHeight: 395,
+    });
 });

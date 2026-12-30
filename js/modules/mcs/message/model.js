@@ -451,35 +451,36 @@ export function setMessagePlaintext(state, key, text) {
 
 // ---- virtual window -------------------------------------------------------
 
-export function computeVirtualWindow({
-    count,
-    heightOf,
-    defaultHeight = 76,
-    viewportHeight = 600,
-    scrollTop = 0,
-    overscan = 6,
-} = {}) {
-    const total = Math.max(0, Math.floor(Number(count) || 0));
-    if (total === 0) return { start: 0, end: 0, topPad: 0, bottomPad: 0, totalHeight: 0 };
-    const offsets = new Array(total + 1);
-    offsets[0] = 0;
-    for (let index = 0; index < total; index += 1) {
-        const measured = typeof heightOf === 'function' ? Number(heightOf(index)) : 0;
-        const height = Number.isFinite(measured) && measured > 0 ? measured : defaultHeight;
-        offsets[index + 1] = offsets[index] + height;
+export function extendMessageOffsets(offsets, count, heightOf) {
+    for (let index = offsets.length - 1; index < count; index += 1) {
+        offsets[index + 1] = offsets[index] + heightOf(index);
     }
+}
+
+function offsetIndex(offsets, target, includeEqual) {
+    let low = 0;
+    let high = offsets.length - 1;
+    while (low < high) {
+        const mid = (low + high) >> 1;
+        if (offsets[mid] < target || (includeEqual && offsets[mid] === target)) low = mid + 1;
+        else high = mid;
+    }
+    return low;
+}
+
+export function computeVirtualWindow(offsets, { viewportHeight = 600, scrollTop = 0, overscan = 6 } = {}) {
+    const total = offsets.length - 1;
+    if (total === 0) return { start: 0, end: 0, firstVisible: 0, topPad: 0, bottomPad: 0, totalHeight: 0 };
     const viewTop = Math.max(0, Number(scrollTop) || 0);
     const viewBottom = viewTop + Math.max(1, Number(viewportHeight) || 1);
-    let firstVisible = 0;
-    while (firstVisible < total && offsets[firstVisible + 1] <= viewTop) firstVisible += 1;
-    let lastVisible = firstVisible;
-    while (lastVisible < total && offsets[lastVisible] < viewBottom) lastVisible += 1;
-    if (lastVisible <= firstVisible) lastVisible = Math.min(total, firstVisible + 1);
+    const firstVisible = viewTop >= offsets[total] ? total : offsetIndex(offsets, viewTop, true) - 1;
+    const lastVisible = Math.max(Math.min(total, firstVisible + 1), offsetIndex(offsets, viewBottom, false));
     const start = Math.max(0, firstVisible - overscan);
     const end = Math.min(total, lastVisible + overscan);
     return {
         start,
         end,
+        firstVisible,
         topPad: offsets[start],
         bottomPad: offsets[total] - offsets[end],
         totalHeight: offsets[total],
