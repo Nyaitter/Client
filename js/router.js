@@ -183,6 +183,7 @@ async function navigateRoute(generation) {
     if (generation !== routerGeneration || document.documentElement.dataset.guestAccess !== 'ready') return;
 
     if (document.documentElement.dataset.offlineSession === 'true') {
+        await ensureNyarkDownReady().catch(() => {});
         await renderRoute({ name: 'main' }, (screenId) => {
             if (generation === routerGeneration) return showScreen(screenId, { restart: true });
         });
@@ -246,7 +247,7 @@ async function navigateRoute(generation) {
         const target = route || { name: 'main' };
         await Promise.all([
             loadRouteStyles(target.name),
-            target.name !== 'main' && ensureNyarkDownReady(),
+            (target.name !== 'main' || Boolean(getCurrentUser())) && ensureNyarkDownReady(),
         ]);
         if (generation !== routerGeneration) return;
         await renderRoute(target, routeShowScreen);

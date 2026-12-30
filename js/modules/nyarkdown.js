@@ -9,6 +9,7 @@ import { t } from './i18n.js';
 import { getCachedHubEmojiSets, getHubEmojiImage, requestHubEmojiSets, addHubEmojiResolvedListener } from './hubEmoji.js';
 import { escapeHTML, svgEmojiAttr } from '../utils/helpers.js';
 import { normalizeCodeLanguage } from './codeLanguage.js';
+import { needsEmojiRenderer, UNICODE_EMOJI_PATTERN, EMOJI_SHORTCODE_PATTERN } from '../utils/emojiRendering.js';
 
 // ルート直下絶対パス (/emoji/...) ではなく、このモジュール (js/modules/) からの
 // 相対で解決する。プロキシ配下のパス接頭辞を保つ。
@@ -1449,9 +1450,6 @@ function renderAttachText(text, userCache, allowDecorations, renderAttachment) {
     return parts.join('');
 }
 
-const EDITOR_EMOJI_PATTERN = /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE00}-\u{FE0F}\u{200D}]/u;
-const EDITOR_EMOJI_SHORTCODE_PATTERN = /:[a-zA-Z0-9_+]+:/;
-
 /**
  * NyarkDown本文を安全なHTMLへ変換します。
  *
@@ -1489,14 +1487,18 @@ export function renderNyarkDown(text, userCache = new Map(), options = {}) {
     }
 
     if (options.allowMarkdown && options.editorSyntax && typeof text === 'string'
-        && !EDITOR_EMOJI_PATTERN.test(text)
+        && !UNICODE_EMOJI_PATTERN.test(text)
         && !text.includes('||') && !text.includes('[/')
-        && !(text.includes(':') && EDITOR_EMOJI_SHORTCODE_PATTERN.test(text))) {
+        && !(text.includes(':') && EMOJI_SHORTCODE_PATTERN.test(text))) {
         // 記法を含まない本文は、編集画面でも段落としてそのまま出せる。
         const plain = renderPlainText(text, userCache);
         if (plain !== null) return plain;
     }
-    if (options.allowMarkdown && !options.editorSyntax && typeof text === 'string') {
+    // Twemoji / Emoji One の絵文字は高速表示の対象外。変換が要る本文は
+    // レンダラーへ回し、平文のまま素通りさせない。
+    const needsEmojiConversion = Boolean(renderer)
+        && needsEmojiRenderer(text, getCurrentUser()?.settings?.emoji || 'twemoji');
+    if (options.allowMarkdown && !options.editorSyntax && typeof text === 'string' && !needsEmojiConversion) {
         const allowDecorations = Boolean(options.allowContentDecorations);
         if (text.includes('[') && SPECIAL_MARKER_PATTERN.test(text)) {
             if (!loadSpecialRenderer.current) void loadSpecialRenderer().catch(console.error);
