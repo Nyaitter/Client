@@ -1,6 +1,14 @@
 {
   "versions": [
     {
+      "commit": "c1cbb82aca00df86018b9a3e9a640b3eeb2c1e00",
+      "short": "c1cbb82",
+      "date": "2026-12-30T20:30:14+09:00",
+      "branch": "main",
+      "message": "タイムラインの不要取得とポスト操作の縦タッチ判定を修正",
+      "dist": "dist/60831bd57cae44b5"
+    },
+    {
       "commit": "01338fd6ac0fb57035aaa1c8dfbe15d71f207678",
       "short": "01338fd",
       "date": "2026-12-30T20:15:11+09:00",
