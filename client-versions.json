@@ -1,6 +1,14 @@
 {
   "versions": [
     {
+      "commit": "94ef4ca8fbb4afdaa8f1ed68614a4e327aaf1d92",
+      "short": "94ef4ca",
+      "date": "2026-12-30T23:25:51+09:00",
+      "branch": "main",
+      "message": "プロフィールを高速化しおすすめの復帰・手動更新・新着処理を分離",
+      "dist": "dist/595df223ffd67656"
+    },
+    {
       "commit": "e02edb66f3f145f8321657ea5e8f218f6b5a1013",
       "short": "e02edb6",
       "date": "2026-12-30T23:05:41+09:00",
