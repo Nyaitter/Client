@@ -1,3 +1,4 @@
+import { insertNotification } from '../utils/notificationList.js';
 import { DOM } from '../dom.js';
 import { t } from '../modules/i18n.js';
 
@@ -204,14 +205,10 @@ export async function showNotificationsScreen(showScreenFn = null) {
                 if (!isCurrent()) return;
                 const notifications = payload.notifications.map(normalizeStructuredNotification).filter(Boolean);
                 const currentNotifications = offset === 0 || !Array.isArray(user.notice) ? [] : user.notice;
-                const knownIds = new Set(currentNotifications.map((notification) => String(notification.id)));
                 const fragment = document.createDocumentFragment();
                 for (const notification of notifications) {
                     const id = String(notification.id);
-                    if (!knownIds.has(id)) {
-                        knownIds.add(id);
-                        currentNotifications.push(notification);
-                    }
+                    insertNotification(currentNotifications, notification);
                     if (!renderedIds.has(id)) {
                         renderedIds.add(id);
                         fragment.append(createNotificationElement(notification));

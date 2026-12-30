@@ -113,6 +113,7 @@ const REALTIME_METRIC_BUTTON_CLASSES = {
     star_count: 'star-button',
     impression_raw_count: 'impression-button',
 };
+const realtimeMetricButtons = Object.entries(REALTIME_METRIC_BUTTON_CLASSES);
 
 const pendingMetricPatches = new WeakMap();
 const metricElementNear = new WeakMap();
@@ -124,10 +125,7 @@ function actionCards(postId) {
 }
 
 function ownedActionButton(element, className) {
-    for (const button of element.querySelectorAll(`.${className}`)) {
-        if (button.closest('.post') === element) return button;
-    }
-    return null;
+    return element.querySelector(`:scope > .post-main > .post-actions > .post-action > .${className}`);
 }
 
 function actionCountSpan(button) {
@@ -141,7 +139,7 @@ function applyMetricPatchToElement(element, patch) {
         spans = {};
         metricSpanCache.set(element, spans);
     }
-    for (const [key, className] of Object.entries(REALTIME_METRIC_BUTTON_CLASSES)) {
+    for (const [key, className] of realtimeMetricButtons) {
         if (!(key in patch)) continue;
         if (!(key in spans)) {
             spans[key] = actionCountSpan(ownedActionButton(element, className));
@@ -172,7 +170,7 @@ export function applyRealtimePostMetrics(event) {
     const postId = Number(event?.post_id);
     if (!Number.isInteger(postId) || postId <= 0) return;
     const patch = {};
-    for (const key of Object.keys(REALTIME_METRIC_BUTTON_CLASSES)) {
+    for (const [key] of realtimeMetricButtons) {
         if (event[key] === undefined) continue;
         const value = Number(event[key]);
         if (!Number.isFinite(value)) continue;

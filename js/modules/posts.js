@@ -73,26 +73,31 @@ function ensureActionCountFormatter() {
 export function setActionCount(span, value) {
     if (!span) return;
     const num = Number(value);
+    let attribute = null;
+    let text;
     if (Number.isFinite(num)) {
         const count = Math.max(0, num);
         if (count === 0) {
-            span.setAttribute('data-count', count);
-            if (span.firstChild) span.textContent = '';
-            return;
+            attribute = '0';
+            text = '';
+        } else {
+            ensureActionCountFormatter();
+            if (Number.isInteger(count) && count < actionCountPlainLimit) {
+                text = String(count);
+            } else {
+                attribute = String(count);
+                text = actionCountFormatter.format(count);
+            }
         }
-        ensureActionCountFormatter();
-        if (count > 0 && Number.isInteger(count) && count < actionCountPlainLimit) {
-            if (span.hasAttribute('data-count')) span.removeAttribute('data-count');
-            span.textContent = String(count);
-            return;
-        }
-        span.setAttribute('data-count', count);
-        if (count > 0) span.textContent = actionCountFormatter.format(count);
-        else if (span.firstChild) span.textContent = '';
     } else {
-        span.removeAttribute('data-count');
-        span.textContent = value == null ? '' : String(value);
+        text = value == null ? '' : String(value);
     }
+
+    if (span.getAttribute('data-count') !== attribute) {
+        if (attribute === null) span.removeAttribute('data-count');
+        else span.setAttribute('data-count', attribute);
+    }
+    if (span.textContent !== text) span.textContent = text;
 }
 
 export function getActionCount(span) {
@@ -101,8 +106,10 @@ export function getActionCount(span) {
 }
 
 function animateActionCountChange(span) {
-    span.classList.remove('is-count-updated');
-    void span.offsetWidth;
+    if (span.classList.contains('is-count-updated')) {
+        span.classList.remove('is-count-updated');
+        void span.offsetWidth;
+    }
     span.classList.add('is-count-updated');
 }
 
