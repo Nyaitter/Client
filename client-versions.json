@@ -1,6 +1,14 @@
 {
   "versions": [
     {
+      "commit": "90b08d3cb229b6d5a5a4886c3ac6b18addbd4322",
+      "short": "90b08d3",
+      "date": "2026-12-30T11:33:12+09:00",
+      "branch": "main",
+      "message": "引用ポストの省略・縮小と動画操作を独立した共通処理に修正",
+      "dist": "dist/98b042f09b24b617"
+    },
+    {
       "commit": "b5bd5f525add37ac1a4ea79c870be001c6ee5719",
       "short": "b5bd5f5",
       "date": "2026-12-30T11:23:44+09:00",
