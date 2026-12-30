@@ -2,6 +2,7 @@
 // Layout is driven by plain markup + delegated events on the container.
 
 import { t } from '../../i18n.js';
+import { createLoadingIndicator } from '../../../utils/loadingIndicator.js';
 import { ICONS } from '../../../icons.js';
 import '../../../iconsExtra.js';
 import { renderDmRoomAvatar } from './roomAvatar.js';
@@ -134,7 +135,7 @@ function attachmentsHTML(vm, ctx) {
                     <img src="${escapeAttr(url)}" alt="${escapeAttr(attachment.name || '')}" loading="lazy" decoding="async">
                 </button>`;
             } else if (attachment.state === 'loading') {
-                media = `<div class="mcs-msg-att-placeholder">${escapeHTML(t('common.loading'))}</div>`;
+                media = `<div class="mcs-msg-att-placeholder">${createLoadingIndicator(true).outerHTML}</div>`;
             } else {
                 media = `<button type="button" class="mcs-msg-att-load" data-msg-action="load-image" data-att-id="${id}">${ICONS.preview || ICONS.attachment}<span>${escapeHTML(t('mcsmsg.show_image'))}</span></button>`;
             }
@@ -245,7 +246,7 @@ export function messageRowInner(vm, ctx) {
     } else if (vm.text == null) {
         textHTML = vm.decryptFailed
             ? `<span class="mcs-msg-decryptfail"><span class="mcs-msg-decryptfail-text">${escapeHTML(t('dm.key_code.encrypted_unavailable'))}</span><button type="button" class="mcs-msg-retry" data-msg-action="retry-decrypt">${escapeHTML(t('common.retry'))}</button></span>`
-            : `<span class="mcs-msg-decrypting">${escapeHTML(t('common.loading'))}</span>`;
+            : `<span class="mcs-msg-decrypting">${createLoadingIndicator(true).outerHTML}</span>`;
     } else if (vm.text) {
         let html;
         try {

@@ -1,5 +1,6 @@
 import { postTextWithoutUrlAttachments } from '../utils/urlAttachment.js';
 import { loadStylesheet } from '../modules/stylesheets.js';
+import { createLoadingIndicator } from '../utils/loadingIndicator.js';
 import { DOM } from '../dom.js';
 import { t, getLanguage } from '../modules/i18n.js';
 import { initTabGroup, scrollTabIntoCenter } from '../modules/tabSwipe.js';
@@ -88,7 +89,7 @@ export async function showRankingScreen(showScreenFn) {
         const { signal } = pending;
         results.setAttribute('aria-labelledby', `ranking-metric-${metric}`);
         results.setAttribute('aria-busy', 'true');
-        results.innerHTML = `<p class="ranking-status nui-empty-text" role="status">${text('common.loading')}</p>`;
+        results.replaceChildren(createLoadingIndicator());
         try {
             const data = await globalThis.NyaitterClientInstance.request('GET', `/ranking/daily/${scope}/${metric}`, { signal });
             if (signal.aborted || !current()) return;

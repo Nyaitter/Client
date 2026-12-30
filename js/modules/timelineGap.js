@@ -1,4 +1,5 @@
 import { t } from './i18n.js';
+import { createLoadingIndicator } from '../utils/loadingIndicator.js';
 import { getCurrentUser, getCurrentTimelineTab, getAllUsersCache } from '../state.js';
 import { cacheUser } from './cache.js';
 import { filterBlockedPosts, ensureMentionedUsersCached, renderPost, finalizePostSizes } from './posts.js';
@@ -18,6 +19,19 @@ export function createTimelineGapElement({ cursor, tab, type, options, viewerId,
     gap.appendChild(button);
     let nextCursor = cursor;
     let loading = false;
+    const setLoading = value => {
+        loading = value;
+        button.disabled = value;
+        if (value) {
+            button.setAttribute('aria-busy', 'true');
+            button.setAttribute('aria-label', t('common.loading'));
+            button.replaceChildren(createLoadingIndicator(true, false));
+        } else {
+            button.removeAttribute('aria-busy');
+            button.removeAttribute('aria-label');
+            button.textContent = t('timeline.load_missing_posts');
+        }
+    };
 
     const isCurrent = () => gap.isConnected
         && viewerId === getCurrentUser()?.id
@@ -27,9 +41,7 @@ export function createTimelineGapElement({ cursor, tab, type, options, viewerId,
 
     button.addEventListener('click', async () => {
         if (loading || !isCurrent()) return;
-        loading = true;
-        button.disabled = true;
-        button.textContent = t('common.loading');
+        setLoading(true);
         try {
             const page = await fetchOptimizedPostPage(
                 type,
@@ -67,14 +79,10 @@ export function createTimelineGapElement({ cursor, tab, type, options, viewerId,
                 preserveViewportAround(gap, () => gap.remove());
                 return;
             }
-            loading = false;
-            button.disabled = false;
-            button.textContent = t('timeline.load_missing_posts');
+            setLoading(false);
         } catch (_) {
             if (gap.isConnected) {
-                loading = false;
-                button.disabled = false;
-                button.textContent = t('timeline.load_missing_posts');
+                setLoading(false);
             }
         }
     });
