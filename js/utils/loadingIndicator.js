@@ -10,11 +10,11 @@ export function createLoadingIndicator(compact = false, standalone = true) {
     return spinner;
 }
 
-export function showLoadingStatus(status, compact = false) {
+export function showLoadingStatus(status, compact = false, labelText = t('common.loading')) {
     if (status.firstElementChild?.classList.contains('spinner')) return;
     const label = document.createElement('span');
     label.className = 'spinner-label';
-    label.textContent = t('common.loading');
+    label.textContent = labelText;
     status.replaceChildren(createLoadingIndicator(compact, false), label);
 }
 

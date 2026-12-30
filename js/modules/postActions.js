@@ -1,4 +1,5 @@
 import { t } from './i18n.js';
+import { showLoadingStatus } from '../utils/loadingIndicator.js';
 import { getCurrentUser, getPublicProfileCache, getPublicProfileCacheKey } from '../state.js';
 import {
     isPinnedPost,
@@ -938,9 +939,10 @@ export async function renderCommunityNoteCard(post, postBody, { immediate = fals
         };
 
         const loadReasonChips = async () => {
-            const loading = document.createElement('span');
+            const loading = document.createElement('div');
             loading.className = 'community-note-reason-loading';
-            loading.textContent = t('post.note_reasons_loading');
+            loading.setAttribute('role', 'status');
+            showLoadingStatus(loading, true, t('post.note_reasons_loading'));
             reasonsWrap.replaceChildren(loading);
             const { data, error } = await fetchCommunityNoteReasonTags();
             if (error || !data) {
@@ -1143,7 +1145,7 @@ export async function openCommunityNoteModal(postId, post, postBody) {
             <div class="community-note-modal-field" id="community-note-reasons-field">
                 <label class="community-note-modal-label">${t('post.note_reason_label')}</label>
                 <div class="community-note-modal-reasons" id="community-note-reasons-list">
-                    <div class="community-note-modal-reasons-loading">${t('post.loading_ellipsis')}</div>
+                    <div class="community-note-modal-reasons-loading" role="status"></div>
                 </div>
             </div>
 
@@ -1159,6 +1161,7 @@ export async function openCommunityNoteModal(postId, post, postBody) {
     const contentTextarea = modal.querySelector('#community-note-content');
     const contentCount = modal.querySelector('#community-note-content-count');
     const reasonsList = modal.querySelector('#community-note-reasons-list');
+    showLoadingStatus(reasonsList.firstElementChild, true, t('post.note_reasons_loading'));
     const reasonsField = modal.querySelector('#community-note-reasons-field');
     const closeBtn = modal.querySelector('#community-note-modal-close');
     const cancelBtn = modal.querySelector('#community-note-cancel');

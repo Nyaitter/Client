@@ -1,4 +1,5 @@
 import { t } from '../../modules/i18n.js';
+import { showLoadingStatus } from '../../utils/loadingIndicator.js';
 import { ICONS } from '../../icons.js';
 import '../../iconsExtra.js';
 
@@ -159,7 +160,7 @@ export function bindSettingsStatus(root, context) {
         retry.hidden = true;
         group.setAttribute('aria-busy', 'true');
         message.hidden = false;
-        message.textContent = t('status.loading');
+        showLoadingStatus(message, true, t('status.loading'));
         try {
             const data = await globalThis.NyaitterClientInstance.users.getStatus({ signal: controller.signal });
             if (controller.signal.aborted || !group.isConnected) return;

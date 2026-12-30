@@ -1,5 +1,6 @@
 import { formatDetailedPostTimestamp } from '../../utils/helpers.js';
 import { t } from '../../modules/i18n.js';
+import { setLoadingButtonContent, showLoadingStatus } from '../../utils/loadingIndicator.js';
 import { TRUST_COLORS, trustRankLabel } from './status.js';
 
 const SUMMARY_PATH = '/users/me/reputation/summary';
@@ -174,14 +175,10 @@ export function bindSettingsTrustFactors(root, context) {
         return value === key ? '' : value;
     };
 
-    const setStatus = (text) => {
-        statusEl.hidden = !text;
-        statusEl.textContent = text || '';
-    };
-
-    const setListStatus = (text) => {
-        listStatus.hidden = !text;
-        listStatus.textContent = text || '';
+    const setStatus = (status, loading) => {
+        status.hidden = !loading;
+        if (loading) showLoadingStatus(status, true);
+        else status.replaceChildren();
     };
 
     const syncFilters = () => {
@@ -377,13 +374,12 @@ export function bindSettingsTrustFactors(root, context) {
         listError.hidden = true;
         if (append) {
             more.disabled = true;
-            more.setAttribute('aria-busy', 'true');
-            more.textContent = t('settings.trustfactors.loading');
+            setLoadingButtonContent(more);
         } else {
             factorList.replaceChildren();
             listEmpty.hidden = true;
             more.hidden = true;
-            setListStatus(t('settings.trustfactors.loading'));
+            setStatus(listStatus, true);
         }
 
         try {
@@ -402,7 +398,7 @@ export function bindSettingsTrustFactors(root, context) {
             }
             state.nextCursor = typeof page.nextCursor === 'string' && page.nextCursor ? page.nextCursor : null;
             state.hasMore = Boolean(page.hasMore && state.nextCursor);
-            setListStatus('');
+            setStatus(listStatus, false);
             const moreHadFocus = append && document.activeElement === more;
             renderFactors();
             if (moreHadFocus && more.hidden) listHeading.focus();
@@ -410,7 +406,7 @@ export function bindSettingsTrustFactors(root, context) {
         } catch (error) {
             if (rootSignal.aborted || controller.signal.aborted || requestId !== listRequestId) return;
             console.error('[settings/trustfactors] 項目の取得に失敗しました', error);
-            setListStatus('');
+            setStatus(listStatus, false);
             if (!append) factorList.replaceChildren();
             listEmpty.hidden = true;
             more.hidden = true;
@@ -419,8 +415,7 @@ export function bindSettingsTrustFactors(root, context) {
             if (listController === controller) listController = null;
             if (requestId === listRequestId) {
                 more.disabled = false;
-                more.removeAttribute('aria-busy');
-                more.textContent = t('settings.trustfactors.more');
+                setLoadingButtonContent(more, t('settings.trustfactors.more'));
             }
         }
     };
@@ -490,7 +485,7 @@ export function bindSettingsTrustFactors(root, context) {
         panel.setAttribute('aria-busy', 'true');
         summaryError.hidden = true;
         content.hidden = true;
-        setStatus(t('settings.trustfactors.loading'));
+        setStatus(statusEl, true);
         try {
             const summary = await globalThis.NyaitterClientInstance.request('GET', SUMMARY_PATH, {
                 signal: controller.signal,
@@ -500,7 +495,7 @@ export function bindSettingsTrustFactors(root, context) {
             renderSummary(summary);
             loaded = true;
             summaryError.hidden = true;
-            setStatus('');
+            setStatus(statusEl, false);
             content.hidden = false;
             if (state.categories.length === 0) {
                 categoriesBlock.hidden = true;
@@ -515,7 +510,7 @@ export function bindSettingsTrustFactors(root, context) {
         } catch (error) {
             if (rootSignal.aborted || controller.signal.aborted || !host.isConnected) return;
             console.error('[settings/trustfactors] 内訳の表示に失敗しました', error);
-            setStatus('');
+            setStatus(statusEl, false);
             content.hidden = true;
             summaryError.hidden = false;
         } finally {

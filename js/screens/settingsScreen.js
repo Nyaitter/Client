@@ -1,4 +1,4 @@
-import { createLoadingIndicator } from '../utils/loadingIndicator.js';
+import { createLoadingIndicator, showLoadingStatus } from '../utils/loadingIndicator.js';
 import { normalizeDmRealtimeSend } from '../modules/dmTyping.js';
 import { DOM } from '../dom.js';
 import { showMobileDmDock, setShowMobileDmDock } from '../modules/dmDock.js';
@@ -775,7 +775,7 @@ export async function showSettingsScreen(hash, showScreenFn) {
                                 <input type="search" id="settings-imposter-name" class="nui-input" placeholder="${t('settings.profile.display_name')}" maxlength="50" autocomplete="off">
                                 <button type="button" id="settings-imposter-create-btn" class="settings-primary-button nui-button">${t('common.create')}</button>
                             </div>
-                            <p id="settings-imposter-limit" class="settings-help-text nui-help-text" role="status">${t('settings.imposter.loading')}</p>
+                            <p id="settings-imposter-limit" class="settings-help-text nui-help-text" role="status"></p>
                         </div>
                         <div id="settings-imposter-list" class="settings-sessions-list nui-list nui-list--flush" aria-live="polite"></div>
                     </section>
@@ -788,7 +788,7 @@ export async function showSettingsScreen(hash, showScreenFn) {
                         <div class="settings-storage-heading">
                             <div>
                                 <h4 class="nui-section-title" id="settings-storage-title">${t('settings.storage.saved_files')}</h4>
-                                <p id="settings-storage-summary" class="settings-help-text nui-help-text" role="status">${t('settings.storage.loading')}</p>
+                                <p id="settings-storage-summary" class="settings-help-text nui-help-text" role="status"></p>
                             </div>
                             <button type="button" id="settings-storage-refresh-btn" class="settings-bot-secondary-button nui-button-secondary">${t('common.update')}</button>
                         </div>
@@ -1955,7 +1955,7 @@ export async function showSettingsScreen(hash, showScreenFn) {
     const loadImposters = async () => {
         if (!imposterList || !imposterLimit) return;
         imposterList.replaceChildren();
-        imposterLimit.textContent = t('settings.imposter.loading');
+        showLoadingStatus(imposterLimit, true, t('settings.imposter.loading'));
         const { data, error } = await globalThis.NyaitterClientInstance.imposters.list().then(
             (data) => ({ data, error: null }),
             (error) => ({ data: null, error }),
@@ -2428,7 +2428,7 @@ export async function showSettingsScreen(hash, showScreenFn) {
 
         const requestId = ++storageState.requestId;
         storageState.loading = true;
-        summary.textContent = t('settings.storage.loading');
+        showLoadingStatus(summary, true, t('settings.storage.loading'));
         fileList.replaceChildren();
         if (orphanSection) orphanSection.hidden = true;
         if (orphanList) orphanList.replaceChildren();
