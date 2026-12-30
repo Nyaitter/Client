@@ -1,6 +1,14 @@
 {
   "versions": [
     {
+      "commit": "d7e0ba4483624a35d6b3e96b107973aaf197c060",
+      "short": "d7e0ba4",
+      "date": "2026-12-30T20:39:20+09:00",
+      "branch": "main",
+      "message": "おすすめの未表示優先追加とプロフィール履歴スクロールを改善",
+      "dist": "dist/b813ff2985c52fb6"
+    },
+    {
       "commit": "c1cbb82aca00df86018b9a3e9a640b3eeb2c1e00",
       "short": "c1cbb82",
       "date": "2026-12-30T20:30:14+09:00",
