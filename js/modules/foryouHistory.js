@@ -1,3 +1,4 @@
+import { getTimelinePostIndex } from './timelinePostIndex.js';
 import { isPlainRepost } from '../utils/postIdentity.js';
 import { getCurrentTimelineTab, getCurrentUser } from '../state.js';
 import { hasPendingRealtimeTimelineUpdate, clearRealtimeTimelineUpdate } from './cache.js';
@@ -124,33 +125,32 @@ function cardIds(node) {
     return [Number(node.dataset.postId), Number(node.dataset.foryouSourceId)].filter(validId);
 }
 
-function mountedIds(container, limit = Infinity) {
+export function getForyouPresentIds(container) {
     const ids = new Set();
-    for (const node of container?.querySelectorAll(POST_SELECTOR) || []) {
+    for (const node of container?.children || []) {
+        if (!node.matches('.post[data-post-id]')) continue;
         for (const id of cardIds(node)) {
-            if (ids.size >= limit) return ids;
             ids.add(id);
+            if (ids.size === 1024) return [...ids];
         }
     }
-    return ids;
-}
-
-export function getForyouPresentIds(container) {
-    return [...mountedIds(container, 1024)];
+    return [...ids];
 }
 
 export function selectNovelForyouPosts(posts, container) {
-    const mounted = mountedIds(container);
-    return posts.filter(post => !mounted.has(Number(post.id))
-        && !mounted.has(visibleRecommendationSourceId(post)));
+    const { postIds, sourceIds } = getTimelinePostIndex(container);
+    const mounted = id => validId(id) && (postIds.has(id) || sourceIds.has(id));
+    return posts.filter(post => !mounted(Number(post.id))
+        && !mounted(visibleRecommendationSourceId(post)));
 }
 
 export function createForyouInsertionFilter(container) {
-    const mounted = mountedIds(container);
+    const { postIds, sourceIds } = getTimelinePostIndex(container);
+    const inserted = new Set();
     return element => {
         const ids = cardIds(element);
-        if (ids.some(id => mounted.has(id))) return false;
-        for (const id of ids) mounted.add(id);
+        if (ids.some(id => postIds.has(id) || sourceIds.has(id) || inserted.has(id))) return false;
+        for (const id of ids) inserted.add(id);
         return true;
     };
 }

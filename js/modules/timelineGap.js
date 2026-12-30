@@ -1,3 +1,4 @@
+import { getTimelinePostIndex } from './timelinePostIndex.js';
 import { t } from './i18n.js';
 import { setLoadingButtonContent } from '../utils/loadingIndicator.js';
 import { getCurrentUser, getCurrentTimelineTab, getAllUsersCache } from '../state.js';
@@ -44,8 +45,7 @@ export function createTimelineGapElement({ cursor, tab, type, options, viewerId,
             if (!isCurrent()) return;
             for (const user of page?.context?.users || []) cacheUser(user);
             const fresh = filterBlockedPosts(page?.posts || []);
-            const displayedIds = new Set([...container.querySelectorAll(':scope > .post[data-post-id]')]
-                .map((element) => Number(element.dataset.postId)));
+            const { postIds: displayedIds } = getTimelinePostIndex(container);
             const { posts: unseen, connected: reached } = selectLeadingNewPosts(fresh, displayedIds);
             if (unseen.length) {
                 await ensureMentionedUsersCached(unseen.map((post) => post.content));
@@ -55,9 +55,12 @@ export function createTimelineGapElement({ cursor, tab, type, options, viewerId,
                     clampHeight: true,
                 })));
                 if (!isCurrent()) return;
-                const elements = rendered.filter(Boolean);
+                const { postIds: mountedIds } = getTimelinePostIndex(container);
+                const elements = rendered.filter((element, index) => element && !mountedIds.has(Number(unseen[index].id)));
                 preserveViewportAround(gap, () => {
-                    for (const element of elements) gap.before(element);
+                    const fragment = document.createDocumentFragment();
+                    for (const element of elements) fragment.appendChild(element);
+                    gap.before(fragment);
                     finalizePostSizes(elements);
                 });
                 if (!container._renderedPostIds) container._renderedPostIds = new Set();

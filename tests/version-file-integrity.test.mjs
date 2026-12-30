@@ -135,3 +135,29 @@ test('push notification previews omit truncated URL attachment metadata', async 
     await pending;
     assert.equal(shown, 'https://example.com/');
 });
+
+test('language requests read cached data only on failure and share concurrent downloads', async () => {
+    const sw = loadServiceWorker();
+    let reads = 0;
+    let downloads = 0;
+    sw.caches.open = async () => ({
+        async match() { reads++; return new Response('saved'); },
+    });
+    sw.fetch = async () => { downloads++; return new Response('fresh'); };
+    function load() {
+        let result;
+        sw.listeners.get('fetch')({
+            request: new Request('https://client.test/langs/ja.json'),
+            respondWith(promise) { result = promise; },
+        });
+        return result.then(response => response.text());
+    }
+    assert.deepEqual(await Promise.all([load(), load()]), ['fresh', 'fresh']);
+    assert.equal(downloads, 1);
+    assert.equal(reads, 0);
+    sw.fetch = async () => new Response('error', { status: 502 });
+    assert.equal(await load(), 'saved');
+    sw.fetch = async () => { throw new Error('offline'); };
+    assert.equal(await load(), 'saved');
+    assert.equal(reads, 2);
+});

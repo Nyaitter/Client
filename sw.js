@@ -68,10 +68,16 @@ function openAssetCache() {
   return cachePromise;
 }
 
+async function matchAsset(key) {
+  const cache = await openAssetCache();
+  return cache?.match(key).catch(() => null);
+}
+
 function fetchAsset(request, cacheKey, event, cache = 'default') {
   const key = request.url;
   let pending = pendingFetches.get(key);
-  if (!pending) {
+  const shared = Boolean(pending);
+  if (!shared) {
     const fetchPromise = request.mode === 'navigate'
       ? fetch(request.url, { cache, credentials: 'same-origin' }).catch(() => fetch(request))
       : (cache === 'default' ? fetch(request) : fetch(request, { cache }));
@@ -87,7 +93,8 @@ function fetchAsset(request, cacheKey, event, cache = 'default') {
     }).finally(() => pendingFetches.delete(key));
     pendingFetches.set(key, pending);
   }
-  return pending.then((response) => response.clone());
+  // 最初の呼び出し元が本文を読む前に、同時リクエスト用のコピーを作る。
+  return pending.then(response => shared ? response.clone() : response);
 }
 
 function getSameOriginEndpointPath(value) {
@@ -450,17 +457,12 @@ self.addEventListener('fetch', (event) => {
           return networkUnavailable();
         }
         if (relativePath === 'sw.js') return fetch(request, { cache: 'no-cache' });
-        const cache = await openAssetCache();
-        const cached = await cache?.match(cacheKey).catch(() => null);
         if (isNavigate || /\.(?:html|webmanifest)$/i.test(relativePath) || relativePath === 'manifest.json' || /^langs\/[^/]+\.json$/.test(relativePath)) {
-          try {
-            // ナビゲーションへの応答は元の Request のまま取得する。
-            const response = await fetchAsset(request, cacheKey, event, 'no-cache');
-            return response.status >= 500 && cached ? cached : response;
-          } catch (_) {
-            return cached || networkUnavailable();
-          }
+          const response = await fetchAsset(request, cacheKey, event, 'no-cache').catch(() => null);
+          if (response && response.status < 500) return response;
+          return (await matchAsset(cacheKey)) || response || networkUnavailable();
         }
+        const cached = await matchAsset(cacheKey);
         if (cached) {
           if (!HASHED_ASSET.test(relativePath)
             && Date.now() - (revalidatedAt.get(request.url) || 0) >= REVALIDATE_INTERVAL) {

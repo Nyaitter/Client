@@ -1,3 +1,4 @@
+import { getTimelinePostIndex } from '../modules/timelinePostIndex.js';
 import { isHomeTimelineTab } from '../utils/homeTimelineTabs.js';
 import { lazyModule } from '../utils/lazyModule.js';
 import { syncRepostButtons } from '../modules/postRepostPending.js';
@@ -790,11 +791,9 @@ async function prependTimelinePage(tabAtStart, signal) {
     }
     for (const user of page?.context?.users || []) cacheUser(user);
     const fresh = filterBlockedPosts(page?.posts || []);
-    const displayedIds = new Set([...container.querySelectorAll(':scope > .post[data-post-id]')]
-        .map((element) => Number(element.dataset.postId)));
     const { posts: newPosts, connected } = tabAtStart === 'foryou'
         ? { posts: foryouHistory.selectNovelForyouPosts(fresh, container), connected: true }
-        : (await import('../utils/timelineMerge.js')).selectLeadingNewPosts(fresh, displayedIds);
+        : (await import('../utils/timelineMerge.js')).selectLeadingNewPosts(fresh, getTimelinePostIndex(container).postIds);
     if (signal?.aborted || request !== timelineRequest || viewerId !== getCurrentUser()?.id) return false;
     if (newPosts.length === 0) return true;
 

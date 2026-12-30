@@ -1,5 +1,5 @@
 import { getAllUsersCache } from '../../state.js';
-import { getDisplayedPostElements } from '../../modules/cache.js';
+import { getTimelinePostIndex } from '../../modules/timelinePostIndex.js';
 import { ensureMentionedUsersCached, renderPost, finalizePostSizes } from '../../modules/posts.js';
 import { findScrollAnchor, startScrollAnchorSession, stopScrollAnchorSession } from '../../modules/scrollAnchor.js';
 
@@ -9,23 +9,13 @@ export async function insertPostsAtTimelineTop(container, posts, { isCurrent, cr
     if (!container || !Array.isArray(posts) || posts.length === 0) return [];
     if (!container._renderedPostIds) container._renderedPostIds = new Set();
     const renderedIds = container._renderedPostIds;
+    const { postIds: displayedIds } = getTimelinePostIndex(container);
     const candidateIds = new Set();
-    const candidates = posts.filter(post => {
+    const freshPosts = posts.filter(post => {
         const id = Number(post?.id);
-        if (!Number.isSafeInteger(id) || id <= 0 || renderedIds.has(id) || candidateIds.has(id)) return false;
+        if (!Number.isSafeInteger(id) || id <= 0 || renderedIds.has(id) || displayedIds.has(id) || candidateIds.has(id)) return false;
         candidateIds.add(id);
         return true;
-    });
-    // 表示済みかどうかは候補ごとに表示要素の索引で確かめ、一覧全体は走査しない。
-    let displayedIds = null;
-    const freshPosts = candidates.filter((post) => {
-        const displayed = getDisplayedPostElements(post.id);
-        if (displayed) return !displayed.some((element) => element.parentElement === container);
-        if (!displayedIds) {
-            displayedIds = new Set([...container.querySelectorAll(':scope > .post[data-post-id]')]
-                .map((element) => Number(element.dataset.postId)));
-        }
-        return !displayedIds.has(Number(post.id));
     });
     if (freshPosts.length === 0) return [];
 
@@ -37,11 +27,10 @@ export async function insertPostsAtTimelineTop(container, posts, { isCurrent, cr
         clampHeight: true,
     })));
     if (isCurrent && !isCurrent()) return [];
-    const mounted = new Set([...container.querySelectorAll(':scope > .post[data-post-id]')]
-        .map(node => Number(node.dataset.postId)));
+    const { postIds: mountedIds } = getTimelinePostIndex(container);
     const accept = createInsertionFilter ? createInsertionFilter(container) : () => true;
     const pairs = rendered.map((element, index) => ({ element, post: freshPosts[index] }))
-        .filter(({ element, post }) => element && !mounted.has(Number(post.id)) && accept(element));
+        .filter(({ element, post }) => element && !mountedIds.has(Number(post.id)) && accept(element));
     const elements = pairs.map(({ element }) => element);
     if (!elements.length) return [];
 
@@ -53,19 +42,11 @@ export async function insertPostsAtTimelineTop(container, posts, { isCurrent, cr
     const scrollYBefore = window.scrollY || 0;
     // 差し込み前に、画面の上端にかかっているポストをアンカーとして記録する。
     const anchor = scrollYBefore > 0 ? findScrollAnchor(container) : null;
-    let firstPost = null;
-    let trigger = null;
-    for (const child of container.children) {
-        if (!trigger && child.classList.contains('load-more-trigger')) trigger = child;
-        if (!firstPost && child.classList.contains('post')) firstPost = child;
-        if (firstPost && trigger) break;
-    }
+    const before = container.querySelector(':scope > .post')
+        || container.querySelector(':scope > .load-more-trigger');
     const fragment = document.createDocumentFragment();
-    // 逆順に先頭へ入れていくと、元の順序のまま先頭に並ぶ。
-    for (const element of [...elements].reverse()) fragment.prepend(element);
-    if (firstPost) container.insertBefore(fragment, firstPost);
-    else if (trigger) container.insertBefore(fragment, trigger);
-    else container.appendChild(fragment);
+    for (const element of elements) fragment.appendChild(element);
+    container.insertBefore(fragment, before);
     finalizePostSizes(elements);
     for (const { post } of pairs) renderedIds.add(Number(post.id));
     if (anchor) {

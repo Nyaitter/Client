@@ -4,10 +4,9 @@ export function selectLeadingNewPosts(posts, displayedIds) {
     const seen = new Set();
     const fresh = [];
     let connected = false;
-    const has = (id) => (displayedIds instanceof Set ? displayedIds.has(id) : false);
     for (const post of Array.isArray(posts) ? posts : []) {
         const id = Number(post?.id);
-        if (has(id)) {
+        if (displayedIds?.has(id)) {
             connected = true;
             break;
         }
