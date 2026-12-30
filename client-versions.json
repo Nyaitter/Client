@@ -1,6 +1,14 @@
 {
   "versions": [
     {
+      "commit": "3995c20154d350078e7498bd90a78e40aa03bdfb",
+      "short": "3995c20",
+      "date": "2026-12-30T23:34:02Z",
+      "branch": "main",
+      "message": "DM履歴の表示位置を再利用し、未読更新時のメニュー再描画を削減",
+      "dist": "dist/17f2216b7bd2d887"
+    },
+    {
       "commit": "9c97a84a51369b35c0864e636bc5b6c4ae26062d",
       "short": "9c97a84",
       "date": "2026-12-30T23:26:51Z",
@@ -391,14 +399,6 @@
       "branch": "main",
       "message": "Merge remote-tracking branch 'origin/main'",
       "dist": "dist/bbdaba14e2dcd7d3"
-    },
-    {
-      "commit": "5447cb2d9e356b88ae34992f2c5ee2bd116420bd",
-      "short": "5447cb2",
-      "date": "2026-12-29T02:25:47+09:00",
-      "branch": "main",
-      "message": "高度な検索を追加式フィルターとボトムシートUIへ刷新",
-      "dist": "dist/e9feb5f4d2cb9bde"
     }
   ]
 }
