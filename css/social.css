@@ -878,6 +878,12 @@ html:root .sidebar-search-widget input {
     padding: 0.75rem 1rem;
 }
 
+/* 付属 NUI の .nui-tab は flex: 0 0 auto のため、探索タブは等幅で画面幅を分ける指定を明示する。 */
+[data-nyaitter-ui='nui'] .explore-tabs .tab-button.nui-tab {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
 /* 「このタグでポストする」は全幅のフラットなボタンに揃える。 */
 [data-nyaitter-ui='nui'] .tag-post-button.nui-button-secondary {
     width: 100%;
