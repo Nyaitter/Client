@@ -1,6 +1,14 @@
 {
   "versions": [
     {
+      "commit": "1fcbaa1ca2be673a3551a9f3980807f1946a7be7",
+      "short": "1fcbaa1",
+      "date": "2026-12-30T23:24:07Z",
+      "branch": "main",
+      "message": "スクロール位置の保存と復元を高速化し、同時起動の重複通信を削減",
+      "dist": "dist/b69b4e7ba20d17da"
+    },
+    {
       "commit": "a94dd64667ff394bfb058e024b7a5f0bfad8ea0d",
       "short": "a94dd64",
       "date": "2026-12-30T23:09:48Z",
@@ -391,14 +399,6 @@
       "branch": "main",
       "message": "Merge remote-tracking branch 'origin/main'",
       "dist": "dist/66ae9e81d366f71b"
-    },
-    {
-      "commit": "2e0be80e934b1b5149a45a1b66f0533a3b75204f",
-      "short": "2e0be80",
-      "date": "2026-12-29T02:06:18+09:00",
-      "branch": "main",
-      "message": "ゲスト閲覧制限中でもポスト詳細とプロフィールを開けるようにする",
-      "dist": "dist/e05d384430710d62"
     }
   ]
 }
