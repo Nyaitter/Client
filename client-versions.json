@@ -1,6 +1,14 @@
 {
   "versions": [
     {
+      "commit": "dded474092d43caff762d8735457a6655aed5776",
+      "short": "dded474",
+      "date": "2026-12-30T20:48:13+09:00",
+      "branch": "main",
+      "message": "本人リポスト状態と推薦の原典単位重複排除を統一",
+      "dist": "dist/e1c96fb24b3eea13"
+    },
+    {
       "commit": "d7e0ba4483624a35d6b3e96b107973aaf197c060",
       "short": "d7e0ba4",
       "date": "2026-12-30T20:39:20+09:00",
