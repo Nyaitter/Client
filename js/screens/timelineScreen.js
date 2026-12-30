@@ -1,4 +1,3 @@
-import { hydrateXUrlCards } from '../modules/urlCard.js';
 import { isHomeTimelineTab } from '../utils/homeTimelineTabs.js';
 import { syncRepostButtons } from '../modules/postRepostPending.js';
 import { DOM } from '../dom.js';
@@ -398,7 +397,11 @@ export async function switchTimelineTab(
         // 描き直しが終わるまでの間、空の面やスピナーではなく中身が見える。
         DOM.timeline.innerHTML = forceRefresh ? '' : (timelineSnapshots.get(timelineSnapshotKey(tab)) || '');
         syncRepostButtons(DOM.timeline);
-        hydrateXUrlCards(DOM.timeline);
+        if (DOM.timeline.querySelector('[data-x-embed-url][data-x-embed-id]')) {
+            void import('../modules/urlCard.js').then(({ hydrateXUrlCards }) => {
+                if (isCurrent()) hydrateXUrlCards(DOM.timeline);
+            }).catch(error => console.error(error));
+        }
     }
     if (!getCurrentUser() && !DOM.timeline.childElementCount) {
         const skeleton = document.createElement('div');
