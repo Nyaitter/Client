@@ -1853,7 +1853,6 @@
   "bootstrap.no_url": "불러올 수 있는 URL이 없습니다.",
   "dom.js_error": "JavaScript 오류: {message}",
   "dom.unhandled_promise": "처리되지 않은 Promise 예외: {reason}",
-  "hometabs.desc_all": "모든 포스트를 표시",
   "hometabs.desc_foryou": "추천 포스트를 표시",
   "hometabs.desc_following": "팔로우 중인 사용자의 포스트를 표시",
   "hometabs.desc_announce": "운영 공지를 표시",

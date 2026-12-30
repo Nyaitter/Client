@@ -478,24 +478,6 @@ function advancedDateLabel(values) {
     return `${t('advsearch.date_until')} ${values.until}`;
 }
 
-// アクセント色の明るさに合わせ、主ボタンの文字色をテーマ変数で切り替える。
-function resolveAccentTextColor() {
-    const probe = document.createElement('span');
-    probe.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;color:var(--nui-accent)';
-    document.body.append(probe);
-    const computed = getComputedStyle(probe).color;
-    probe.remove();
-    const match = computed.match(/rgba?\(([^)]+)\)/);
-    if (!match) return 'var(--l-main-bg-color)';
-    const [r, g, b] = match[1].split(/[\s,/]+/).slice(0, 3).map(Number);
-    const linear = channel => {
-        const value = channel / 255;
-        return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-    };
-    const luminance = 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
-    return luminance > 0.4 ? 'var(--l-text-color)' : 'var(--l-main-bg-color)';
-}
-
 function trapDialogFocus(container, event) {
     const controls = [...container.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])')]
         .filter(element => element.getClientRects().length > 0 && !element.closest('[hidden]'));
@@ -535,14 +517,12 @@ export function bindAdvancedSearch(header, context, options = {}) {
             explicitOrder: Boolean(options.order),
             reactionUserId: options.reaction_user_id || null,
         };
-        const accentText = resolveAccentTextColor();
 
         const modal = document.createElement('div');
         modal.className = 'modal-overlay nui-modal-backdrop advanced-search-overlay';
         modal.setAttribute('role', 'dialog');
         modal.setAttribute('aria-modal', 'true');
         modal.setAttribute('aria-labelledby', 'advanced-search-title');
-        modal.style.setProperty('--adv-accent-text', accentText);
         modal.innerHTML = `<section class="advanced-search-sheet nui-modal" data-nui="modal" tabindex="-1">
             <header class="adv-sheet-heading advanced-search-heading">
                 <h2 id="advanced-search-title" class="adv-sheet-title nui-modal-title">${escapeHTML(t('advsearch.title'))}</h2>
@@ -949,7 +929,6 @@ export function bindAdvancedSearch(header, context, options = {}) {
             overlay.setAttribute('role', 'dialog');
             overlay.setAttribute('aria-modal', 'true');
             overlay.setAttribute('aria-labelledby', 'advanced-search-editor-title');
-            overlay.style.setProperty('--adv-accent-text', accentText);
             overlay.innerHTML = `<section class="advanced-search-editor nui-modal" data-nui="modal" tabindex="-1">
                 <header class="adv-sheet-heading adv-editor-heading">
                     <h3 id="advanced-search-editor-title" class="adv-sheet-title nui-modal-title">${escapeHTML(titleText)}</h3>

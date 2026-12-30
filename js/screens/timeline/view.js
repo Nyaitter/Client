@@ -20,9 +20,7 @@ export function renderTabs(container, savedTabs, { joinedGroups = [], homeLists 
     const visibleLists = guest ? [] : applyHomeListTabPrefs(homeLists, getSavedHomeListTabs());
     const tabs = [];
     for (const tabKey of savedTabs) {
-        if (tabKey === 'all') {
-            tabs.push(`<button class="timeline-tab-button" data-tab="all">${t('timeline.tab.all')}</button>`);
-        } else if (tabKey === 'foryou') {
+        if (tabKey === 'foryou') {
             tabs.push(`<button class="timeline-tab-button" data-tab="foryou">${t('timeline.tab.foryou')}</button>`);
         } else if (tabKey === 'following' && !guest) {
             tabs.push(`<button class="timeline-tab-button" data-tab="following">${t('timeline.tab.following')}</button>`);

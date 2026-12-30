@@ -1853,7 +1853,6 @@
   "bootstrap.no_url": "没有可加载的 URL。",
   "dom.js_error": "JavaScript 错误：{message}",
   "dom.unhandled_promise": "未处理的 Promise 异常：{reason}",
-  "hometabs.desc_all": "显示所有帖子",
   "hometabs.desc_foryou": "显示推荐帖子",
   "hometabs.desc_following": "显示你关注的用户的帖子",
   "hometabs.desc_announce": "显示运营公告",

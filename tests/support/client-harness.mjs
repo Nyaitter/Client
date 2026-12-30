@@ -73,6 +73,10 @@ export async function openClient({
     posts = [],
     urlCardDelay = 0,
     onApi = null,
+    onExternalRoute = null,
+    manifestOverrides = {},
+    transformAsset = null,
+    accountSettings = {},
     initialHash = '',
     reducedMotion = 'reduce',
 } = {}) {
@@ -99,7 +103,7 @@ export async function openClient({
         id: 17,
         name: 'Viewer',
         handle_id: 'viewer',
-        settings: { theme, large_post_display: 'clamp' },
+        settings: { theme, large_post_display: 'clamp', ...accountSettings },
     };
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
@@ -122,16 +126,20 @@ export async function openClient({
     });
     await page.route('**/*', async (route) => {
         const url = new URL(route.request().url());
-        if (url.origin !== origin) return route.abort();
+        if (url.origin !== origin) {
+            if (onExternalRoute && await onExternalRoute({route,url})) return;
+            return route.abort();
+        }
         const path = url.pathname;
         if (!path.startsWith('/fixture-api/')) {
             const file = path === '/' ? 'index.html' : path.slice(1);
             if (file === 'manifest.json') {
                 const manifest = JSON.parse(await readFile(join(root, 'manifest.json'), 'utf8'));
-                return route.fulfill({ json: { ...manifest, api_url: '/fixture-api', client_nap: 'fixture/client' } });
+                return route.fulfill({ json: { ...manifest, api_url: '/fixture-api', client_nap: 'fixture/client', ...manifestOverrides } });
             }
             try {
-                const body = await readFile(join(root, file));
+                let body = await readFile(join(root, file));
+                if (transformAsset) body = transformAsset(file, body);
                 return route.fulfill({ contentType: mime[extname(file)] || 'application/octet-stream', body });
             } catch (error) {
                 if (error.code !== 'ENOENT') throw error;

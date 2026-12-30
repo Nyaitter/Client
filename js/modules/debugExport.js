@@ -1,3 +1,4 @@
+import { sanitizeHomeTabs } from '../utils/homeTimelineTabs.js';
 import { getCurrentUser, getRealtimeReconnectAttempts } from '../state.js';
 import { getLanguage, t } from './i18n.js';
 import { showMobileDmDock } from './dmDock.js';
@@ -33,7 +34,7 @@ function settingsSnapshot() {
     if (Number.isFinite(prefs.toast_duration) && prefs.toast_duration > 0 && prefs.toast_duration <= 300) {
         user.toast_duration = prefs.toast_duration;
     }
-    user.home_tabs = list(prefs.home_tabs, ['foryou', 'all', 'following', 'announce', 'groups']);
+    user.home_tabs = Array.isArray(prefs.home_tabs) ? sanitizeHomeTabs(prefs.home_tabs) : undefined;
     if (prefs.side_menu) {
         user.side_menu = {};
         for (const outlet of ['pc', 'mobile']) {

@@ -243,7 +243,7 @@ export function setupTimelinePullToRefresh(onRefresh) {
         if (window.scrollY > 0 || isNativeMediaControlTarget(target)) return false;
         if (!getActivePullToRefreshContext()) return false;
         if (startsInCallOverlay(target)) return false;
-        if (target && target.closest('.modal-overlay:not(.hidden), dialog[open], .nyaitter-toast, textarea, input[type="text"], input[type="search"], .post-form, #advanced-theme-editor, #advtheme-rotate-handle, .markdown-syntax-panel')) {
+        if (target && target.closest('.modal-overlay:not(.hidden), .post-menu, dialog[open], .nyaitter-toast, textarea, input[type="text"], input[type="search"], .post-form, #advanced-theme-editor, #advtheme-rotate-handle, .markdown-syntax-panel')) {
             return false;
         }
         if (target && startsInComponentScroller(event, target)) return false;

@@ -53,8 +53,8 @@ export async function fetchOptimizedPostPage(
         limit: pageSize,
         offset: page * pageSize,
     };
-    const usesOffsetOrder = (type === 'profile_posts' || type === 'group_posts')
-        && options.order && options.order !== 'latest';
+    const usesOffsetOrder = (type === 'timeline' && options.tab === 'foryou')
+        || ((type === 'profile_posts' || type === 'group_posts') && options.order && options.order !== 'latest');
     if (beforeCursor != null && !usesOffsetOrder) {
         const cursorValue = String(beforeCursor).trim();
         if (cursorValue) {
@@ -71,6 +71,7 @@ export async function fetchOptimizedPostPage(
         if (options.tab === 'foryou') {
             pageQuery.mode = 'recommended';
         } else {
+            if (options.tab && !['following', 'friends', 'announce'].includes(options.tab)) throw new Error('Invalid timeline tab');
             pageQuery.mode = 'timeline';
             pageQuery.tab = options.tab === 'following' && options.followingMode === 'friends'
                 ? 'friends'

@@ -1928,7 +1928,6 @@
   "displayranks.heading": "表示するランク",
   "displayranks.help": "見た目だけを変更します。",
   "displayranks.actual_rank": "本来のランク（{label}）",
-  "hometabs.desc_all": "すべての投稿を表示",
   "hometabs.desc_foryou": "おすすめの投稿を表示",
   "hometabs.desc_following": "フォロー中のユーザーの投稿を表示",
   "hometabs.desc_announce": "運営によるアナウンスを表示",

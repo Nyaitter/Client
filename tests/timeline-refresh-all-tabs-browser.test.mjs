@@ -20,7 +20,6 @@ const viewer = {
 const tabDefs = [
     { key: 'foryou' },
     { key: 'following' },
-    { key: 'all' },
     { key: 'announce' },
     { key: 'group:grp1' },
     { key: 'list:news' },
@@ -49,7 +48,6 @@ function createApi() {
             const tab = url.searchParams.get('tab');
             if (mode === 'recommended') return states.get('foryou');
             if (tab === 'following') return states.get('following');
-            if (tab === 'all') return states.get('all');
             if (tab === 'announce') return states.get('announce');
         }
         return null;
@@ -326,4 +324,28 @@ test('consecutive taps queue a refresh and a failed refresh recovers', { timeout
     assert.deepEqual(await postIds(page), ['908', '909', '910', ...existingIds]);
     assert.equal(new Set(await postIds(page)).size, 13);
     assert.deepEqual(errors, []);
+});
+
+
+test('recommended pagination preserves ranking order with offset and no inferred chronological cursor', { timeout: 60000 }, async t => {
+    const requests = [];
+    const ranked = makePosts(120).reverse();
+    const client = await openClient({ mobile: true, posts: [], onApi: async ({ api, url, json }) => {
+        if (api !== '/posts/page' || url.searchParams.get('mode') !== 'recommended') return false;
+        const limit = Number(url.searchParams.get('limit'));
+        const offset = Number(url.searchParams.get('offset') || 0);
+        requests.push({ offset, limit, cursor: url.searchParams.get('cursor'), before: url.searchParams.get('before_id') });
+        await json({ posts: ranked.slice(offset, offset + limit), has_more: offset + limit < ranked.length, next_cursor: null });
+        return true;
+    }});
+    t.after(client.close);
+    await client.page.locator('#timeline > .post').first().waitFor();
+    await client.page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await client.page.waitForFunction(() => document.querySelectorAll('#timeline > .post').length > 25, { timeout: 15000 }).catch(() => {});
+    // The next page may be prefetched before the sentinel renders it.
+    for (let i = 0; i < 20 && requests.length < 2; i++) await client.page.waitForTimeout(150);
+    assert.ok(requests.length >= 2, JSON.stringify(requests));
+    assert.equal(requests[0].offset, 0);
+    assert.ok(requests.some(r => r.offset === requests[0].limit), JSON.stringify(requests));
+    assert.ok(requests.every(r => r.cursor === null && r.before === null), JSON.stringify(requests));
 });

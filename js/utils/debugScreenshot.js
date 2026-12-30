@@ -21,7 +21,6 @@ const maskTags = new Set(['input', 'textarea', 'select', 'img', 'video', 'audio'
 const navIcons = ['home', 'explore', 'dm', 'notifications', 'settings', 'likes', 'stars', 'profile', 'groups'];
 const chromeText = [
     ['.timeline-tab-button[data-tab="foryou"]', 'timeline.tab.foryou'],
-    ['.timeline-tab-button[data-tab="all"]', 'timeline.tab.all'],
     ['.timeline-tab-button[data-tab="following"]', 'timeline.tab.following'],
     ['.timeline-tab-button[data-tab="announce"]', 'timeline.tab.announce_info'],
     ['#main-screen .markdown-editor-placeholder, #post-modal .markdown-editor-placeholder', 'composer.placeholder'],

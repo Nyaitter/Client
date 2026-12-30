@@ -1721,7 +1721,6 @@
   "bootstrap.no_url": "🔗🚫",
   "dom.js_error": "JavaScript ⚠️ {message}",
   "dom.unhandled_promise": "Promise ⚠️ {reason}",
-  "hometabs.desc_all": "📝🌟👀",
   "hometabs.desc_foryou": "✨📝👀",
   "hometabs.desc_following": "👣📝👀",
   "hometabs.desc_announce": "📣👀",

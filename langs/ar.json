@@ -1853,7 +1853,6 @@
   "bootstrap.no_url": "لا رابط قابل للتحميل متاح.",
   "dom.js_error": "خطأ JavaScript: {message}",
   "dom.unhandled_promise": "رفض Promise غير معالج: {reason}",
-  "hometabs.desc_all": "إظهار كل المنشورات",
   "hometabs.desc_foryou": "إظهار المنشورات الموصى بها",
   "hometabs.desc_following": "إظهار منشورات المستخدمين الذين تتابعهم",
   "hometabs.desc_announce": "إظهار إعلانات المشغّلين",

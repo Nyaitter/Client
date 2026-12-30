@@ -20,6 +20,8 @@ import {
 export function buildRepostMenu(postHeader, post) {
     const menu = document.createElement('div');
     menu.className = 'post-menu';
+    menu.inert = true;
+    menu.setAttribute('aria-hidden', 'true');
     const activityBtn = document.createElement('button');
     activityBtn.className = 'activity-btn';
     activityBtn.textContent = t('post.show_activity');
@@ -54,6 +56,8 @@ export function buildPostMenu(context) {
     } = context;
     const menu = document.createElement('div');
     menu.className = 'post-menu';
+    menu.inert = true;
+    menu.setAttribute('aria-hidden', 'true');
 
     const shareBtn = document.createElement('button');
     shareBtn.className = 'share-btn';

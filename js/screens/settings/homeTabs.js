@@ -1,6 +1,7 @@
 import { getCurrentUser } from '../../state.js';
 
-export const DEFAULT_HOME_TABS = Object.freeze(['foryou', 'following', 'announce', 'groups']);
+import { DEFAULT_HOME_TABS, sanitizeHomeTabs } from '../../utils/homeTimelineTabs.js';
+export { DEFAULT_HOME_TABS };
 
 export function getSavedHomeTabs() {
     const user = getCurrentUser();
@@ -18,9 +19,8 @@ export function getSavedHomeTabs() {
         } catch (_) {}
     }
     if (!tabs) return [...DEFAULT_HOME_TABS];
-    const validKeys = ['all', 'foryou', 'following', 'announce', 'groups'];
-    const filtered = tabs.filter((key) => validKeys.includes(key));
-    return filtered;
+    const filtered = sanitizeHomeTabs(tabs);
+    return filtered.length ? filtered : [...DEFAULT_HOME_TABS];
 }
 
 export function toHomeTabIds(list) {

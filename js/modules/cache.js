@@ -1,3 +1,4 @@
+import { isHomeTimelineCacheTab } from '../utils/homeTimelineTabs.js';
 import { isUserId } from '../utils/userIds.js';
 import { clearOfflineTimelineViewer } from './offlineTimeline.js';
 import { updateRankAvatarUser, syncRankAvatarSession } from './rankAvatarIntegration.js';
@@ -48,7 +49,6 @@ let foryouNewArrivalAuthors = [];
 
 export function timelineStreamForTab(tab) {
     if (tab === 'following') return 'following';
-    if (tab === 'all') return 'all';
     if (typeof tab === 'string' && tab.startsWith('group:')) return tab;
     return null;
 }
@@ -128,7 +128,7 @@ function serializePersistType(type) {
         return Array.from(timelinePageCaches.entries()).map(([pageKey, pageCache]) => [
             pageKey,
             {
-                timelines: Array.from(pageCache.timelines.entries()).map(([tab, tabCache]) => [
+                timelines: Array.from(pageCache.timelines.entries()).filter(([tab]) => isHomeTimelineCacheTab(tab)).map(([tab, tabCache]) => [
                     tab,
                     serializePostPageCache(tabCache),
                 ]),
@@ -235,7 +235,7 @@ export function restorePageCaches() {
                 const timelines = new Map();
                 if (Array.isArray(pageCache.timelines)) {
                     pageCache.timelines.forEach(([tab, tabCache]) => {
-                        if (typeof tab === 'string') {
+                        if (isHomeTimelineCacheTab(tab)) {
                             const restored = restorePostPageCache(tabCache);
                             pageCacheType.set(restored, 'timeline');
                             timelines.set(tab, restored);
@@ -439,6 +439,7 @@ export function getTimelinePageCacheKey() {
 }
 
 export function getTimelinePageCache(tab, { forceRefresh = false } = {}) {
+    if (!isHomeTimelineCacheTab(tab)) throw new Error('Invalid timeline tab');
     const pageKey = getTimelinePageCacheKey();
     if (!timelinePageCaches.has(pageKey)) {
         const foryouCache = { pages: new Map() };
@@ -607,10 +608,8 @@ export function invalidateTimelinePageCache() {
     const existing = timelinePageCaches.get(pageKey);
     if (existing) {
         for (const tab of existing.timelines.keys()) {
-            existing.timelines.set(tab, newTabCache());
-        }
-        if (!existing.timelines.has('all')) {
-            existing.timelines.set('all', newTabCache());
+            if (isHomeTimelineCacheTab(tab)) existing.timelines.set(tab, newTabCache());
+            else existing.timelines.delete(tab);
         }
         if (!existing.timelines.has('announce')) {
             existing.timelines.set('announce', newTabCache());
@@ -618,7 +617,6 @@ export function invalidateTimelinePageCache() {
     } else {
         timelinePageCaches.set(pageKey, {
             timelines: new Map([
-                ['all', newTabCache()],
                 ['foryou', newTabCache()],
                 ['following', newTabCache()],
                 ['announce', newTabCache()],
@@ -782,7 +780,7 @@ function renderRealtimeTimelineIndicatorContent(tab) {
 
 export function queueRealtimeTimelineUpdate(stream, postId, authorId = null) {
     const id = Number(postId);
-    if (!stream || !Number.isInteger(id) || id <= 0) return;
+    if (!timelineStreamForTab(stream) || !Number.isInteger(id) || id <= 0) return;
     let queue = pendingRealtimeTimelineUpdates.get(stream);
     if (!queue) {
         queue = [];

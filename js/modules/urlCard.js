@@ -3,6 +3,8 @@ import { getCurrentUser } from '../state.js';
 import { getSafeHttpUrl } from '../utils/helpers.js';
 import { preserveViewportAround } from './scrollAnchor.js';
 import { whenVisible } from './translate.js';
+import { parseXPostUrl, getXEmbedBridgeUrl, activateXEmbed } from './xEmbed.js';
+import { getActiveScreenContext } from '../screenManager.js';
 
 const urlCardCache = new Map();
 const resolvedUrlCards = new Map();
@@ -377,7 +379,50 @@ async function replaceWithNestedPost(placeholder, card, contextOptions, isCurren
     remeasureUrlAttachment(nestedContainer);
 }
 
+function activateXUrlCard(host) {
+    const owner = getCurrentUser()?.id, client = globalThis.NyaitterClientInstance, signal = getActiveScreenContext()?.signal;
+    const isCurrent = node => !signal?.aborted && node.isConnected
+        && getCurrentUser()?.id === owner && globalThis.NyaitterClientInstance === client;
+    whenVisible(host, () => {
+        if (!isCurrent(host)) return;
+        activateXEmbed(host, {
+            onLayout(node, apply) {
+                preserveViewportAround(node, apply);
+                remeasureUrlAttachment(node);
+            },
+            onFailure(node) {
+                void getUrlCard(node.dataset.xEmbedUrl).then(card => {
+                    if (!card || !isCurrent(node)) return;
+                    const link = buildLinkCardElement({ ...asLinkCard(card), url: node.dataset.xEmbedUrl });
+                    preserveViewportAround(node, () => node.replaceChildren(link));
+                    remeasureUrlAttachment(node);
+                }).catch(() => {});
+            },
+        });
+    });
+}
+
+export function hydrateXUrlCards(container) {
+    for (const node of container?.querySelectorAll('[data-x-embed-url][data-x-embed-id]') || []) activateXUrlCard(node);
+}
+
 export function appendUrlAttachment(container, targetUrl, contextOptions = {}) {
+    const x = !getCurrentUser()?.settings?.data_saver && getXEmbedBridgeUrl() && parseXPostUrl(targetUrl);
+    if (x && typeof HTMLElement.prototype.attachShadow === 'function') {
+        const host = document.createElement('div');
+        host.className = 'post-embed-x';
+        host.dataset.xEmbedUrl = x.url;
+        host.dataset.xEmbedId = x.id;
+        const known = peekUrlCard(targetUrl);
+        const fallback = known.card ? asLinkCard(known.card) : {
+            type: 'link', url: x.url, hostname: 'X', title: x.handle ? '@' + x.handle : x.id,
+        };
+        host.appendChild(buildLinkCardElement({ ...fallback, url: x.url }));
+        container.appendChild(host);
+        // Posts can be built before insertion; their shared visibility waiter fires once attached.
+        activateXUrlCard(host);
+        return;
+    }
     const embed = !getCurrentUser()?.settings?.data_saver ? getMediaEmbed(targetUrl) : null;
     if (embed) {
         const embedElement = buildMediaEmbedElement(embed);

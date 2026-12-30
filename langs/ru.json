@@ -1853,7 +1853,6 @@
   "bootstrap.no_url": "Нет доступного для загрузки URL.",
   "dom.js_error": "Ошибка JavaScript: {message}",
   "dom.unhandled_promise": "Необработанное отклонение Promise: {reason}",
-  "hometabs.desc_all": "Показать все посты",
   "hometabs.desc_foryou": "Показать рекомендуемые посты",
   "hometabs.desc_following": "Показать посты пользователей, на которых вы подписаны",
   "hometabs.desc_announce": "Показать объявления операторов",

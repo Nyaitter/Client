@@ -1,3 +1,6 @@
+import { hydrateXUrlCards } from '../modules/urlCard.js';
+import { isHomeTimelineTab } from '../utils/homeTimelineTabs.js';
+import { syncRepostButtons } from '../modules/postRepostPending.js';
 import { DOM } from '../dom.js';
 import { t } from '../modules/i18n.js';
 import {
@@ -151,7 +154,10 @@ function openGroupTimelineMenu(button, groupId) {
                     setGroupTimelineMode(groupId, mode);
                     void switchTimelineTab(`group:${groupId}`, { forceRefresh: true });
                 },
-                onHide: () => switchTimelineTab('all'),
+                onHide: () => {
+                    const current = getCurrentTimelineTab();
+                    if (current === `group:${groupId}`) return switchTimelineTab(getFirstAvailableTimelineTab());
+                },
             });
         },
         (error) => console.error(error),
@@ -197,19 +203,24 @@ function attachFollowingTabMenu() {
     }, true);
 }
 
+function getFirstAvailableTimelineTab() {
+    return [...document.querySelectorAll('#main-screen .timeline-tab-button')]
+        .map(button => button.dataset.tab)
+        .find(tab => isHomeTimelineTab(tab) && (tab !== 'following' || getCurrentUser())) || 'foryou';
+}
+
 export function getLastTimelineTab() {
     const userId = getCurrentUser()?.id ?? 'guest';
     try {
-        return (
-            localStorage.getItem(`${LAST_TIMELINE_TAB_KEY}_${userId}`) ||
-            'foryou'
-        );
+        const tab = localStorage.getItem(`${LAST_TIMELINE_TAB_KEY}_${userId}`);
+        return tab === null ? 'foryou' : isHomeTimelineTab(tab) ? tab : '';
     } catch (_) {
         return 'foryou';
     }
 }
 
 export function saveLastTimelineTab(tab) {
+    if (!isHomeTimelineTab(tab)) return;
     const userId = getCurrentUser()?.id ?? 'guest';
     try {
         localStorage.setItem(`${LAST_TIMELINE_TAB_KEY}_${userId}`, tab);
@@ -311,6 +322,7 @@ export async function switchTimelineTab(
     tab,
     { forceRefresh = false, resetScroll = false, returningToTimeline = false } = {},
 ) {
+    if (!isHomeTimelineTab(tab)) tab = getFirstAvailableTimelineTab();
     if (tab === 'following' && !getCurrentUser()) return;
     const signal = getActiveScreenContext()?.signal;
     const viewerId = getCurrentUser()?.id;
@@ -385,6 +397,8 @@ export async function switchTimelineTab(
         // このタブを前に開いていれば、そのときの一覧を先に置いておく。
         // 描き直しが終わるまでの間、空の面やスピナーではなく中身が見える。
         DOM.timeline.innerHTML = forceRefresh ? '' : (timelineSnapshots.get(timelineSnapshotKey(tab)) || '');
+        syncRepostButtons(DOM.timeline);
+        hydrateXUrlCards(DOM.timeline);
     }
     if (!getCurrentUser() && !DOM.timeline.childElementCount) {
         const skeleton = document.createElement('div');
@@ -538,14 +552,14 @@ export async function showMainScreen(showScreenFn) {
 
             const restoredTab = getLastTimelineTab();
             const renderedTabs = Array.from(tabsContainer.querySelectorAll('.timeline-tab-button')).map((b) => b.dataset.tab);
-            const isTabValid = (tab) => renderedTabs.includes(tab) && (tab !== 'following' || Boolean(getCurrentUser()));
+            const isTabValid = (tab) => isHomeTimelineTab(tab) && renderedTabs.includes(tab) && (tab !== 'following' || Boolean(getCurrentUser()));
             const initialTab = isTabValid(restoredTab) ? restoredTab : (renderedTabs.find(isTabValid) || 'foryou');
             setCurrentTimelineTab(initialTab);
         } else {
             renderTabs(tabsContainer, savedTabs, { guest: true });
             const renderedTabs = Array.from(tabsContainer.querySelectorAll('.timeline-tab-button')).map((b) => b.dataset.tab);
             const restoredTab = getLastTimelineTab();
-            const isTabValid = (tab) => renderedTabs.includes(tab) && tab !== 'following';
+            const isTabValid = (tab) => isHomeTimelineTab(tab) && renderedTabs.includes(tab) && tab !== 'following';
             const initialTab = isTabValid(restoredTab) ? restoredTab : (renderedTabs.find(isTabValid) || 'foryou');
             setCurrentTimelineTab(initialTab);
         }

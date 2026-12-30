@@ -77,34 +77,41 @@ let lastPointerDownTime = 0;
 let lastPointerDownPos = { x: 0, y: 0 };
 let lastPressDuration = 0;
 let lastPressDistance = 0;
+let postMenuIntent = 0;
+let pendingMenuButton = null;
 
-function adjustPostMenuPosition(menu, menuButton) {
+function adjustPostMenuPosition(menu, menuButton, focusFirst = false) {
     if (!menu) return;
-    preparePostMenuOpen(menu);
+    preparePostMenuOpen(menu, menuButton);
     menu.style.inset = '';
     menu.classList.add('post-menu-popover', 'is-visible');
     if (!menuButton) return;
 
     const edgeMargin = 8;
     const gap = 4;
+    const viewport = window.visualViewport;
+    const viewLeft = viewport?.offsetLeft || 0;
+    const viewTop = viewport?.offsetTop || 0;
+    const viewWidth = viewport?.width || window.innerWidth;
+    const viewHeight = viewport?.height || window.innerHeight;
     const buttonRect = menuButton.getBoundingClientRect();
+    menu.style.maxWidth = Math.max(0, viewWidth - edgeMargin * 2) + 'px';
+    menu.style.minWidth = 'min(12rem, ' + menu.style.maxWidth + ')';
+    menu.style.maxHeight = Math.max(0, viewHeight - edgeMargin * 2) + 'px';
     const menuRect = menu.getBoundingClientRect();
-    const menuWidth = menuRect.width;
-    const menuHeight = menuRect.height;
-
-    let left = buttonRect.right - menuWidth;
-    left = Math.max(edgeMargin, Math.min(left, window.innerWidth - menuWidth - edgeMargin));
-
-    let top = buttonRect.bottom + gap;
-    if (top + menuHeight > window.innerHeight - edgeMargin) {
-        top = buttonRect.top - menuHeight - gap;
-    }
-    top = Math.max(edgeMargin, Math.min(top, window.innerHeight - menuHeight - edgeMargin));
-
+    const menuWidth = menu.offsetWidth || menuRect.width;
+    const menuHeight = menu.offsetHeight || menuRect.height;
+    const left = Math.max(viewLeft + edgeMargin, Math.min(buttonRect.right - menuWidth, viewLeft + viewWidth - menuWidth - edgeMargin));
+    const above = buttonRect.bottom + gap + menuHeight > viewTop + viewHeight - edgeMargin;
+    const preferredTop = above ? buttonRect.top - menuHeight - gap : buttonRect.bottom + gap;
+    const top = Math.max(viewTop + edgeMargin, Math.min(preferredTop, viewTop + viewHeight - menuHeight - edgeMargin));
+    menu.style.setProperty('--post-menu-origin', above ? 'bottom right' : 'top right');
+    menu.style.setProperty('--post-menu-offset', above ? '4.8px' : '-4.8px');
     menu.style.left = `${left}px`;
     menu.style.top = `${top}px`;
     menu.style.right = 'auto';
     menu.style.bottom = 'auto';
+    if (focusFirst) menu.querySelector('button:not(:disabled),a[href]')?.focus({preventScroll:true});
 }
 
 function closePostMenus() {
@@ -113,12 +120,12 @@ function closePostMenus() {
     return menus.length > 0;
 }
 
-function togglePostMenu(menu, button) {
+function togglePostMenu(menu, button, focusFirst = false) {
     if (!menu) return;
     decorateMenuButtons(menu);
     const visible = menu.classList.contains('is-visible') && !menu.classList.contains('is-closing');
     closePostMenus();
-    if (!visible) adjustPostMenuPosition(menu, button);
+    if (!visible) adjustPostMenuPosition(menu, button, focusFirst);
 }
 
 export function setupGlobalEventListeners() {
@@ -221,6 +228,13 @@ export function setupGlobalEventListeners() {
     // ---- Image modal close & spoiler keyboard toggle ----
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
+            postMenuIntent++;
+            pendingMenuButton = null;
+            const activeModal = document.activeElement?.closest('[aria-modal="true"]:not(.hidden):not([hidden])');
+            if ((!activeModal || activeModal.querySelector('.post-menu.is-visible:not(.is-closing)')) && closePostMenus()) {
+                e.preventDefault();
+                return;
+            }
             closeImageModal();
             void closeReportModal();
             return;
@@ -253,6 +267,9 @@ function rememberZoomOriginFor(link) {
 
 function handleGlobalClick(e) {
     const target = e.target;
+    const intent = ++postMenuIntent;
+    const previousPending = pendingMenuButton;
+    pendingMenuButton = null;
 
     // ── Footnote link ─────────────────────────────────────────────────────
     // 脚注は同一ポスト内の移動で、ハッシュを変えずに対象へスクロールする。
@@ -495,18 +512,27 @@ function handleGlobalClick(e) {
     const menuButton = target.closest('.post-menu-btn');
     if (menuButton) {
         e.stopPropagation();
+        if (previousPending === menuButton) return;
         const menuToToggle = menuButton.closest('.post-header')?.querySelector('.post-menu')
             ?? menuButton._ensurePostMenu?.();
+        const focusFirst = e.detail === 0;
         if (menuToToggle instanceof Promise) {
-            // メニューの読み込みが終わってから開く。
+            pendingMenuButton = menuButton;
+            const route = location.href;
+            const owner = getCurrentUser()?.id;
             void menuToToggle.then(
                 (menu) => {
-                    if (menuButton.isConnected) togglePostMenu(menu, menuButton);
+                    if (postMenuIntent !== intent || location.href !== route || getCurrentUser()?.id !== owner || !menuButton.isConnected) return;
+                    pendingMenuButton = null;
+                    togglePostMenu(menu, menuButton, focusFirst);
                 },
-                (error) => console.error(error),
+                (error) => {
+                    if (postMenuIntent === intent) pendingMenuButton = null;
+                    console.error(error);
+                },
             );
         } else {
-            togglePostMenu(menuToToggle, menuButton);
+            togglePostMenu(menuToToggle, menuButton, focusFirst);
         }
         return;
     }

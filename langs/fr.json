@@ -1853,7 +1853,6 @@
   "bootstrap.no_url": "Aucune URL chargeable disponible.",
   "dom.js_error": "Erreur JavaScript : {message}",
   "dom.unhandled_promise": "Rejet de promesse non géré : {reason}",
-  "hometabs.desc_all": "Afficher toutes les publications",
   "hometabs.desc_foryou": "Afficher les publications recommandées",
   "hometabs.desc_following": "Afficher les publications des utilisateurs que vous suivez",
   "hometabs.desc_announce": "Afficher les annonces des opérateurs",

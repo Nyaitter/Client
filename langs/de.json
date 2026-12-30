@@ -1853,7 +1853,6 @@
   "bootstrap.no_url": "Keine ladbare URL verfügbar.",
   "dom.js_error": "JavaScript-Fehler: {message}",
   "dom.unhandled_promise": "Nicht behandelte Promise-Ablehnung: {reason}",
-  "hometabs.desc_all": "Alle Beiträge anzeigen",
   "hometabs.desc_foryou": "Empfohlene Beiträge anzeigen",
   "hometabs.desc_following": "Beiträge von Nutzern anzeigen, denen du folgst",
   "hometabs.desc_announce": "Ankündigungen der Betreiber anzeigen",

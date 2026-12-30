@@ -1,3 +1,5 @@
+import { isOfflineTimelineKey } from '../utils/homeTimelineTabs.js';
+
 const STORAGE_KEY = 'nyaitter_offline_timeline';
 const MAX_TABS = 6;
 const MAX_POSTS = 50;
@@ -5,7 +7,9 @@ const MAX_TAB_LENGTH = 250_000;
 
 function read() {
     try {
-        return JSON.parse(localStorage.getItem(STORAGE_KEY)) || {};
+        const data = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {};
+        if (Array.isArray(data.tabs)) data.tabs = data.tabs.filter(tab => isOfflineTimelineKey(tab?.key));
+        return data;
     } catch {
         return {};
     }
@@ -56,6 +60,7 @@ export function clearOfflineTimelineViewer(userId) {
 }
 
 export function saveOfflineTimeline(viewerId, key, posts, users, groupName, realtimeIds = []) {
+    if (!isOfflineTimelineKey(key)) return;
     const { viewer, tabs = [] } = read();
     if (viewer?.id !== viewerId || viewerId == null) return;
     const entry = { key, posts: posts.slice(0, MAX_POSTS), users, groupName };

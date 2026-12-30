@@ -30,6 +30,8 @@ async function openClient(t, settings = {}, initialHash = '#') {
     });
     page.setDefaultTimeout(8_000);
     const viewer = { id: 17, name: 'Viewer', handle_id: 'viewer', settings };
+    const retiredRequests = [];
+    t.after(() => assert.deepEqual(retiredRequests, []));
     await page.route('**/*', async route => {
         const request = route.request();
         const url = new URL(request.url());
@@ -37,6 +39,7 @@ async function openClient(t, settings = {}, initialHash = '#') {
         const path = url.pathname;
         if (path.startsWith('/fixture-api/')) {
             let json = {};
+            if (path === '/fixture-api/posts/page' && url.searchParams.get('mode') === 'timeline' && ['all','recent'].includes(url.searchParams.get('tab'))) retiredRequests.push(url.pathname + url.search);
             if (path === '/fixture-api/status') json = { client_limits: {}, client_config: {} };
             if (path === '/fixture-api/auth/me') json = { user: viewer };
             if (path === '/fixture-api/auth/providers') json = { providers: [], guestBrowsingAllowed: true };
@@ -85,19 +88,22 @@ async function assertHomeTabs(page, keys) {
     return sticky;
 }
 
-test('Home defaults hide only すべて and Home Customization can show it', { skip: !deps }, async t => {
-    const { page } = await openClient(t);
+test('Home has no global Recent tab and customization cannot restore it', { skip: !deps }, async t => {
+    const { page, viewer } = await openClient(t, { home_tabs: ['all', 'recent', 'foryou', 'following', 'announce', 'groups'] });
     const sticky = await assertHomeTabs(page, defaultKeys);
     assert.deepEqual(await sticky.locator('.timeline-tab-button').allTextContents(),
         ['おすすめ', 'フォロー中', 'お知らせ', group.name]);
-
+    await page.evaluate(() => localStorage.setItem('nyaitter_last_timeline_tab_17', 'all'));
+    await page.reload();
+    await assertHomeTabs(page, defaultKeys);
+    assert.equal(await sticky.locator('.timeline-tab-button.active').getAttribute('data-tab'), 'foryou');
     await page.evaluate(() => { location.hash = '#settings/home'; });
-    const all = page.locator('#home-tabs-list [data-tab-key="all"]');
-    await all.getByRole('button', { name: '表示する', exact: true }).tap();
+    await page.locator('#home-tabs-list [data-tab-key="foryou"]').waitFor();
+    assert.equal(await page.locator('#home-tabs-list [data-tab-key="all"], #home-tabs-list [data-tab-key="recent"]').count(), 0);
+    viewer.settings.home_tabs = ['all'];
     await page.evaluate(() => { location.hash = '#'; });
-
-    await assertHomeTabs(page, [...defaultKeys, 'all']);
-    assert.equal(await sticky.locator('[data-tab="all"]').textContent(), 'すべて');
+    await page.reload();
+    await assertHomeTabs(page, defaultKeys);
 });
 
 test('Empty legacy defaults recover while saved tab visibility and order are preserved', { skip: !deps }, async t => {
@@ -105,10 +111,9 @@ test('Empty legacy defaults recover while saved tab visibility and order are pre
     await page.evaluate(() => localStorage.setItem('nyaitter_home_tabs_17', '[]'));
     await page.reload();
     await assertHomeTabs(page, defaultKeys);
-
     viewer.settings.home_tabs = ['announce', 'all'];
     await page.reload();
-    await assertHomeTabs(page, ['announce', 'all']);
+    await assertHomeTabs(page, ['announce']);
 });
 
 test('A mobile long press reorders Home tabs without scrolling and an ordinary swipe scrolls', { skip: !deps }, async t => {
@@ -143,14 +148,14 @@ test('A mobile long press reorders Home tabs without scrolling and an ordinary s
     for (let step = 1; step <= 6; step++) {
         await touch('touchMove', x, y - 20 + (endY - y + 20) * step / 6);
     }
-    const expected = ['following', 'foryou', 'announce', 'groups', 'all'];
+    const expected = ['following', 'foryou', 'announce', 'groups'];
     assert.deepEqual(await order(), expected);
     assert.deepEqual(await readScroll(), startScroll);
     const saved = page.waitForResponse(response =>
         response.url().endsWith('/users/me') && response.request().method() === 'PUT');
     await touch('touchEnd');
     await saved;
-    assert.deepEqual(await viewer.settings.home_tabs, expected.slice(0, -1));
+    assert.deepEqual(await viewer.settings.home_tabs, expected);
     assert.deepEqual(await readScroll(), startScroll);
 
     const swipe = await rows.nth(2).locator('.home-tab-handle').boundingBox();

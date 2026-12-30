@@ -1833,7 +1833,6 @@
   "displayranks.heading": "顯示等級",
   "displayranks.help": "只改變外觀。",
   "displayranks.actual_rank": "實際等級（{label}）",
-  "hometabs.desc_all": "顯示所有帖子",
   "hometabs.desc_foryou": "顯示推薦帖子",
   "hometabs.desc_following": "顯示你關注的使用者的帖子",
   "hometabs.desc_announce": "顯示運營公告",

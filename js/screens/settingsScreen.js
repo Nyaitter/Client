@@ -88,6 +88,7 @@ import { mountSoundSettings } from '../modules/mcs/sound/soundSettingsView.js';
 import { mountPrivacyPanel } from '../modules/mcs/message/privacyView.js';
 import { DEFAULT_HOME_TABS, getSavedHomeTabs, getSavedHomeGroupTabs, getSavedHomeListTabs, sortHomeGroupsByOrder, sortHomeTabItemsByOrder, getHomeLists, toHomeTabIds } from './settings/homeTabs.js';
 import { ALL_HOME_TABS } from './settings/homeTabDefinitions.js';
+import { sanitizeHomeTabs } from '../utils/homeTimelineTabs.js';
 import { getActiveScreenContext, showScreenCompat } from '../screenManager.js';
 import { initAdvancedThemeSettings } from '../modules/advancedTheme.js';
 import {
@@ -120,9 +121,7 @@ if (typeof globalThis.showAppAlert !== 'function') {
 }
 
 export function saveHomeTabs(tabs) {
-    const validKeys = ALL_HOME_TABS.map((t) => t.key);
-    const sanitized = (Array.isArray(tabs) ? tabs : [])
-        .filter((k) => validKeys.includes(k));
+    const sanitized = sanitizeHomeTabs(tabs);
 
     const user = getCurrentUser();
     const userId = user?.id ?? 'guest';

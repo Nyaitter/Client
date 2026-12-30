@@ -1,3 +1,4 @@
+import { isRepostPending } from './postRepostPending.js';
 import { DOM } from '../dom.js';
 import { t } from './i18n.js';
 import { registerRankAvatar } from './rankAvatarIntegration.js';
@@ -412,6 +413,7 @@ export function closePostModal() {
 
 export function openRepostModal(post, triggerButton) {
     if (!getCurrentUser()) return void showLoginGuidance();
+    if (isRepostPending(post.id)) return;
     preloadComposerSubmit();
     closePostModal();
     const modalId = `repost-menu-${post.id}`;
@@ -428,7 +430,7 @@ export function openRepostModal(post, triggerButton) {
     simpleRepostBtn.textContent = t('post.repost');
     simpleRepostBtn.onclick = (e) => {
         e.stopPropagation();
-        handleSimpleRepost(post.id);
+        void handleSimpleRepost(post.id).catch(console.error);
         menu.remove();
     };
 

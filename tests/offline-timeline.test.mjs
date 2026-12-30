@@ -11,7 +11,7 @@ import {
 } from '../js/modules/offlineTimeline.js';
 
 const viewer = { id: 12, name: 'Viewer' };
-const home = JSON.stringify(['all', null, null]);
+const home = JSON.stringify(['foryou', null, null]);
 const group = JSON.stringify(['group:9', null, 'all']);
 
 beforeEach(() => {
@@ -34,6 +34,20 @@ test('keeps recent timeline posts by viewer, tab and mode across reloads', () =>
     assert.deepEqual(getOfflineTimelineGroups(viewer.id), [{ id: '9', name: 'Group' }]);
     assert.equal(getOfflineTimeline(viewer.id, JSON.stringify(['group:9', null, 'recommended'])), undefined);
     assert.equal(getOfflineTimeline(7, home), undefined);
+});
+
+test('obsolete global feed cache cannot be read or resaved', () => {
+    const obsolete = JSON.stringify(['all', null, null]);
+    localStorage.setItem('nyaitter_offline_timeline', JSON.stringify({
+        viewer, tabs: [{key: obsolete, posts: [{id: 99}]}],
+    }));
+    assert.equal(getOfflineTimeline(viewer.id, obsolete), undefined);
+    assert.equal(getOfflineTimelineViewer(), null);
+    saveOfflineTimeline(viewer.id, obsolete, [{id: 22}], []);
+    assert.equal(getOfflineTimeline(viewer.id, obsolete), undefined);
+    saveOfflineTimeline(viewer.id, group, [{id: 1}], [], 'Group');
+    assert.equal(getOfflineTimeline(viewer.id, group).posts[0].id, 1);
+    assert.equal(JSON.parse(localStorage.getItem('nyaitter_offline_timeline')).tabs.length, 1);
 });
 
 test('drops the previous account on switch and clears local timelines on logout', () => {

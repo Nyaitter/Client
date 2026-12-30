@@ -264,9 +264,7 @@ export function scrollTabIntoCenter(tabButton) {
         const style = window.getComputedStyle(container);
         const overflowX = style.overflowX;
         const hasScrollableOverflow = overflowX === 'auto' || overflowX === 'scroll';
-        if (hasScrollableOverflow || container.scrollWidth > container.clientWidth + 2) {
-            if (container.clientWidth > 0) break;
-        }
+        if (hasScrollableOverflow && container.scrollWidth > container.clientWidth + 2 && container.clientWidth > 0) break;
         container = container.parentElement;
     }
 
@@ -278,22 +276,18 @@ export function scrollTabIntoCenter(tabButton) {
 
     if (!container) return;
 
-    // Calculate accurate position of button relative to scroll container
     const buttonRect = tabButton.getBoundingClientRect();
     const containerRect = container.getBoundingClientRect();
-    const relativeLeft = buttonRect.left - containerRect.left + container.scrollLeft;
-
-    const containerWidth = container.clientWidth;
-    const buttonWidth = tabButton.offsetWidth || buttonRect.width;
-    const targetScrollLeft = relativeLeft - (containerWidth / 2) + (buttonWidth / 2);
+    const center = containerRect.left + container.clientLeft + container.clientWidth / 2;
+    const targetScrollLeft = container.scrollLeft + buttonRect.left + buttonRect.width / 2 - center;
 
     try {
         container.scrollTo({
-            left: Math.max(0, targetScrollLeft),
-            behavior: 'smooth',
+            left: targetScrollLeft,
+            behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
         });
     } catch (_) {
-        container.scrollLeft = Math.max(0, targetScrollLeft);
+        container.scrollLeft = targetScrollLeft;
     }
 }
 
@@ -721,7 +715,7 @@ export function setupTabSwipeNavigation() {
             return true;
         }
         // Ignore text inputs/areas while typing, active modal dialogs and toasts
-        if (target.closest('textarea, input[type="text"], input[type="search"], input[type="password"], [contenteditable="true"], .modal-overlay:not(.hidden), #image-preview-modal:not(.hidden), .nyaitter-toast, #advanced-theme-editor, #advtheme-rotate-handle')) {
+        if (target.closest('textarea, input[type="text"], input[type="search"], input[type="password"], [contenteditable="true"], .modal-overlay:not(.hidden), .post-menu, #image-preview-modal:not(.hidden), .nyaitter-toast, #advanced-theme-editor, #advtheme-rotate-handle')) {
             return true;
         }
         // Ignore tap/swipe starting on tab buttons or tab bar containers

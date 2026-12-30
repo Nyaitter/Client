@@ -7,18 +7,17 @@ import { t } from './i18n.js';
 import { getComposerFiles, setComposerFiles } from './composerFiles.js';
 import {
     getCurrentUser,
-    getCurrentTimelineTab,
-    getAllUsersCache,
     getReplyingTo,
     getQuotingPost,
 } from '../state.js';
 import {
-    getDisplayedPostElements,
+    getDisplayedPostActionElements,
     invalidateTimelinePageCache,
 } from './cache.js';
 import { invalidateProfileTabPageCache } from './profilePageCache.js';
 import { findCachedPost, updateCachedPost } from './cacheIndex.js';
-import { showAppAlert, showLoading, showToast } from '../utils/helpers.js';
+import { showAppAlert, showToast } from '../utils/helpers.js';
+import { isCurrentRepost } from './postRepostPending.js';
 
 import {
     clearComposerDraft,
@@ -43,82 +42,13 @@ import {
 import {
     closePostModal,
     deleteFilesViaEdgeFunction,
-    finalizePostSizes,
     markNotificationsReadForPost,
-    renderPost,
     setActionCountAnimated,
 } from './posts.js';
 import { getMarkdownEditorValue, setMarkdownEditorValue } from './markdownEditorShim.js';
 
 const POST_CREATE_TIMEOUT_MS = 30000;
 const sendingForms = new WeakSet();
-
-function isMainAllTimelineShown() {
-    return (
-        document.body.dataset.activeScreen === 'main-screen' &&
-        getCurrentTimelineTab() === 'all' &&
-        Boolean(DOM.timeline?.isConnected)
-    );
-}
-
-// 投稿はキューで非同期に作成されるため、実体化した自分のポストを
-// 「すべて」タブの先頭へ差し込み、トーストのクリック先にも設定する。
-async function insertOwnPostAtTimelineTop(content, postingAccountId, toastEntry = null) {
-    if (!content) return;
-    // 「すべて」タブを表示していないときはポーリングしない。
-    if (!isMainAllTimelineShown()) return;
-    const timelineEl = DOM.timeline;
-    if (!timelineEl) return;
-    for (let attempt = 0; attempt < 6; attempt++) {
-        if (attempt > 0) {
-            await new Promise((resolve) => setTimeout(resolve, 800));
-        }
-        let pageData = null;
-        try {
-            pageData = await globalThis.NyaitterClientInstance.posts.getPage({
-                limit: 10,
-                offset: 0,
-                mode: 'timeline',
-                tab: 'all',
-            });
-        } catch (_) {
-            continue;
-        }
-        const renderedIds = timelineEl._renderedPostIds;
-        const mine = (Array.isArray(pageData?.posts) ? pageData.posts : []).find((post) => {
-            if (!post || String(post.content ?? '') !== content) return false;
-            if (post.reply_to ?? post.reply_id ?? post.replyTo) return false;
-            const authorId = Number(post.author?.id ?? post.user_id ?? post.userid);
-            if (authorId !== Number(postingAccountId)) return false;
-            const id = Number(post.id);
-            return !Number.isInteger(id) || !renderedIds?.has(id);
-        });
-        if (!mine) continue;
-        toastEntry?.setOnClick(() => {
-            window.location.hash = `#post/${mine.id}`;
-        });
-        if (!isMainAllTimelineShown()) return;
-        const postEl = await renderPost(mine, mine.author, {
-            userCache: getAllUsersCache(),
-            clampHeight: true,
-        });
-        if (!postEl || !isMainAllTimelineShown()) return;
-        const postId = Number(mine.id);
-        if (Number.isInteger(postId)) {
-            if (renderedIds?.has(postId)) return;
-            renderedIds?.add(postId);
-        }
-        const trigger = timelineEl.querySelector('.load-more-trigger');
-        if (!timelineEl.querySelector('.post') && trigger) {
-            trigger.textContent = '';
-        }
-        const anchor = [...timelineEl.children].find((el) => el !== trigger) || trigger;
-        if (anchor) timelineEl.insertBefore(postEl, anchor);
-        else timelineEl.appendChild(postEl);
-        finalizePostSizes(postEl);
-        return;
-    }
-}
 
 function isCreateOutcomeUnknown(error) {
     const status = Number(error?.status);
@@ -247,7 +177,7 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
         accepted = true;
 
         const wasScheduled = Boolean(createParams.scheduledAt);
-        const toastEntry = showToast(t(wasScheduled ? 'post.scheduled_posted' : 'post.posted'));
+        showToast(t(wasScheduled ? 'post.scheduled_posted' : 'post.posted'));
         if (!wasScheduled) {
             if (replyTargetId) void markNotificationsReadForPost(replyTargetId).catch(reportPostUiError);
             if (quoteTargetId) void markNotificationsReadForPost(quoteTargetId).catch(reportPostUiError);
@@ -290,11 +220,6 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
             if (fileInput) fileInput.value = '';
 
             if (container.closest('.modal-overlay')) closePostModal();
-        }
-
-        if (getCurrentUser()?.id === viewerId && !replyTargetId && !wasScheduled
-            && !scheduledGroupId && isMainAllTimelineShown()) {
-            void insertOwnPostAtTimelineTop(createParams.content, postingAccountId, toastEntry).catch(reportPostUiError);
         }
 
         if (current && location.href === submitHref) {
@@ -352,15 +277,15 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
     }
 }
 
-export async function handleSimpleRepost(postId, onComplete = null) {
-    if (!getCurrentUser()) return showAppAlert(t('common.login_required'));
+export async function handleSimpleRepost(record, onComplete = null) {
+    if (!isCurrentRepost(record)) return;
+    const postId = record.postId;
     const cachedBefore = findCachedPost(postId);
     const beforeRepostCount = Number(cachedBefore?.repost_count ?? cachedBefore?.reposts);
-    showLoading(true);
     let accepted = false;
     try {
         await withRequestTimeout(POST_CREATE_TIMEOUT_MS, (signal) =>
-            globalThis.NyaitterClientInstance.posts.create({
+            record.client.posts.create({
                 content: null,
                 replyToId: null,
                 quoteId: postId,
@@ -369,6 +294,7 @@ export async function handleSimpleRepost(postId, onComplete = null) {
             }, { signal }),
         );
         accepted = true;
+        if (!isCurrentRepost(record)) return;
 
         updateCachedPost(postId, (p) => {
             const current = Number(p.repost_count ?? p.reposts) || 0;
@@ -380,14 +306,15 @@ export async function handleSimpleRepost(postId, onComplete = null) {
         });
         const updatedRepostCount = Number(findCachedPost(postId)?.repost_count);
         if (Number.isFinite(updatedRepostCount)) {
-            const displayed = getDisplayedPostElements(postId)
-                ?? document.querySelectorAll(`.post[data-post-id="${Number(postId)}"]`);
+            const displayed = getDisplayedPostActionElements(postId)
+                ?? document.querySelectorAll(`.post[data-action-target-id="${Number(postId)}"],.post[data-post-id="${Number(postId)}"]`);
             for (const element of displayed) {
                 if (element._nyaitterPost && Number(element._nyaitterPost.id) === Number(postId)) {
                     element._nyaitterPost.repost_count = updatedRepostCount;
                     element._nyaitterPost.reposts = updatedRepostCount;
                 }
-                const span = element.querySelector('.repost-button')?.closest('.post-action')?.querySelector('.post-action-count');
+                const button = [...element.querySelectorAll('.repost-button')].find(el=>el.closest('.post')===element);
+                const span = button?.closest('.post-action')?.querySelector('.post-action-count');
                 if (span) setActionCountAnimated(span, updatedRepostCount);
             }
         }
@@ -397,6 +324,7 @@ export async function handleSimpleRepost(postId, onComplete = null) {
             await onComplete();
         }
     } catch (e) {
+        if (!isCurrentRepost(record)) return;
         if (accepted) {
             reportPostUiError(e);
             return;
@@ -408,7 +336,5 @@ export async function handleSimpleRepost(postId, onComplete = null) {
             const friendlyMessage = String(e?.message || t('post.unknown_error')).replace(/^Error: /, '');
             showAppAlert(t('post.repost_failed', { message: friendlyMessage }));
         }
-    } finally {
-        showLoading(false);
     }
 }

@@ -1928,7 +1928,6 @@
   "displayranks.heading": "Display rank",
   "displayranks.help": "Changes the appearance only.",
   "displayranks.actual_rank": "Actual rank ({label})",
-  "hometabs.desc_all": "Show all posts",
   "hometabs.desc_foryou": "Show recommended posts",
   "hometabs.desc_following": "Show posts from users you follow",
   "hometabs.desc_announce": "Show announcements from the operators",

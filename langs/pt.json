@@ -1853,7 +1853,6 @@
   "bootstrap.no_url": "Nenhuma URL carregável disponível.",
   "dom.js_error": "Erro de JavaScript: {message}",
   "dom.unhandled_promise": "Rejeição de Promise não tratada: {reason}",
-  "hometabs.desc_all": "Mostrar todas as publicações",
   "hometabs.desc_foryou": "Mostrar publicações recomendadas",
   "hometabs.desc_following": "Mostrar publicações de usuários que você segue",
   "hometabs.desc_announce": "Mostrar anúncios dos operadores",

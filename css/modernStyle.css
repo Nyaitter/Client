@@ -633,8 +633,8 @@ html:root .post-schedule-menu {
 @media (prefers-reduced-motion: no-preference) {
     html:root .post-menu {
         opacity: 0;
-        transform: translateY(-4.8px) scale(0.94);
-        transform-origin: top right;
+        transform: translateY(var(--post-menu-offset, -4.8px)) scale(0.94);
+        transform-origin: var(--post-menu-origin, top right);
         transition:
             display 0.2s allow-discrete,
             opacity 0.16s ease,
@@ -648,14 +648,14 @@ html:root .post-schedule-menu {
 
     html:root .post-menu.is-visible.is-closing {
         opacity: 0;
-        transform: translateY(-4.8px) scale(0.94);
+        transform: translateY(var(--post-menu-offset, -4.8px)) scale(0.94);
         pointer-events: none;
     }
 
     @starting-style {
         html:root .post-menu.is-visible {
             opacity: 0;
-            transform: translateY(-4.8px) scale(0.94);
+            transform: translateY(var(--post-menu-offset, -4.8px)) scale(0.94);
         }
     }
 }

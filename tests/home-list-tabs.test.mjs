@@ -29,7 +29,7 @@ test('saved Home tabs stay intact and lists default to hidden', () => {
             home_group_tabs: { order: ['24'], hidden: [] },
         },
     });
-    assert.deepEqual(getSavedHomeTabs(), ['announce', 'all']);
+    assert.deepEqual(getSavedHomeTabs(), ['announce']);
     assert.deepEqual(getSavedHomeGroupTabs(), { order: ['24'], hidden: [] });
     assert.deepEqual(getSavedHomeListTabs(), { order: [], visible: [] });
     assert.deepEqual(

@@ -1670,7 +1670,6 @@
   "bootstrap.no_url": "No hay URL para cargar.",
   "dom.js_error": "Error de JavaScript: {message}",
   "dom.unhandled_promise": "Rechazo de Promise no gestionado: {reason}",
-  "hometabs.desc_all": "Mostrar todas las publicaciones",
   "hometabs.desc_foryou": "Mostrar publicaciones recomendadas",
   "hometabs.desc_following": "Mostrar publicaciones de usuarios que sigues",
   "hometabs.desc_announce": "Mostrar anuncios del equipo",

@@ -1,3 +1,4 @@
+import { beginRepost, finishRepost, isCurrentRepost } from './postRepostPending.js';
 import { lazyModule, lazyAction, dispatchLazy } from '../utils/lazyModule.js';
 import { serializePostUrlAttachments, serializeUrlAttachments } from '../utils/urlAttachment.js';
 import { isTimelineReadOnly } from './offlineTimeline.js';
@@ -6,7 +7,7 @@ import { getCurrentUser, getServerClientLimits } from '../state.js';
 import { emoji_picker_create } from './format.js';
 import { countEffectiveCharacters } from './nyarkdown.js';
 import { setUserAvatarSource } from '../utils/userAvatar.js';
-import { formatScheduledTimestamp } from '../utils/helpers.js';
+import { formatScheduledTimestamp, showAppAlert } from '../utils/helpers.js';
 import { normalizeClientInputRange } from '../utils/inputLimits.js';
 import { positionElementRelativeToAnchor, trackAnchoredElement } from '../utils/anchorPosition.js';
 import {
@@ -1176,4 +1177,15 @@ export function preloadComposerSubmit() {
 
 export const handlePostSubmit = lazyAction(loadComposerSubmit, 'handlePostSubmit');
 
-export const handleSimpleRepost = lazyAction(loadComposerSubmit, 'handleSimpleRepost');
+export async function handleSimpleRepost(postId, onComplete = null) {
+    const record = beginRepost(postId);
+    if (!record) return;
+    try {
+        const module = await loadComposerSubmit();
+        if (isCurrentRepost(record)) await module.handleSimpleRepost(record, onComplete);
+    } catch (error) {
+        if (isCurrentRepost(record) && !globalThis.__nyaitterChunkReloading) showAppAlert(t('post.repost_failed', {message:String(error?.message || t('post.unknown_error'))}));
+    } finally {
+        finishRepost(record);
+    }
+}

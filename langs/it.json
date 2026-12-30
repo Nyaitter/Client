@@ -1853,7 +1853,6 @@
   "bootstrap.no_url": "Nessun URL caricabile disponibile.",
   "dom.js_error": "Errore JavaScript: {message}",
   "dom.unhandled_promise": "Rifiuto di Promise non gestito: {reason}",
-  "hometabs.desc_all": "Mostra tutti i post",
   "hometabs.desc_foryou": "Mostra i post consigliati",
   "hometabs.desc_following": "Mostra i post degli utenti che segui",
   "hometabs.desc_announce": "Mostra gli annunci degli operatori",

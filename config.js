@@ -225,6 +225,7 @@
     };
     Object.defineProperties(clientConfig, {
         apiEndpoint: { get: () => getConfig('api_endpoint') },
+        xEmbedBridgeUrl: { get: () => typeof manifestConfig?.x_embed_bridge_url === 'string' ? manifestConfig.x_embed_bridge_url : '' },
         clientNap: { get: () => String(getConfig('client_nap', '') || '').trim() },
         userFileEndpoint: { get: () => getUserFileEndpoint() },
         shareUrl: { get: () => getConfig('share_url', null) },

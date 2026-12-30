@@ -58,11 +58,11 @@
     box-sizing: border-box;
     width: auto;
     margin-inline: 1rem;
-    overflow-x: hidden;
+    overflow-x: auto;
 }
 
 #ranking-metrics .nui-tab {
-    flex: 1 1 0;
+    flex: 1 0 auto;
     padding-inline: clamp(.2rem, 1vw, .55rem);
     word-break: keep-all;
     overflow-wrap: normal;

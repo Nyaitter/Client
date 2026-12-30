@@ -1,3 +1,4 @@
+import { syncRepostButton } from './postRepostPending.js';
 import { isUserId } from '../utils/userIds.js';
 import { lazyModule, lazyAction, dispatchLazy } from '../utils/lazyModule.js';
 import { splitUrlAttachmentMode, createUrlCardSkeletonElement } from '../utils/urlAttachment.js';
@@ -454,7 +455,7 @@ function clonePostSkeleton() {
             '<span class="post-author-extra"><span class="post-author-id nui-list-meta"></span></span>' +
             '</div>' +
             '<a class="post-time nui-list-meta"></a>' +
-            `<button type="button" class="post-menu-btn" title="${escapeHTML(menuLabel)}" aria-label="${escapeHTML(menuLabel)}"></button>` +
+            `<button type="button" class="post-menu-btn" aria-expanded="false" title="${escapeHTML(menuLabel)}" aria-label="${escapeHTML(menuLabel)}"></button>` +
             '</div>' +
             '<div class="post-body"><div class="post-content"></div></div>' +
             '<div class="post-actions nui-actions">' +
@@ -575,6 +576,7 @@ export async function renderPost(post, author, options = {}) {
                     menuBtn.className = 'post-menu-btn';
                     menuBtn.title = t('post.menu');
                     menuBtn.setAttribute('aria-label', t('post.menu'));
+                    menuBtn.setAttribute('aria-expanded', 'false');
                     let menu = null;
                     menuBtn._ensurePostMenu = () => {
                         if (menu) return menu;
@@ -1027,6 +1029,7 @@ export async function renderPost(post, author, options = {}) {
             setActionCount(likeWrap.children[1], actionTargetPost.like_count ?? METRICS_FALLBACK);
             setActionCount(starWrap.children[1], actionTargetPost.star_count ?? METRICS_FALLBACK);
             setActionCount(repostWrap.children[1], actionTargetPost.repost_count ?? METRICS_FALLBACK);
+            syncRepostButton(repostBtn, actionTargetPost.id);
             setActionCount(impressionWrap.children[1], Math.max(0, Math.trunc(Number(actionTargetPost.impression_raw_count) || 0)));
         } else {
             actionsDiv.replaceChildren();
@@ -1534,9 +1537,10 @@ export function removePostFromTimeline(postId) {
 }
 
 const postMenuCloseTimers = new WeakMap();
+const postMenuTriggers = new WeakMap();
 const POST_MENU_CLOSE_MS = 260;
 
-export function preparePostMenuOpen(menu) {
+export function preparePostMenuOpen(menu, trigger) {
     if (!menu?.classList) return;
     const timer = postMenuCloseTimers.get(menu);
     if (timer) {
@@ -1544,15 +1548,33 @@ export function preparePostMenuOpen(menu) {
         postMenuCloseTimers.delete(menu);
     }
     menu.classList.remove('is-closing');
+    menu.inert = false;
+    menu.removeAttribute('aria-hidden');
+    if (trigger) {
+        postMenuTriggers.set(menu, trigger);
+        trigger.setAttribute('aria-expanded', 'true');
+    }
 }
 
 export function closePostMenu(menu) {
     if (!menu?.classList || !menu.classList.contains('is-visible') || menu.classList.contains('is-closing')) return;
+    const trigger = postMenuTriggers.get(menu);
+    trigger?.setAttribute('aria-expanded', 'false');
+    if (menu.contains(document.activeElement) && trigger?.isConnected && trigger.getClientRects().length) {
+        trigger.focus({preventScroll:true});
+    }
+    menu.inert = true;
+    menu.setAttribute('aria-hidden', 'true');
     menu.classList.add('is-closing');
     const finish = () => {
         postMenuCloseTimers.delete(menu);
         menu.classList.remove('is-visible', 'is-closing', 'post-menu-popover');
         menu.style.inset = '';
+        menu.style.maxHeight = '';
+        menu.style.maxWidth = '';
+        menu.style.minWidth = '';
+        menu.style.removeProperty('--post-menu-origin');
+        menu.style.removeProperty('--post-menu-offset');
     };
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
         finish();

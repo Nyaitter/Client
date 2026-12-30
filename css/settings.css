@@ -2037,21 +2037,13 @@ body[data-active-screen="settings-screen"] #content-area { flex: 1; min-height: 
     background-color: var(--secondary-bg-color, rgba(0, 0, 0, 0.03));
 }
 
-/* 付属CSSの .nui-tabs は折り返しと下線を付けるため、区切りボタン本来の見た目を優先する。
-   モバイルではラベルが長いので、下のメディアクエリどおり折り返す。 */
-@media (min-width: 545px) {
-    [data-nyaitter-ui='nui'] .side-menu-outlet-tabs.nui-tabs {
-        flex-wrap: nowrap;
-    }
-}
-
 [data-nyaitter-ui='nui'] .side-menu-outlet-tabs.nui-tabs {
     gap: 0.5rem;
     border: 0.8px solid var(--border-color);
 }
 
 .side-menu-outlet-tab {
-    flex: 1 1 0;
+    flex: 1 0 auto;
     min-height: 2.4rem;
     padding: 0.4rem 0.75rem;
     border: 0.8px solid transparent;
@@ -2241,12 +2233,7 @@ body[data-active-screen="settings-screen"] #content-area { flex: 1; min-height: 
 }
 
 @media (max-width: 544px) {
-    .side-menu-outlet-tabs {
-        flex-wrap: wrap;
-    }
-
     .side-menu-outlet-tab {
-        flex: 1 1 8rem;
         font-size: 0.8rem;
     }
 
@@ -2277,6 +2264,24 @@ body[data-active-screen="settings-screen"] #content-area { flex: 1; min-height: 
         min-height: 2.4rem;
         padding: 0.35rem 0.55rem;
         font-size: 0.8rem;
+    }
+}
+
+/* Keep navigation labels readable when action buttons cannot fit beside them. */
+@media (max-width: 400px) {
+    .side-menu-customizer .side-menu-item {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: .5rem;
+    }
+
+    .side-menu-customizer .side-menu-name {
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+
+    .side-menu-customizer .side-menu-actions {
+        justify-content: flex-end;
     }
 }
 
@@ -2450,8 +2455,8 @@ body[data-active-screen="settings-screen"] #content-area { flex: 1; min-height: 
 }
 
 .settings-client-tabs .tab-button {
-    flex: 1 1 0;
-    min-width: 0;
+    flex: 1 0 auto;
+    min-width: max-content;
 }
 
 [data-nyaitter-ui='nui'] .settings-client-tabs.nui-tabs {
@@ -2469,8 +2474,8 @@ body[data-active-screen="settings-screen"] #content-area { flex: 1; min-height: 
 }
 
 [data-nyaitter-ui='nui'] .settings-client-tabs .tab-button.nui-tab {
-    flex: 1 1 0;
-    min-width: 0;
+    flex: 1 0 auto;
+    min-width: max-content;
     padding: 0.55rem 0.45rem;
     border: 0;
     border-radius: 8px;
