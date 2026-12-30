@@ -1,6 +1,14 @@
 {
   "versions": [
     {
+      "commit": "c73f7e91fd7ca0198f30deb5efe778fb9200f2ca",
+      "short": "c73f7e9",
+      "date": "2026-12-30T11:12:16+09:00",
+      "branch": "main",
+      "message": "X埋め込み処理を必要時だけ読み込み初回性能予算を守る",
+      "dist": "dist/efafbbe03e2a7cfb"
+    },
+    {
       "commit": "324a8037e0f9051295db30070144bc192368e6fd",
       "short": "324a803",
       "date": "2026-12-30T11:05:46+09:00",
