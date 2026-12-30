@@ -4,11 +4,11 @@
 import { t } from '../../i18n.js';
 import { ICONS } from '../../../icons.js';
 import '../../../iconsExtra.js';
+import { renderDmRoomAvatar } from './roomAvatar.js';
 import { REACTION_EMOJIS, normalizeReactions, reactionSignature } from './reactions.js';
 import {
     escapeHTML,
     escapeAttr,
-    getInitial,
     truncate,
     attachmentKind,
     formatBytes,
@@ -29,10 +29,7 @@ export function threadItemClass(vm) {
 export function threadItemInner(vm) {
     const title = escapeHTML(vm.title || t('dm.fallback_title'));
     const preview = `<span class="mcs-thread-preview" data-role="preview">${escapeHTML(vm.preview || t('dm.new_message_received'))}</span>`;
-    const avatarSrc = vm.avatarUrl ? sanitizeMediaUrl(vm.avatarUrl) : '';
-    const avatar = avatarSrc
-        ? `<img data-user-avatar src="${escapeAttr(avatarSrc)}" alt="" loading="lazy" decoding="async">`
-        : `<span class="mcs-thread-initial" aria-hidden="true">${escapeHTML(vm.avatarInitial || getInitial(vm.title))}</span>`;
+    const avatar = renderDmRoomAvatar(vm.avatar);
     const badge = vm.unread > 0
         ? `<span class="mcs-thread-badge" aria-hidden="true">${vm.unread > 99 ? '99+' : vm.unread}</span>`
         : '';

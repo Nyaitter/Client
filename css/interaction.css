@@ -233,7 +233,7 @@ body[data-active-screen='dm-screen'] #content-area,
     color: var(--text-color);
 }
 
-#dm-manage-modal-content button {
+#dm-manage-modal-content button:not(.dm-manage-icon-preview) {
     padding: 0.5rem 1rem;
     border-radius: 9999px;
     font-weight: 700;
@@ -242,7 +242,7 @@ body[data-active-screen='dm-screen'] #content-area,
     background: none;
 }
 
-#dm-manage-modal-content button:hover {
+#dm-manage-modal-content button:not(.dm-manage-icon-preview):hover {
     background-color: var(--bg-color);
 }
 

@@ -26,6 +26,7 @@ import { escapeHTML, formatNyaitterId, getUserDisplayId, showAppConfirm, showToa
 import { getUserIconUrl } from '../../../utils/userAvatar.js';
 import { rankAvatarAttributes } from '../../rankAvatarIntegration.js';
 import { mountMessageApp, renderListHeader } from './app.js';
+import { dmRoomIdentityPatch } from './roomAvatar.js';
 import { createMessageApi } from './api.js';
 import { subscribeDmEvents } from './bridge.js';
 
@@ -82,6 +83,15 @@ function destroyActiveApp() {
     activeUnsubscribe?.();
     activeUnsubscribe = null;
     disposeActiveApp();
+}
+
+export function syncDmRoomIdentity(room) {
+    if (!room?.id || !isDmAppAlive()) return;
+    const patch = dmRoomIdentityPatch(room);
+    activeApp.list?.updateThread(room.id, patch);
+    activeApp.thread?.updateRoomIdentity(room);
+    const index = listSnapshot.dms.findIndex(dm => String(dm.id) === String(room.id));
+    if (index >= 0) listSnapshot.dms[index] = { ...listSnapshot.dms[index], ...patch };
 }
 
 export function clearMessageCaches() {
@@ -332,6 +342,7 @@ async function refreshThreadList() {
         listSnapshot.loaded = true;
         if (request.unreadRevision === dmUnreadRevision()) applyUnreadFromPayload(payload);
         activeApp.list?.setThreads(dms, { more: listSnapshot.hasMore });
+        for (const dm of dms) activeApp.thread?.updateRoomIdentity(dm);
         for (const event of request.events) {
             if (event.room_unread_count != null) applyUnreadFromPayload({ dm: [{ id: event.dm_id, unread_count: event.room_unread_count }] });
             applyListEvent(event);

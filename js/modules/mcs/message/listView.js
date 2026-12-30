@@ -17,25 +17,11 @@ import { patchKeyed } from './keyed.js';
 import { createThreadItem, updateThreadItem } from './render.js';
 import {
     escapeHTML,
-    userIconUrl,
     userDisplayId,
     formatThreadTime,
-    getInitial,
 } from './util.js';
 
-export function threadAvatarFor(dm, identity, currentUser, getUserIcon = userIconUrl) {
-    const url = dm?.icon_data || dm?.iconData || '';
-    if (url && typeof url === 'string') {
-        if (/^data:image\//i.test(url) || /^https?:\/\//i.test(url)) return url;
-        const configured = globalThis.NyaitterClientConfig?.userFileUrl?.(url);
-        if (configured) return configured;
-        if (url.startsWith('/')) return url;
-    }
-    if (identity.kind === 'single' && identity.otherUsers.length === 1) {
-        return getUserIcon(identity.otherUsers[0]);
-    }
-    return '';
-}
+import { resolveDmRoomAvatar } from './roomAvatar.js';
 
 export function mountThreadList(host, {
     api = null,
@@ -91,8 +77,6 @@ export function mountThreadList(host, {
     const emptyNewBtn = host.querySelector('[data-role="thread-empty-new"]');
     const sentinel = host.querySelector('[data-role="thread-sentinel"]');
 
-    const getIcon = (user) => userIconUrl(user);
-
     const previewKey = (dmId, message) => `${dmId}:${messageKey(message)}:${message.edited_at || ''}`;
 
     const latestPreviewSource = (dm) => {
@@ -139,8 +123,7 @@ export function mountThreadList(host, {
             pinned: Boolean(dm?.pinned ?? dm?.is_pinned ?? dm?.pin ?? dm?.pinned_at),
             showRequestTag: pending && filter !== 'requests',
             typingText: [...(typingByRoom.get(String(dm.id))?.values() || [])].at(-1)?.text || '',
-            avatarUrl: threadAvatarFor(dm, identity, currentUser, getIcon),
-            avatarInitial: getInitial(title),
+            avatar: resolveDmRoomAvatar(dm, currentUser, getUser, identity),
             kind: identity.kind,
             isGroup: identity.kind === 'group',
             active: String(dm.id) === activeId,

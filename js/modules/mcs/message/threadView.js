@@ -28,6 +28,7 @@ import {
     MESSAGE_PAGE_SIZE,
     MAX_MESSAGE_LENGTH,
 } from './model.js';
+import { resolveDmRoomAvatar, renderDmRoomAvatar, dmRoomIdentityPatch } from './roomAvatar.js';
 import { patchKeyed } from './keyed.js';
 import { swipeIntent, swipeEligibility, swipeTracksDrag, swipeFeedback, settleSwipe } from './swipe.js';
 import {
@@ -312,6 +313,7 @@ export function mountThread(host, {
     let headerSubtitleEl = null;
     let headerCallButton = null;
     let headerListenerAttached = false;
+    let headerIdentitySignature = '';
 
     const identity = () => threadIdentity(dmMeta || {}, { currentUserId: currentUser?.id, getUser });
 
@@ -336,10 +338,9 @@ export function mountThread(host, {
         const { title, subtitle } = headerCopy();
         const ident = identity();
         const peer = ident.kind === 'single' ? ident.otherUsers[0] : null;
-        const avatar = peer || (ident.kind === 'self' ? currentUser : null);
-        const avatarContent = avatar
-            ? `<img src="${escapeAttr(userIconUrl(avatar))}" alt="">`
-            : escapeHTML(getInitial(title));
+        const avatar = resolveDmRoomAvatar(dmMeta, currentUser, getUser, ident);
+        const avatarContent = renderDmRoomAvatar(avatar);
+        headerIdentitySignature = JSON.stringify([title, subtitle, peer?.id, avatar]);
         const avatarHTML = peer
             ? `<a href="#profile/${escapeAttr(peer.id)}" class="mcs-msg-topbar-avatar" aria-label="${escapeAttr(title)}">${avatarContent}</a>`
             : `<span class="mcs-msg-topbar-avatar" aria-hidden="true">${avatarContent}</span>`;
@@ -2396,6 +2397,16 @@ export function mountThread(host, {
 
     return {
         applyRealtime,
+        updateRoomIdentity(room) {
+            if (!room || String(room.id) !== threadDmId || destroyed) return;
+            dmMeta = { ...dmMeta, ...dmRoomIdentityPatch(room) };
+            if (!state.loaded) return;
+            const ident = identity();
+            const { title, subtitle } = headerCopy();
+            const avatar = resolveDmRoomAvatar(dmMeta, currentUser, getUser, ident);
+            const peer = ident.kind === 'single' ? ident.otherUsers[0] : null;
+            if (headerIdentitySignature !== JSON.stringify([title, subtitle, peer?.id, avatar])) renderHeader();
+        },
         setUnread(count) {
             unreadCount = Math.max(0, Number(count) || 0);
             scheduleMarkRead();
@@ -2410,6 +2421,7 @@ export function mountThread(host, {
                 const follow = isFollowingBottom();
                 state = mergeWindow(state, room.post || [], { hasMore: room.has_more_messages });
                 dmMeta = { ...dmMeta, ...room };
+                renderHeader();
                 unreadCount = Math.max(0, Number(room.unread_count) || 0);
                 refreshingHistory = false;
                 for (const event of refreshEvents.splice(0)) applyRealtime(event);

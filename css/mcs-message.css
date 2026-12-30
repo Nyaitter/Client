@@ -600,27 +600,7 @@ body.dark .mcs-msg-filtermenu {
     width: 48px;
     height: 48px;
     flex-shrink: 0;
-    border-radius: 50%;
-    overflow: hidden;
-    background: color-mix(in srgb, var(--mcs-accent) 14%, var(--mcs-surface));
-    color: var(--mcs-text);
     font-size: 1rem;
-    font-weight: 600;
-}
-
-.mcs-thread-avatar.is-group {
-    border-radius: var(--mcs-radius-md);
-}
-
-.mcs-thread-avatar img,
-.mcs-thread-avatar .mcs-thread-initial {
-    width: 48px;
-    height: 48px;
-    border-radius: inherit;
-    object-fit: cover;
-    display: grid;
-    place-items: center;
-    overflow: hidden;
 }
 
 .mcs-thread-badge {
@@ -2669,15 +2649,10 @@ html:root .mcs-msg-topbar .mcs-icon-button::after {
     place-items: center;
     inline-size: 37px;
     block-size: 37px;
-    overflow: hidden;
-    border-radius: 50%;
-    background: var(--mcs-msg-own-bg);
     color: var(--mcs-text);
     font-weight: 700;
     text-decoration: none;
 }
-
-.mcs-msg-topbar-avatar img { width: 100%; height: 100%; object-fit: cover; }
 
 .mcs-msg-header-call.is-active { color: var(--mcs-msg-link); }
 

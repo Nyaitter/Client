@@ -39,8 +39,10 @@ const me = {
     },
 };
 
-const peer = { id: 6, name: '風見 あおい', handle_id: 'aoi', scid: 'aoi' };
-const authors = { 1: me, 6: peer };
+const peer = { id: 6, name: '風見 あおい', handle_id: 'aoi', scid: 'aoi', icon_data: '/avatars/blue.svg' };
+const third = { id: 7, name: 'みずき', icon_data: '/avatars/pink.svg' };
+const authors = { 1: me, 6: peer, 7: third };
+const group = { id: 'group', title: '', member: [1, 6, 7], icon_member_ids: [7, 6], host_id: 1, icon_data: null, is_accepted: true };
 const timelinePosts = [
     {
         id: 101,
@@ -96,9 +98,22 @@ function handleApi(req, res, url) {
                 member: [1, 6],
                 is_accepted: true,
                 latest_message: { id: '1', content: '着きました。', created_at: '2026-12-27T11:24:00.000Z' },
-            }],
-            members: [me, peer],
+            }, group],
+            members: [me, peer, third],
         });
+    }
+    if (path === '/dm/group') {
+        if (req.method === 'PUT') {
+            let body = '';
+            req.on('data', chunk => body += chunk);
+            req.on('end', () => {
+                const update = JSON.parse(body);
+                if (Object.hasOwn(update, 'icon_data')) group.icon_data = update.icon_data || null;
+                return json(res, { dm: group });
+            });
+            return;
+        }
+        return json(res, { dm: [{ ...group, post: [] }], members: [me, peer, third] });
     }
     if (path === '/dm/demo') {
         return json(res, {
@@ -136,6 +151,11 @@ async function startClient(t) {
         const url = new URL(req.url, 'http://127.0.0.1');
         if (url.pathname.startsWith('/server/') || url.pathname === '/server') {
             return handleApi(req, res, url);
+        }
+        if (/^\/avatars\/(blue|pink)\.svg$/.test(url.pathname)) {
+            res.writeHead(200, { 'Content-Type': 'image/svg+xml' });
+            res.end(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" fill="${url.pathname.includes('pink') ? '#d65b89' : '#5696dc'}"/><circle cx="16" cy="16" r="9" fill="white"/></svg>`);
+            return;
         }
         if (url.pathname === '/manifest.json') {
             return json(res, { ...JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8')), api_url: '/server' });
@@ -261,6 +281,55 @@ test('dragging the minimized call overlay does not trigger PTR', {
         return overlay?.classList.contains('hidden') && document.querySelector('#timeline, .post');
     }, null, { timeout: 30000 });
     await page.waitForSelector('.post', { timeout: 15000 });
+
+    // A real group DM uses the same ranked members in all three contexts.
+    await page.evaluate(() => { location.hash = '#dm'; });
+    const listAvatar = page.locator('[data-dm-id="group"].mcs-thread-item .dm-room-avatar');
+    const getSources = locator => locator.locator('img').evaluateAll(images => images.map(img => img.getAttribute('src')));
+    await listAvatar.waitFor({ state: 'visible', timeout: 15000 });
+    const ranked = ['/avatars/pink.svg', '/avatars/blue.svg'];
+    assert.deepEqual(await getSources(listAvatar), ranked);
+    await page.locator('[data-dm-id="group"].mcs-thread-item').click();
+    const headerAvatar = page.locator('.mcs-msg-topbar-avatar .dm-room-avatar');
+    await headerAvatar.waitFor({ state: 'visible' });
+    assert.deepEqual(await getSources(headerAvatar), ranked);
+    await page.locator('.mcs-msg-topbar [data-action="open-dm-manage"]').click();
+    const modal = page.locator('#dm-manage-modal');
+    const manageAvatar = modal.locator('#dm-manage-icon-pick-btn .dm-room-avatar');
+    await manageAvatar.waitFor({ state: 'visible', timeout: 15000 });
+    assert.deepEqual(await getSources(manageAvatar), ranked);
+    for (const avatar of [headerAvatar, manageAvatar]) {
+        const geometry = await avatar.evaluate(el => {
+            const outer = el.getBoundingClientRect();
+            const host = el.parentElement.getBoundingClientRect();
+            if (outer.width < host.width * .9 || outer.height < host.height * .9) throw new Error('avatar must fill its host');
+            return [...el.querySelectorAll('img')].map(img => {
+                const r = img.getBoundingClientRect();
+                return { width: r.width / outer.width, inside: r.left >= outer.left - 1 && r.right <= outer.right + 1 && r.top >= outer.top - 1 && r.bottom <= outer.bottom + 1 };
+            });
+        });
+        assert.equal(geometry.length, 2);
+        assert.ok(geometry.every(g => g.inside), 'all group icon components are within their container');
+        assert.ok(geometry[0].width >= .95 && geometry[1].width > .4 && geometry[1].width < .55);
+    }
+    // Upload and remove a custom room icon, without reloading or changing conversation.
+    await modal.locator('#dm-manage-icon-input').setInputFiles({
+        name: 'icon.png', mimeType: 'image/png',
+        buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR6sAAAAASUVORK5CYII=', 'base64'),
+    });
+    await modal.locator('#dm-manage-icon-remove-btn').waitFor({ state: 'visible', timeout: 15000 });
+    const customIcon = (await getSources(manageAvatar))[0];
+    assert.match(customIcon, /^data:image\/png/);
+    assert.deepEqual(await getSources(headerAvatar), [customIcon]);
+    await modal.locator('#dm-manage-icon-remove-btn').click();
+    await modal.locator('#dm-manage-icon-remove-btn').waitFor({ state: 'hidden' });
+    assert.deepEqual(await getSources(manageAvatar), ranked);
+    assert.deepEqual(await getSources(headerAvatar), ranked);
+    await modal.locator('.modal-close-btn').click();
+    await modal.waitFor({ state: 'hidden' });
+    await page.evaluate(() => { location.hash = '#dm'; });
+    await listAvatar.waitFor({ state: 'visible' });
+    assert.deepEqual(await getSources(listAvatar), ranked);
 
     await page.evaluate(() => { location.hash = '#call/dm/demo'; });
     const joinButton = page.locator('[data-call-action="join-mic"]');

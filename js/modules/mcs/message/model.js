@@ -514,7 +514,7 @@ export function threadListSignature(thread) {
         thread?.showRequestTag ? 1 : 0,
         thread?.typingText,
         thread?.active ? 1 : 0,
-        thread?.avatarUrl,
+        JSON.stringify(thread?.avatar || null),
     ].join('\u0001');
 }
 

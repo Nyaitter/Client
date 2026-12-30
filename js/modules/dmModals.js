@@ -4,7 +4,7 @@ import { rankAvatarAttributes } from './rankAvatarIntegration.js';
 import { getCurrentUser } from '../state.js';
 import { getEmoji } from './format.js';
 import { cacheUser, getCachedUser, cacheUsers } from './cache.js';
-import { avatarImageAttributes, userAvatarAttributes } from '../utils/userAvatar.js';
+import { userAvatarAttributes } from '../utils/userAvatar.js';
 import {
     escapeHTML,
     getUserDisplayId,
@@ -15,6 +15,7 @@ import {
 import { trackModalOpen, trackModalClose, trackModalForget } from './modalHistory.js';
 import { ensureConversationKey } from './dmCrypto.js';
 import { fetchDmRoomPage } from './dm.js';
+import { resolveDmRoomAvatar, renderDmRoomAvatar } from './mcs/message/roomAvatar.js';
 import { router } from '../router.js';
 
 async function fetchDmRoom(dmId) {
@@ -71,40 +72,6 @@ async function leaveRoom(dmId, disband, onComplete) {
     }
 }
 
-function getDmRoomAvatarHtml(dm, otherUsers, currentUser) {
-    const roomIcon = typeof dm?.icon_data === 'string' && dm.icon_data.trim() !== '' ? dm.icon_data.trim() : null;
-    if (roomIcon) {
-        return `<img ${avatarImageAttributes(roomIcon)} class="dm-list-item-avatar nui-avatar" alt="">`;
-    }
-    const users = Array.isArray(otherUsers) ? otherUsers.filter(Boolean) : [];
-    if (users.length === 0) {
-        if (!currentUser) return '';
-        return `<img ${rankAvatarAttributes(currentUser)} ${userAvatarAttributes(currentUser)} class="dm-list-item-avatar nui-avatar" alt="">`;
-    }
-    if (users.length === 1) {
-        return `<img ${rankAvatarAttributes(users[0])} ${userAvatarAttributes(users[0])} class="dm-list-item-avatar nui-avatar" alt="">`;
-    }
-    const usersById = new Map(users.map((u) => [Number(u.id), u]));
-    const orderedIds = Array.isArray(dm?.icon_member_ids) && dm.icon_member_ids.length > 0
-        ? dm.icon_member_ids
-        : users.map((u) => u.id);
-    const picked = orderedIds.map((id) => usersById.get(Number(id))).filter(Boolean).slice(0, 3);
-    // グループの合成アイコンには重ね表示を付けない。
-    if (picked.length <= 1) {
-        const user = picked[0] || users[0];
-        return `<img ${userAvatarAttributes(user)} class="dm-list-item-avatar nui-avatar" alt="">`;
-    }
-    const subs = picked.slice(1);
-    const subHtml = subs.length === 1
-        ? `<img ${userAvatarAttributes(subs[0])} class="dm-composite-sub dm-composite-sub-right" alt="">`
-        : `<img ${userAvatarAttributes(subs[0])} class="dm-composite-sub dm-composite-sub-center" alt="">
-            <img ${userAvatarAttributes(subs[1])} class="dm-composite-sub dm-composite-sub-right" alt="">`;
-    return `<div class="dm-group-avatar-composite">
-            <img ${userAvatarAttributes(picked[0])} class="dm-composite-main" alt="">
-            ${subHtml}
-        </div>`;
-}
-
 function closeDmManageModal() {
     DOM.dmManageModal.classList.add('hidden');
     trackModalClose('dm-manage');
@@ -132,8 +99,10 @@ export async function openDmManageModal(dmId, onComplete = null) {
             }
             cacheUsers(members);
         }
-        const previewUsers = (members || memberIds.map((uid) => getCachedUser(uid)).filter(Boolean))
-            .filter((u) => Number(u.id) !== Number(currentUserId));
+        const avatar = resolveDmRoomAvatar({ ...dm, member: memberIds }, getCurrentUser(), getCachedUser);
+        // Reuse this already-fetched identity in the open list/thread.
+        const messageScreen = await import('./mcs/message/screen.js');
+        messageScreen.syncDmRoomIdentity(dm);
 
         content.innerHTML = `
             <div class="dm-modal-body nui-modal-body">
@@ -153,7 +122,7 @@ export async function openDmManageModal(dmId, onComplete = null) {
                 <div class="dm-manage-section">
                     <h4 class="nui-section-title">${t('dm.icon_heading')}</h4>
                     <div class="dm-manage-icon-row">
-                        <button type="button" class="dm-manage-icon-preview" id="dm-manage-icon-pick-btn" title="${t('group.icon_select_title')}" aria-label="${t('group.icon_select_title')}">${getDmRoomAvatarHtml(dm, previewUsers, getCurrentUser())}</button>
+                        <button type="button" class="dm-manage-icon-preview" id="dm-manage-icon-pick-btn" title="${t('group.icon_select_title')}" aria-label="${t('group.icon_select_title')}">${renderDmRoomAvatar(avatar)}</button>
                         ${dm.icon_data ? `<div class="dm-manage-icon-actions"><button type="button" id="dm-manage-icon-remove-btn" class="nui-button-secondary" data-nui="button-secondary">${t('dm.icon_remove')}</button></div>` : ''}
                         <input type="file" id="dm-manage-icon-input" accept="image/*" hidden>
                     </div>
