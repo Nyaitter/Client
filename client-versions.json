@@ -1,6 +1,14 @@
 {
   "versions": [
     {
+      "commit": "75aa9c3c163de698725c9dce96600033c1cd596f",
+      "short": "75aa9c3",
+      "date": "2026-12-31T08:42:23+09:00",
+      "branch": "main",
+      "message": "設定画面を5カテゴリ・14項目の構成に整理し、旧カテゴリと重複設定を統合",
+      "dist": "dist/887ad0f2ea2d90d7"
+    },
+    {
       "commit": "b401a2e37899ffa9e15ee1d4c7299942b7303d38",
       "short": "b401a2e",
       "date": "2026-12-30T23:37:16Z",
@@ -391,14 +399,6 @@
       "branch": "main",
       "message": "ストレージ画面をアプリ別タブと使用箇所ジャンプに対応させ、孤立ファイルの整理を追加",
       "dist": "dist/0ba39ff6554ea8ba"
-    },
-    {
-      "commit": "7851b1f190d8dd54575fb9a7e3823efbcbb8ae3c",
-      "short": "7851b1f",
-      "date": "2026-12-29T03:37:47+09:00",
-      "branch": "main",
-      "message": "URLカードの高さ確保・スクロールアンカー補正・PTRとタブ再タップの差分表示を追加",
-      "dist": "dist/e3741ac2f2162fc9"
     }
   ]
 }
