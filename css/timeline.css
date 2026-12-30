@@ -50,11 +50,12 @@
     min-width: max-content;
 }
 
-/* nui 付属CSSの .nui-tabs (flex-wrap:wrap / min-width:0 / gap) を打ち消し、
-   タブを1行に保ったまま親の横スクロールで送れるようにする。 */
+/* タブは1行に保ち、横スクロールは親の .timeline-tabs-sticky-container が担う。 */
 [data-nyaitter-ui='nui'] .timeline-tabs.nui-tabs {
     flex-wrap: nowrap;
     min-width: max-content;
+    max-width: none;
+    overflow: visible;
     gap: 0;
 }
 
