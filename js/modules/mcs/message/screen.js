@@ -21,12 +21,12 @@ import {
     handleDeclineDmRequest,
 } from '../../dm.js';
 import { updateNavAndSidebars } from '../../sidebar.js';
-import { dmUnreadRevision, watchDmRoomCounts } from '../../dmUnread.js';
+import { dmUnreadRevision, watchDmRoomCounts, applyThreadRead } from '../../dmUnread.js';
 import { escapeHTML, formatNyaitterId, getUserDisplayId, showAppConfirm, showToast, showLoading } from '../../../utils/helpers.js';
 import { getUserIconUrl } from '../../../utils/userAvatar.js';
 import { rankAvatarAttributes } from '../../rankAvatarIntegration.js';
 import { mountMessageApp, renderListHeader } from './app.js';
-import { dmRoomIdentityPatch } from './roomAvatar.js';
+import { dmRoomIdentityPatch, subscribeDmRoomIdentity } from './roomAvatar.js';
 import { createMessageApi } from './api.js';
 import { subscribeDmEvents } from './bridge.js';
 
@@ -93,6 +93,8 @@ export function syncDmRoomIdentity(room) {
     const index = listSnapshot.dms.findIndex(dm => String(dm.id) === String(room.id));
     if (index >= 0) listSnapshot.dms[index] = { ...listSnapshot.dms[index], ...patch };
 }
+
+subscribeDmRoomIdentity(syncDmRoomIdentity);
 
 export function clearMessageCaches() {
     listSnapshot.dms = [];
@@ -192,13 +194,7 @@ export async function showMessageScreen(dmId = null, showScreenFn = null) {
             type: ifLatest ? 'dm_message_edited' : 'dm_message', dm_id: targetDmId, message,
         }),
         onRead: (targetDmId, nextCount) => {
-            const counts = getDmUnreadCounts();
-            const previous = Number(counts.get(String(targetDmId)) || 0);
-            counts.set(String(targetDmId), nextCount);
-            const user = getCurrentUser();
-            if (user && previous !== nextCount) {
-                user.unreadDmTotal = Math.max(0, Number(user.unreadDmTotal || 0) - previous + nextCount);
-            }
+            applyThreadRead(targetDmId, nextCount);
             handleListEvent({ type: 'dm_unread_count', dm_id: targetDmId, room_unread_count: nextCount });
             void updateNavAndSidebars();
         },

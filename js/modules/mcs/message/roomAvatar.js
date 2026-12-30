@@ -38,3 +38,12 @@ export function dmRoomIdentityPatch(dm) {
     }
     return patch;
 }
+
+const identityListeners = new Set();
+export function subscribeDmRoomIdentity(listener) {
+    identityListeners.add(listener);
+    return () => identityListeners.delete(listener);
+}
+export function publishDmRoomIdentity(room) {
+    for (const listener of identityListeners) listener(room);
+}

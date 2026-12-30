@@ -505,7 +505,7 @@ function renderPersonSheet(record) {
     if (!isSelf && (isScreen || person?.camera || prefs.cameraHidden)) {
         rows.push(preferenceButton('camera', ICONS.eyeOff, t('call.personal_hide_video'), prefs.cameraHidden));
     }
-    if (!isSelf && !isScreen) rows.push(preferenceButton('chat', ICONS.reply, t('call.personal_hide_chat'), session.preferences[userId]?.chatHidden));
+    if (session.kind === 'stage' && !isSelf && !isScreen) rows.push(preferenceButton('chat', ICONS.reply, t('call.personal_hide_chat'), session.preferences[userId]?.chatHidden));
     rows.push(preferenceButton('pin', ICONS.pin, t('call.personal_focus'), prefs.pinned));
     rows.push(preferenceButton('hide', ICONS.minimize, t('call.personal_compact'), prefs.hidden));
     const row = (attrs, label, active, danger = false) => `<button type="button" class="mcs-sheet-row${danger ? ' is-danger' : ''}" ${attrs}><span>${escapeHTML(label)}</span>${active !== null ? `<span class="mcs-sheet-state">${active ? t('callview.device_on') : t('callview.device_off')}</span>` : ''}</button>`;
@@ -515,7 +515,7 @@ function renderPersonSheet(record) {
         } else {
             rows.push(row('data-host-action="mute"', t('call.host_mute'), Boolean(person.force_muted)));
             rows.push(row('data-host-action="camera"', t('call.host_camera_off'), Boolean(person.force_camera_off)));
-            rows.push(row('data-host-action="chat"', t('call.host_chat_off'), Boolean(person.chat_disabled)));
+            if (session.kind === 'stage') rows.push(row('data-host-action="chat"', t('call.host_chat_off'), Boolean(person.chat_disabled)));
             rows.push(row('data-host-action="pin"', person.force_pinned ? t('call.host_unpin') : t('call.host_pin'), Boolean(person.force_pinned)));
             if (person.role === 'audience') rows.push(row('data-host-action="promote"', t('call.host_promote'), null));
             else if (person.role === 'speaker') rows.push(row('data-host-action="demote"', t('call.host_demote'), null));
@@ -579,11 +579,13 @@ function setChatUnread(record, count) {
     const button = record.panel.querySelector('.mcs-dock [data-call-action="chat"]');
     if (count) button.dataset.unread = count > 99 ? '99+' : String(count);
     else delete button.dataset.unread;
-    record.panel.querySelector('.mcs-chat-latest').hidden = !count;
+    const latest = record.panel.querySelector('.mcs-chat-latest');
+    if (latest) latest.hidden = !count;
 }
 
 function latestChat(record) {
     const log = record.panel.querySelector('[data-call-messages]');
+    if (!log) return;
     log.scrollTop = log.scrollHeight;
     setChatUnread(record, 0);
 }
@@ -717,7 +719,7 @@ function createPanel(record) {
         setSettingsOpen(record, false);
     }, true);
     panel.addEventListener('submit', event => {
-        if (!event.target.matches('[data-call-chat]')) return;
+        if (record.session?.kind !== 'stage' || !event.target.matches('[data-call-chat]')) return;
         event.preventDefault();
         const input = event.target.elements.message;
         try { send(record, 'call:chat', { text: input.value }); input.value = ''; }
@@ -865,10 +867,50 @@ function syncCallBar(record) {
 
 // 通話画面を離れたときの処理。参加中の通話は終わらせず、バーを出して続ける。
 // 参加前なら従来どおり取り消す。
+function disposeDmMessages(record) {
+    record.messageMount = null;
+    record.dmMessages?.destroy();
+    record.dmMessages = null;
+}
+
+function syncDmMessages(record) {
+    const session = record.session;
+    const panel = record.panel;
+    if (session?.kind !== 'dm' || !session.everJoined || record.backgrounded || !panel?.isConnected
+        || document.body.dataset.activeScreen !== 'call-screen' || panel !== document.querySelector('#call-content > .call-panel')) return;
+    const host = panel.querySelector('[data-call-dm-thread]');
+    if (!host) return;
+    const visible = () => panel.dataset.chatOpen === 'true';
+    if (record.dmMessages) { record.dmMessages.setVisible(visible()); return; }
+    if (record.messageMount) return;
+    const mount = {};
+    const hash = location.hash;
+    record.messageMount = mount;
+    const isCurrent = () => record.messageMount === mount && record.session === session && !record.backgrounded
+        && panel.isConnected && location.hash === hash && document.body.dataset.activeScreen === 'call-screen'
+        && panel === document.querySelector('#call-content > .call-panel')
+        && String(getCurrentUser()?.id) === String(session.localUserId);
+    void import('./mcs/message/callConversation.js').then(({ mountCallConversation }) => {
+        if (!isCurrent()) return;
+        record.dmMessages = mountCallConversation(host, {
+            dmId: session.id,
+            headerEl: panel.querySelector('[data-call-dm-header]'),
+            onUnread: count => { if (record.session === session) setChatUnread(record, count); },
+            onClose: () => { if (visible()) void perform(record, 'chat'); },
+        });
+        record.dmMessages.setVisible(visible());
+    }).catch(error => {
+        if (!isCurrent()) return;
+        console.warn('[call] message mount failed', error);
+        host.innerHTML = `<p class="nui-empty-text">${escapeHTML(t('dmscreen.messages_load_failed'))}</p><button type="button" data-call-action="message-retry" class="nui-button-secondary">${escapeHTML(t('common.retry'))}</button>`;
+    }).finally(() => { if (record.messageMount === mount) record.messageMount = null; });
+}
+
 export function backgroundCall(kind, id) {
     const record = calls.get(keyFor(kind, id));
     if (!record) return;
     if (record.session?.joined || record.session?.everJoined) {
+        disposeDmMessages(record);
         record.backgrounded = true;
         exitCallFullscreen(record.panel);
         if (record.panel) {
@@ -886,7 +928,8 @@ export function foregroundCall(kind, id) {
     const record = calls.get(keyFor(kind, id));
     if (!record) return;
     record.backgrounded = false;
-    if (record.panel?.dataset.chatOpen === 'true' && record.session?.unread) latestChat(record);
+    if (record.session?.kind === 'dm') syncDmMessages(record);
+    else if (record.panel?.dataset.chatOpen === 'true' && record.session?.unread) latestChat(record);
     void record.session?.playback.resume();
     syncCallBar(record);
 }
@@ -961,7 +1004,7 @@ export async function openCall(kind, id, options = {}) {
     try { appearance.value = localStorage.getItem('nyaitter_call_appearance') || 'night'; } catch {}
     node.dataset.appearance = appearance.value || 'night';
     node.querySelector('[data-call-action="fullscreen"]').hidden = !node.requestFullscreen || !document.fullscreenEnabled;
-    node.querySelector('[data-call-messages]').addEventListener('scroll', event => {
+    node.querySelector('[data-call-messages]')?.addEventListener('scroll', event => {
         const log = event.currentTarget;
         if (session.unread && node.dataset.chatOpen === 'true' && !record.backgrounded && log.scrollHeight - log.scrollTop - log.clientHeight < 32) setChatUnread(record, 0);
     }, { passive: true });
@@ -2024,9 +2067,10 @@ export function handleCallEvent(event) {
             session.headerTimer = setInterval(() => updateHeader(record), 1000);
         }
         updateHeader(record);
-        actionLabel(record, 'chat', session.kind === 'stage' ? t('call.action_comment') : t('call.action_chat'), panel.dataset.chatOpen === 'true');
+        actionLabel(record, 'chat', session.kind === 'stage' ? t('call.action_comment') : t('nav.dm'), panel.dataset.chatOpen === 'true');
         record.window.controls.querySelector('[data-window-action="close"]').title = t('call.close_leave');
         for (const section of panel.querySelectorAll('[data-call-in-session]')) section.hidden = false;
+        syncDmMessages(record);
         for (const element of panel.querySelectorAll('[data-call-chat] input, [data-call-chat] button')) element.disabled = Boolean(session.guest);
         setJoinRetryVisible(record, false);
         stopIncomingRingtone();
@@ -2069,7 +2113,7 @@ export function handleCallEvent(event) {
     else if (event.type === 'call:kicked') { const message = event.message; leaveCall(record); void showAppAlert(message); }
     else if (event.type === 'call:screen') handleScreenShare(record, event);
     else if (event.type === 'call:signal') queueSignal(record, event);
-    else if (event.type === 'call:chat') appendMessage(record, event);
+    else if (event.type === 'call:chat') { if (session.kind === 'stage') appendMessage(record, event); }
     else if (event.type === 'call:transcript') appendTranscript(record, event);
     else if (event.type === 'call:ended') { const message = event.message; leaveCall(record); void showAppAlert(message); }
     return true;
@@ -2195,14 +2239,16 @@ async function perform(record, action) {
         else await panel.parentElement.requestFullscreen();
         return;
     }
+    if (action === 'message-retry') { syncDmMessages(record); return; }
     if (action === 'chat-latest') { latestChat(record); return; }
     if (action === 'chat') {
         panel.dataset.chatOpen = String(panel.dataset.chatOpen !== 'true');
-        if (panel.dataset.chatOpen === 'true') {
+        if (session?.kind === 'dm') syncDmMessages(record);
+        else if (panel.dataset.chatOpen === 'true') {
             latestChat(record);
             if (matchMedia('(pointer: fine)').matches) panel.querySelector('[data-call-chat] input')?.focus();
         }
-        actionLabel(record, 'chat', session?.kind === 'stage' ? t('call.action_comment') : t('call.action_chat'), panel.dataset.chatOpen === 'true');
+        actionLabel(record, 'chat', session?.kind === 'stage' ? t('call.action_comment') : t('nav.dm'), panel.dataset.chatOpen === 'true');
         return;
     }
     if (action === 'minimize') { minimize(record); return; }
@@ -2289,6 +2335,7 @@ function closeRecord(record) {
     setCallWakeLockOwner(record, false);
     const session = record.session;
     if (!session) return;
+    disposeDmMessages(record);
     exitCallFullscreen(record.panel);
     const leavingKind = session?.kind;
     const leavingId = session?.id;

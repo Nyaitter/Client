@@ -5,7 +5,7 @@ export default {
     "lists": "lists.c7223dafef73f423.min.css",
     "stage": "stage.32b368ee5c63f5c6.min.css",
     "message": "message.478d41d4eb37c8b8.min.css",
-    "call": "call.e3ba2c05b8a2e768.min.css",
+    "call": "call.e057547868b2362a.min.css",
     "sound": "sound.416a69eaae050ed1.min.css"
 };
 export const compatibilityStylesheets = ["call.css"];
@@ -16,6 +16,6 @@ export const sourceHashes = {
     "lists": "9b0969e1de10975765ef401aead958bfb7a8f30ba0d3a11216a5463cbf986c6e",
     "stage": "aceebc7cf172c47307483dd8b822f7bf29067b393acc305f7e4566549f986637",
     "message": "29d79c6df9dbbcf65e6648d64ae62101d342afe47802ca2e761b8b2058868d9f",
-    "call": "997f22b3e238aeb283a9e613d4812ad448b76ab4c4a48d1d940388879501247b",
+    "call": "268531701aa9d623a504d40e7f96761511dcaf22597d6226ef4fcb92ece1a6b0",
     "sound": "dd6b38426debc96eeb566b58a775f108a738d0212a7e451503d9cc672b6c99fd"
 };

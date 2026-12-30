@@ -96,6 +96,7 @@ export function mountThread(host, {
     storage = null,
     renderMarkdown = null,
     isCurrent = () => true,
+    embeddedInCall = false,
     now = () => Date.now(),
 } = {}) {
     const threadDmId = String(dmId ?? dm?.id ?? '');
@@ -114,6 +115,7 @@ export function mountThread(host, {
     const refreshEvents = [];
     let olderCooldownUntil = 0;
     let destroyed = false;
+    let surfaceVisible = true;
     const lifetime = new AbortController();
     const initialEvents = [];
     const initialOutboxChanges = [];
@@ -263,9 +265,9 @@ export function mountThread(host, {
     const requestBanner = root.querySelector('[data-role="request-banner"]');
     const requestText = root.querySelector('[data-role="request-text"]');
     const callBarSlot = root.querySelector('[data-role="call-bar-slot"]');
-    const unmountCallBar = setCallBarSlot(callBarSlot);
-    const callBarObserver = new MutationObserver(() => updateCallPresentation());
-    callBarObserver.observe(callBarSlot, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-dm-id'] });
+    const unmountCallBar = embeddedInCall ? () => {} : setCallBarSlot(callBarSlot);
+    const callBarObserver = embeddedInCall ? null : new MutationObserver(() => updateCallPresentation());
+    callBarObserver?.observe(callBarSlot, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-dm-id'] });
     const composer = root.querySelector('[data-role="composer"]');
     const editorWrap = root.querySelector('[data-role="editor"]');
     let input = root.querySelector('[data-role="input"]');
@@ -333,8 +335,26 @@ export function mountThread(host, {
         return { title, subtitle };
     };
 
+    const headerActions = () => `<div class="mcs-msg-topbar-actions">
+                <button type="button" class="mcs-icon-button" data-msg-action="toggle-search" aria-label="${escapeAttr(t('mcsmsg.search_in_conversation'))}" title="${escapeAttr(t('mcsmsg.search_in_conversation'))}">${ICONS.search}</button>
+                ${embeddedInCall ? '' : `<button type="button" class="mcs-icon-button mcs-msg-header-call" data-msg-action="call-mic" hidden>${ICONS.phone}</button>`}
+                <button type="button" class="mcs-icon-button" data-msg-action="privacy" aria-label="${escapeAttr(t('mcsmsg.privacy.title'))}" title="${escapeAttr(t('mcsmsg.privacy.title'))}">${ICONS.settings || ICONS.shield}</button>
+                <button type="button" class="mcs-icon-button" data-action="open-dm-manage" data-dm-id="${escapeAttr(threadDmId)}" aria-label="${escapeAttr(t('dm.manage'))}" title="${escapeAttr(t('dm.manage'))}">${ICONS.more}</button>
+            </div>`;
+
     function renderHeader() {
         if (!headerEl) return;
+        if (embeddedInCall) {
+            headerEl.innerHTML = `<span class="mcs-msg-topbar-sub" data-role="header-sub"></span>${headerActions()}`;
+            headerSubtitleEl = headerEl.querySelector('[data-role="header-sub"]');
+            if (!headerListenerAttached) {
+                headerEl.addEventListener('click', onHeaderClick);
+                headerListenerAttached = true;
+            }
+            updateHeaderSubtitle();
+            updateCallPresentation();
+            return;
+        }
         const { title, subtitle } = headerCopy();
         const ident = identity();
         const peer = ident.kind === 'single' ? ident.otherUsers[0] : null;
@@ -351,12 +371,7 @@ export function mountThread(host, {
                 <h2 id="page-title" class="mcs-msg-topbar-title">${escapeHTML(title)}</h2>
                 <span class="mcs-msg-topbar-sub" data-role="header-sub">${escapeHTML(subtitle)}</span>
             </div>
-            <div class="mcs-msg-topbar-actions">
-                <button type="button" class="mcs-icon-button" data-msg-action="toggle-search" aria-label="${escapeAttr(t('mcsmsg.search_in_conversation'))}" title="${escapeAttr(t('mcsmsg.search_in_conversation'))}">${ICONS.search}</button>
-                <button type="button" class="mcs-icon-button mcs-msg-header-call" data-msg-action="call-mic" hidden>${ICONS.phone}</button>
-                <button type="button" class="mcs-icon-button" data-msg-action="privacy" aria-label="${escapeAttr(t('mcsmsg.privacy.title'))}" title="${escapeAttr(t('mcsmsg.privacy.title'))}">${ICONS.settings || ICONS.shield}</button>
-                <button type="button" class="mcs-icon-button" data-action="open-dm-manage" data-dm-id="${escapeAttr(threadDmId)}" aria-label="${escapeAttr(t('dm.manage'))}" title="${escapeAttr(t('dm.manage'))}">${ICONS.more}</button>
-            </div>
+            ${headerActions()}
         </div>`;
         headerSubtitleEl = headerEl.querySelector('[data-role="header-sub"]');
         headerCallButton = headerEl.querySelector('[data-msg-action="call-mic"]');
@@ -372,12 +387,12 @@ export function mountThread(host, {
         if (!headerSubtitleEl) return;
         headerSubtitleEl.textContent = typingName
             ? t('mcsmsg.typing', { name: typingName })
-            : headerCopy().subtitle;
+            : embeddedInCall ? '' : headerCopy().subtitle;
         headerSubtitleEl.classList.toggle('is-typing', Boolean(typingName));
     }
 
     function callAllowed() {
-        return state.loaded && dmMeta.member?.some((id) => Number(id) !== meId)
+        return !embeddedInCall && state.loaded && dmMeta.member?.some((id) => Number(id) !== meId)
             && !isPendingDm(dmMeta, meId) && !callDenied
             && ![...callBarSlot.querySelectorAll('.call-floating-bar[data-dm-id]')]
                 .some((bar) => bar.dataset.dmId === threadDmId);
@@ -686,7 +701,7 @@ export function mountThread(host, {
     }
 
     function renderWindow({ scrollBottom = false } = {}) {
-        if (destroyed) return;
+        if (destroyed || !surfaceVisible) return;
         const items = sortedItems();
         flags = computeGroups(items);
         const lastOwn = [...items].reverse().find((message) => (
@@ -782,7 +797,7 @@ export function mountThread(host, {
 
     function scheduleRender(options = {}) {
         rafOptions = { scrollBottom: rafOptions.scrollBottom || Boolean(options.scrollBottom) };
-        if (rafPending) return;
+        if (!surfaceVisible || rafPending) return;
         rafPending = true;
         const run = () => {
             rafPending = false;
@@ -925,6 +940,7 @@ export function mountThread(host, {
 
     // ---- header interactions ---------------------------------------------
     function onHeaderClick(event) {
+        if (destroyed || !surfaceVisible || !isCurrent()) { event.preventDefault(); event.stopPropagation(); return; }
         const back = event.target.closest?.('[data-msg-action="back"]');
         if (back && typeof handlers.onBack === 'function') {
             event.preventDefault();
@@ -1083,7 +1099,7 @@ export function mountThread(host, {
     }
 
     async function saveEdit(key) {
-        if (savingEdit || editingKey !== key || !isCurrent()) return;
+        if (!surfaceVisible || savingEdit || editingKey !== key || !isCurrent()) return;
         const row = [...listEl.children].find((child) => child.dataset.key === key);
         const editInput = row?.querySelector('[data-role="edit-input"]');
         const text = String(editInput?.value || '').trim();
@@ -1151,7 +1167,7 @@ export function mountThread(host, {
     }
 
     async function toggleReaction(key, emoji) {
-        if (!key || !emoji) return;
+        if (!surfaceVisible || !isCurrent() || !key || !emoji) return;
         const targetKey = String(key);
         const message = state.items.find((item) => messageKey(item) === targetKey);
         if (!message || message.type === 'system' || message._optimistic || message.deleted || message.deleted_at) {
@@ -1235,12 +1251,14 @@ export function mountThread(host, {
         menuScrollTop = scroller.scrollTop;
         const rect = button.getBoundingClientRect();
         const menuRect = menuEl.getBoundingClientRect();
-        const leftRaw = rect.right - menuRect.width;
-        const left = Math.min(Math.max(8, leftRaw), Math.max(8, window.innerWidth - menuRect.width - 8));
+        const bounds = embeddedInCall ? root.getBoundingClientRect() : { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
+        const clamp = (x, min, max) => Math.min(Math.max(x, min), Math.max(min, max));
+        const left = clamp(rect.right - menuRect.width, bounds.left + 8, bounds.right - menuRect.width - 8);
         let top = rect.bottom + 4;
-        if (top + menuRect.height > window.innerHeight - 8) top = Math.max(8, rect.top - menuRect.height - 4);
-        menuEl.style.left = `${left}px`;
-        menuEl.style.top = `${top}px`;
+        if (top + menuRect.height > bounds.bottom - 8) top = rect.top - menuRect.height - 4;
+        top = clamp(top, bounds.top + 8, bounds.bottom - menuRect.height - 8);
+        menuEl.style.left = `${left - bounds.left}px`;
+        menuEl.style.top = `${top - bounds.top}px`;
         menuEl.classList.add('is-open');
         menuEl.querySelector('.mcs-msg-menu-item')?.focus({ preventScroll: true });
     }
@@ -1353,7 +1371,7 @@ export function mountThread(host, {
     }
 
     function notifyTyping() {
-        if (!shouldEmitTyping(prefs)) return;
+        if (!surfaceVisible || !isCurrent() || !shouldEmitTyping(prefs)) return;
         const hasText = Boolean(inputValue().trim());
         if (!hasText) {
             stopTyping();
@@ -1478,7 +1496,7 @@ export function mountThread(host, {
     }
 
     function sendCurrent() {
-        if (!state.loaded || !isCurrent() || isPendingDm(dmMeta, meId)) return;
+        if (!surfaceVisible || !state.loaded || !isCurrent() || isPendingDm(dmMeta, meId)) return;
         const content = inputValue().trim();
         const files = pendingFiles.map(({ file }) => file);
         if (!content && files.length === 0) return;
@@ -1524,12 +1542,13 @@ export function mountThread(host, {
     }
 
     async function deleteMessage(key) {
+        if (!surfaceVisible || !isCurrent()) return;
         const message = state.items.find((item) => messageKey(item) === String(key));
         if (!message) return;
         const confirmed = typeof handlers.onConfirm === 'function'
             ? await handlers.onConfirm(t('dm.message_delete_confirm'))
             : globalThis.confirm?.(t('dm.message_delete_confirm'));
-        if (!confirmed || destroyed || !isCurrent()) return;
+        if (!confirmed || !surfaceVisible || destroyed || !isCurrent()) return;
         if (message._optimistic) {
             outbox.discard(message._requestId);
             closeMenu();
@@ -1579,7 +1598,7 @@ export function mountThread(host, {
     }
 
     function scheduleMarkRead() {
-        const canMark = () => isCurrent() && !destroyed && state.loaded && readMarkerVisible
+        const canMark = () => surfaceVisible && isCurrent() && !destroyed && state.loaded && readMarkerVisible
             && !isPendingDm(dmMeta, meId) && unreadCount > 0 && bottomGap() <= STICK_BOTTOM_PX
             && shouldMarkRead(prefs, { pageVisible: document.visibilityState !== 'hidden' });
         if (markingRead || readTimer || !canMark()) return;
@@ -1754,6 +1773,7 @@ export function mountThread(host, {
 
     // ---- delegated clicks inside thread ----------------------------------
     async function onThreadClick(event) {
+        if (destroyed || !surfaceVisible || !isCurrent()) { event.preventDefault(); event.stopPropagation(); return; }
         // スワイプ直後の click ではメニューやリンクを開かない。
         if (Date.now() < suppressClickUntil) {
             event.preventDefault();
@@ -2224,7 +2244,7 @@ export function mountThread(host, {
         const wantsFocus = editorWantsFocus;
         editorSetupPromise = loadMarkdownEditor().then(() => {
             if (destroyed || !input?.isConnected) return;
-            const hadFocus = wantsFocus && (document.activeElement === input || document.activeElement === document.body);
+            const hadFocus = surfaceVisible && wantsFocus && (document.activeElement === input || document.activeElement === document.body);
             const attached = attachMarkdownContentEditor(input) || input;
             if (attached !== input) {
                 input = attached;
@@ -2238,7 +2258,7 @@ export function mountThread(host, {
                 // 変換が元の pointerdown 処理の途中で起きると、続く既定動作で
                 // フォーカスが body に戻ることがあるため、直後に一度だけ取り戻す。
                 const restoreFocus = () => {
-                    if (destroyed || !input?.isConnected) return;
+                    if (destroyed || !surfaceVisible || !isCurrent() || !input?.isConnected) return;
                     if (document.activeElement === document.body) input.focus({ preventScroll: true });
                 };
                 window.setTimeout(restoreFocus, 0);
@@ -2391,7 +2411,7 @@ export function mountThread(host, {
         }
     }
 
-    const unsubscribeIncomingCall = subscribeIncomingCall(renderCallBanner);
+    const unsubscribeIncomingCall = embeddedInCall ? null : subscribeIncomingCall(renderCallBanner);
     const unsubscribeOutbox = outbox.subscribe(handleOutbox);
     void loadInitial();
 
@@ -2400,12 +2420,34 @@ export function mountThread(host, {
         updateRoomIdentity(room) {
             if (!room || String(room.id) !== threadDmId || destroyed) return;
             dmMeta = { ...dmMeta, ...dmRoomIdentityPatch(room) };
-            if (!state.loaded) return;
+            if (!state.loaded || embeddedInCall) return;
             const ident = identity();
             const { title, subtitle } = headerCopy();
             const avatar = resolveDmRoomAvatar(dmMeta, currentUser, getUser, ident);
             const peer = ident.kind === 'single' ? ident.otherUsers[0] : null;
             if (headerIdentitySignature !== JSON.stringify([title, subtitle, peer?.id, avatar])) renderHeader();
+        },
+        setVisible(show) {
+            const next = Boolean(show);
+            if (surfaceVisible === next || destroyed) return;
+            surfaceVisible = next;
+            if (!next) {
+                clearTimeout(readTimer);
+                readTimer = null;
+                stopTyping();
+                saveDraft();
+                closeMenu();
+                closePrivacySheet();
+                if (root.contains(document.activeElement) || headerEl?.contains(document.activeElement)) document.activeElement?.blur?.();
+                return;
+            }
+            if (readObserver) {
+                readMarkerVisible = false;
+                readObserver.unobserve(readMarker);
+                readObserver.observe(readMarker);
+            }
+            scheduleRender({ scrollBottom: stickBottom });
+            scheduleMarkRead();
         },
         setUnread(count) {
             unreadCount = Math.max(0, Number(count) || 0);
@@ -2435,14 +2477,14 @@ export function mountThread(host, {
                 refreshEvents.length = 0;
             }
         },
-        destroy() {
+        destroy({ allowNetworkCleanup = true } = {}) {
             if (destroyed) return;
             saveDraft();
             destroyed = true;
             lifetime.abort();
             callController?.abort();
             clearTimeout(callRefresh);
-            callBarObserver.disconnect();
+            callBarObserver?.disconnect();
             unmountCallBar();
             decryptQueue.length = 0;
             clearTimeout(draftTimer);
@@ -2451,7 +2493,7 @@ export function mountThread(host, {
             clearTimeout(searchTimer);
             clearTimeout(typingTimer);
             clearTimeout(typingIdleTimer);
-            stopTyping();
+            if (allowNetworkCleanup) stopTyping();
             readObserver?.disconnect();
             resizeObserver?.disconnect();
             document.removeEventListener('visibilitychange', onVisibility);

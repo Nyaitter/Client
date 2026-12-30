@@ -4,6 +4,16 @@ const changes = new EventTarget();
 let revision = 0;
 export const dmUnreadRevision = () => revision;
 
+export function applyThreadRead(targetDmId, nextCount) {
+    const counts = getDmUnreadCounts();
+    const previous = Number(counts.get(String(targetDmId)) || 0);
+    counts.set(String(targetDmId), nextCount);
+    const user = getCurrentUser();
+    if (user && previous !== nextCount) {
+        user.unreadDmTotal = Math.max(0, Number(user.unreadDmTotal || 0) - previous + nextCount);
+    }
+}
+
 // 一覧の unread_total はそのページ分、詳細の値は1室分。全体数には代入しない。
 export function unreadTotal() {
     const user = getCurrentUser();
@@ -36,7 +46,7 @@ export function applyDmUnreadEvent(event) {
 }
 
 // 部屋別の件数は一覧の表示中だけ照会する。同時に届いた更新は1回にまとめる。
-export function watchDmRoomCounts({ signal, isCurrent }, render) {
+export function watchDmRoomCounts({ signal, isCurrent, initial = false }, render) {
     let pending = false;
     const refresh = async () => {
         if (pending || !isCurrent()) return;
@@ -60,4 +70,5 @@ export function watchDmRoomCounts({ signal, isCurrent }, render) {
         }
     };
     changes.addEventListener('change', refresh, { signal });
+    if (initial) void refresh();
 }

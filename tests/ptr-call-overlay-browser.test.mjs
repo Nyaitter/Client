@@ -42,6 +42,11 @@ const me = {
 const peer = { id: 6, name: '風見 あおい', handle_id: 'aoi', scid: 'aoi', icon_data: '/avatars/blue.svg' };
 const third = { id: 7, name: 'みずき', icon_data: '/avatars/pink.svg' };
 const authors = { 1: me, 6: peer, 7: third };
+const demoPosts = [{ id: '1', type: 'user', userid: 6, content: '着きました。', created_at: '2026-12-27T11:24:00.000Z' }, { id: '2', type: 'user', userid: 1, content: 'こちらも到着。', created_at: '2026-12-27T11:25:00.000Z' }];
+const dmRequests = [];
+const socketMessages = [];
+let nextDmId = 3;
+let reactionVersion = 0;
 const group = { id: 'group', title: '', member: [1, 6, 7], icon_member_ids: [7, 6], host_id: 1, icon_data: null, is_accepted: true };
 const timelinePosts = [
     {
@@ -122,13 +127,43 @@ function handleApi(req, res, url) {
                 title: '週末の散歩',
                 member: [1, 6],
                 is_accepted: true,
-                post: [
-                    { id: '1', type: 'user', userid: 6, content: '着きました。', created_at: '2026-12-27T11:24:00.000Z' },
-                ],
+                post: demoPosts,
+                unread_count: 0,
             }],
             members: [me, peer],
         });
     }
+    if (path === '/dm/unread-counts') return json(res, { unread_by_dm: { demo: 0, group: 0 } });
+    if (path === '/dm/demo/read' || path === '/dm/demo/typing' || path.startsWith('/dm/demo/messages')) {
+        let body = '';
+        req.on('data', chunk => body += chunk);
+        req.on('end', () => {
+            const value = body ? JSON.parse(body) : {};
+            dmRequests.push({ method: req.method, path, value });
+            if (path.endsWith('/read')) return json(res, { unread_count: 0 });
+            if (path.endsWith('/typing')) return json(res, {});
+            if (path === '/dm/demo/messages' && req.method === 'POST') {
+                const message = { ...value.message, id: String(nextDmId++), userid: 1, type: 'user', created_at: new Date().toISOString(), request_id: value.request_id };
+                demoPosts.push(message);
+                return json(res, { message });
+            }
+            const id = path.split('/')[4];
+            const item = demoPosts.find(x => x.id === id);
+            if (!item) return json(res, {}, 404);
+            if (path.endsWith('/reactions')) {
+                item.reactions = req.method === 'DELETE' ? [] : [{ emoji: value.reaction, users: [1] }];
+                return json(res, { reactions: item.reactions, reaction_version: ++reactionVersion });
+            }
+            if (req.method === 'PATCH') {
+                Object.assign(item, value, { edited_at: new Date().toISOString() });
+                return json(res, { message: item });
+            }
+            return json(res, {});
+        });
+        return;
+    }
+    if (path === '/uploads/prepare') { req.resume(); return json(res, { id: 'fixture-file', key: 'attachments/1/fixture-file.txt' }); }
+    if (path === '/uploads/fixture-file') { req.resume(); return json(res, {}); }
     if (path === '/dm/keys/material') return json(res, {}, 410);
     if (path === '/calls/dm/demo') {
         return json(res, {
@@ -252,10 +287,13 @@ test('dragging the minimized call overlay does not trigger PTR', {
         if (url.origin === origin || url.protocol === 'data:' || url.protocol === 'blob:') return route.continue();
         return route.abort();
     });
+    let socket;
     await context.routeWebSocket(/\/realtime/, (ws) => {
+        socket = ws;
         ws.onMessage((raw) => {
             let msg;
             try { msg = JSON.parse(String(raw)); } catch { return; }
+            socketMessages.push(msg);
             if (msg.type === 'ping') {
                 ws.send(JSON.stringify({ type: 'pong' }));
             } else if (msg.type === 'call:join') {
@@ -331,6 +369,8 @@ test('dragging the minimized call overlay does not trigger PTR', {
     await listAvatar.waitFor({ state: 'visible' });
     assert.deepEqual(await getSources(listAvatar), ranked);
 
+    await page.evaluate(() => { location.hash = '#dm/demo'; });
+    await page.getByText('こちらも到着。', { exact: true }).waitFor({ timeout: 15000 });
     await page.evaluate(() => { location.hash = '#call/dm/demo'; });
     const joinButton = page.locator('[data-call-action="join-mic"]');
     await joinButton.waitFor({ state: 'visible', timeout: 15000 });
@@ -350,6 +390,93 @@ test('dragging the minimized call overlay does not trigger PTR', {
     await page.waitForSelector('[data-joined="true"]', { timeout: 15000 });
     await page.waitForFunction(() => window.__wakeLocks.requests === 1);
     assert.equal(await page.evaluate(() => window.__wakeLocks.releases), 0);
+    const chatToggle = page.locator('.mcs-dock [data-call-action="chat"]');
+    await chatToggle.click();
+    const callThread = page.locator('[data-call-dm-thread] .mcs-msg-thread');
+    await callThread.waitFor({ timeout: 15000 });
+    await callThread.getByText('着きました。', { exact: true }).waitFor();
+    await callThread.getByText('こちらも到着。', { exact: true }).waitFor();
+    assert.equal(await page.locator('.mcs-msg-thread').count(), 1);
+    assert.equal(await page.locator('[data-call-chat]').count(), 0);
+    const toolbar = page.locator('[data-call-dm-header]');
+    await toolbar.locator('[data-msg-action="toggle-search"]').click();
+    const search = callThread.locator('[data-role="search-input"]');
+    await search.fill('着きました');
+    await callThread.locator('[data-role="search-count"]').getByText('1/1').waitFor();
+    await callThread.locator('[data-msg-action="search-close"]').click();
+    await toolbar.locator('[data-msg-action="privacy"]').click();
+    const sheet = callThread.locator('[data-role="sheet"]');
+    await sheet.waitFor({ state: 'visible' });
+    const typingSetting = sheet.locator('[data-privacy-key="sendTyping"]');
+    const beforeTyping = await typingSetting.isChecked();
+    await typingSetting.evaluate(el => el.click());
+    assert.equal(await typingSetting.isChecked(), !beforeTyping);
+    await typingSetting.evaluate(el => el.click());
+    await sheet.locator('[data-msg-action="privacy-close"]').click();
+    await page.locator('.mcs-dock [data-call-action="more"]').click();
+    await page.locator('[data-call-more] [data-call-action="settings"]').click();
+    await appearance.selectOption('night');
+    await page.locator('[data-call-settings]:visible [data-call-action="close-settings"]').click();
+    assert.equal(await page.locator('.call-panel').getAttribute('data-appearance'), 'night');
+    assert.ok(await callThread.isVisible());
+    const placeholderInk = await callThread.locator('.markdown-editor-placeholder').evaluate(el => getComputedStyle(el).color);
+    const callMuted = await callThread.evaluate(el => { const probe = document.createElement('span'); probe.style.color = 'var(--call-muted)'; el.append(probe); const color = getComputedStyle(probe).color; probe.remove(); return color; });
+    assert.equal(placeholderInk, callMuted, 'night message editor uses call palette');
+
+    const message1 = callThread.locator('[data-key="1"]');
+    const message2 = callThread.locator('[data-key="2"]');
+
+    await message1.locator('[data-msg-action="menu"]').click();
+    const menu = callThread.locator('[data-role="menu"]');
+    await menu.waitFor({ state: 'visible' });
+    const bounds = await menu.evaluate(el => {
+        const r = el.getBoundingClientRect(), host = el.closest('.mcs-msg-thread').getBoundingClientRect();
+        return r.left >= host.left - 1 && r.right <= host.right + 1 && r.top >= host.top - 1 && r.bottom <= host.bottom + 1;
+    });
+    assert.equal(bounds, true, 'message menu remains within embedded conversation');
+    await menu.locator('[data-msg-action="reply"]').click();
+    const composerInput = callThread.locator('[data-role="input"]');
+    await composerInput.fill('通話から返信');
+    await callThread.locator('[data-role="send"]').click();
+    await page.waitForFunction(() => document.querySelector('[data-call-dm-thread] [data-key="3"]'));
+    assert.equal(dmRequests.find(r => r.method === 'POST' && r.path === '/dm/demo/messages')?.value.message.reply_to, '1');
+    assert.equal(demoPosts.at(-1).content, '通話から返信');
+
+    await message2.locator('[data-msg-action="menu"]').click();
+    await menu.locator('[data-msg-action="edit"]').click();
+    await message2.locator('[data-role="edit-input"]').fill('本文を編集した');
+    await message2.locator('[data-msg-action="edit-save"]').click();
+    await callThread.getByText('本文を編集した', { exact: true }).waitFor();
+    assert.equal(demoPosts[1].content, '本文を編集した');
+
+    await message1.locator('[data-msg-action="menu"]').click();
+    const reaction = menu.locator('[data-msg-action="reaction-toggle"]').first();
+    const emoji = await reaction.getAttribute('data-emoji');
+    await reaction.click();
+    await page.waitForFunction(() => document.querySelector('[data-call-dm-thread] [data-key="1"] .mcs-msg-reaction'));
+    assert.ok(dmRequests.some(r => r.path.endsWith('/1/reactions') && r.value.reaction === emoji));
+
+    await callThread.locator('[data-role="file-input"]').setInputFiles({ name: 'example.txt', mimeType: 'text/plain', buffer: Buffer.from('fixture attachment') });
+    await callThread.locator('[data-role="send"]').click();
+    await page.waitForFunction(() => document.querySelector('[data-call-dm-thread] [data-key="4"]'));
+    assert.equal(demoPosts.at(-1).attachments[0].id, 'attachments/1/fixture-file.txt');
+
+    // Closing the pane preserves its local draft and does not issue read or typing requests.
+    await composerInput.fill('保存される下書き');
+    await chatToggle.click();
+    await callThread.waitFor({ state: 'hidden' });
+    const readsBefore = dmRequests.filter(r => r.path.endsWith('/read')).length;
+    const activeTypingBefore = dmRequests.filter(r => r.path.endsWith('/typing') && r.value.active).length;
+    const message = { id: '5', type: 'user', userid: 6, content: '閉じている間の受信', created_at: new Date().toISOString() };
+    demoPosts.push(message);
+    socket.send(JSON.stringify({ type: 'dm_message', dm_id: 'demo', message, room_unread_count: 1 }));
+    await page.waitForTimeout(700);
+    assert.equal(dmRequests.filter(r => r.path.endsWith('/read')).length, readsBefore);
+    assert.equal(dmRequests.filter(r => r.path.endsWith('/typing') && r.value.active).length, activeTypingBefore);
+    await chatToggle.click();
+    await callThread.getByText('閉じている間の受信', { exact: true }).waitFor({ timeout: 10000 });
+    assert.equal(await composerInput.evaluate(el => el.value ?? el.textContent), '保存される下書き');
+    assert.equal(socketMessages.filter(m => m.type === 'call:chat').length, 0);
     await page.locator('[data-window-action="minimize"]').click();
     const bar = page.locator('.call-floating-bar');
     await bar.waitFor({ state: 'visible', timeout: 10000 });
@@ -358,6 +485,11 @@ test('dragging the minimized call overlay does not trigger PTR', {
     assert.equal(await callIcon.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(128, 224, 208)');
     assert.equal(await callIcon.locator('svg').evaluate(el => getComputedStyle(el).stroke), 'rgb(255, 255, 255)');
 
+    await page.evaluate(() => { location.hash = '#dm/demo'; });
+    await page.getByText('通話から返信', { exact: true }).waitFor({ timeout: 15000 });
+    await page.getByText('本文を編集した', { exact: true }).waitFor();
+    assert.equal(await page.locator('[data-call-dm-thread] .mcs-msg-thread').count(), 0);
+    assert.equal(await page.locator('.mcs-msg-thread [data-role="input"]').evaluate(el => el.value ?? el.textContent), '保存される下書き');
     await page.evaluate(() => { location.hash = '#'; });
     await page.waitForSelector('.post', { timeout: 10000 });
     await bar.waitFor({ state: 'visible', timeout: 10000 });

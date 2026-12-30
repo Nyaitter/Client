@@ -147,18 +147,19 @@ export function callMarkup(kind, info, user, canCapture, uid = '') {
                         ${isStage ? '<section class="mcs-listeners" data-call-listeners hidden></section>' : ''}
                     </div>
                 </div>
-                <section class="mcs-chat" aria-labelledby="mcs-chat-title${suffix}">
+                <section class="mcs-chat${isStage ? '' : ' mcs-call-messages'}" aria-labelledby="mcs-chat-title${suffix}">
                     <header>
-                        <h3 id="mcs-chat-title${suffix}">${isStage ? t('call.action_comment') : t('call.action_chat')}</h3>
+                        <h3 id="mcs-chat-title${suffix}">${isStage ? t('call.action_comment') : t('nav.dm')}</h3>
+                        ${isStage ? '' : '<div class="mcs-call-thread-toolbar" data-call-dm-header></div>'}
                         <button type="button" class="mcs-icon-button" data-call-action="chat" aria-label="${isStage ? t('callview.close_comments') : t('callview.close_chat')}">${ICONS.close}</button>
                     </header>
-                    <div class="mcs-chat-log" data-call-messages role="log" aria-live="polite" data-empty-text="${t('callview.chat_empty')}"></div>
+                    ${isStage ? `<div class="mcs-chat-log" data-call-messages role="log" aria-live="polite" data-empty-text="${t('callview.chat_empty')}"></div>
                     <button type="button" class="mcs-chat-latest" data-call-action="chat-latest" hidden>${t('call.latest')}</button>
                     <form class="mcs-chat-form" data-call-chat>
                         <label class="mcs-sr-only" for="call-message-input${suffix}">${isStage ? t('call.action_comment') : t('callview.message_label')}</label>
                         <input id="call-message-input${suffix}" name="message" maxlength="2000" placeholder="${isStage ? t('callview.comment_placeholder') : t('callview.message_placeholder')}" required disabled>
                         <button class="mcs-send" aria-label="${t('common.send')}" disabled>${ICONS.send}</button>
-                    </form>
+                    </form>` : '<div class="mcs-call-thread-host" data-call-dm-thread></div>'}
                 </section>
             </div>
         </div>
@@ -167,7 +168,7 @@ export function callMarkup(kind, info, user, canCapture, uid = '') {
                 <div class="mcs-footer-devices" data-call-device-target></div>
                 <div class="mcs-tools" data-call-publisher-tools hidden>${tool('share', ICONS.screenShare, t('callview.share_screen_label'), 'aria-pressed="false" hidden')}</div>
                 <div class="mcs-footer-actions">
-                    ${tool('chat', ICONS.reply, isStage ? t('call.action_comment') : t('call.action_chat'), 'aria-pressed="false"')}
+                    ${tool('chat', isStage ? ICONS.reply : ICONS.dm, isStage ? t('call.action_comment') : t('nav.dm'), 'aria-pressed="false"')}
                     ${tool('more', ICONS.more, t('call.more'), 'aria-expanded="false"')}
                     <div class="mcs-call-more" data-call-more hidden>
                         ${tool('listen', ICONS.listen, t('call.quiet'), 'aria-pressed="false"')}

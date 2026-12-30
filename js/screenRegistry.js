@@ -117,7 +117,7 @@ export function loadRouteStyles(name) {
         case 'call-stage':
             return Promise.all([loadStylesheet('stage'), loadStylesheet('call')]);
         case 'call-dm':
-            return loadStylesheet('call');
+            return Promise.all([loadStylesheet('call'), loadStylesheet('message')]);
         case 'dm':
             return loadStylesheet('message');
         case 'settings':

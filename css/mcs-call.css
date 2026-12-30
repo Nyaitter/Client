@@ -416,6 +416,7 @@ body[data-active-screen='call-screen'] #right-sidebar {
     flex: 1;
     min-height: 0;
 }
+.mcs-room[data-kind='dm'] { grid-template-columns: minmax(0, 1fr) minmax(320px, min(42%, 520px)); }
 .call-panel[data-chat-open='false'] .mcs-room { grid-template-columns: minmax(0, 1fr); }
 .call-panel[data-chat-open='false'] .mcs-chat { display: none; }
 .mcs-stage-area {
@@ -648,6 +649,14 @@ body[data-active-screen='call-screen'] #right-sidebar {
     border-left: 1px solid var(--mcs-border);
     background: var(--mcs-surface);
 }
+
+.mcs-call-messages { padding: 0 4px 4px; overflow: hidden; }
+.mcs-call-messages > header { flex-shrink: 0; gap: 4px; padding-inline: 4px; }
+.mcs-call-thread-toolbar { display: flex; flex: 1 1 0; align-items: center; justify-content: flex-end; min-width: 0; gap: 4px; }
+.mcs-call-thread-toolbar .mcs-msg-topbar-sub { min-width: 0; }
+.mcs-call-thread-host { display: flex; flex: 1 1 0; min-height: 0; min-width: 0; flex-direction: column; }
+.mcs-call-messages .mcs-msg-menu { position: absolute; max-width: calc(100% - 16px); max-height: calc(100% - 16px); overflow-y: auto; }
+#call-content > .call-panel[data-kind='dm'][data-chat-open='true'] { height: calc(100% - var(--call-message-keyboard-inset, 0px)); }
 
 .mcs-chat > header { display: flex; align-items: center; justify-content: space-between; min-height: 52px; }
 .mcs-chat h3 { margin: 0; font-size: var(--mcs-fs-md); font-weight: 600; }
@@ -1198,4 +1207,20 @@ body[data-incoming-call] .nyaitter-toast:not(.is-call),
 .call-panel[data-joined='true'][data-appearance='night'] .mcs-send:not(:disabled) {
     background: #62e1c5;
     color: var(--mcs-on-accent);
+}
+
+/* Embedded DM uses the call appearance for both MCS and NyaitterUI elements,
+   including the shared Markdown editor and privacy controls. */
+.call-panel[data-joined='true'][data-appearance='night'] .mcs-call-messages {
+    --text-color: var(--call-glass-text);
+    --secondary-text-color: var(--call-muted);
+    --nui-text: var(--call-glass-text);
+    --nui-muted: var(--call-muted);
+    --nui-bg: var(--call-surface);
+    --nui-surface: var(--call-surface);
+    --nui-border: var(--call-glass-edge);
+    --nui-accent: var(--call-accent);
+    --nui-glass: var(--call-glass);
+    --nui-glass-border: var(--call-glass-edge);
+    --nui-rim-top: var(--call-glass-edge);
 }

@@ -15,7 +15,7 @@ import {
 import { trackModalOpen, trackModalClose, trackModalForget } from './modalHistory.js';
 import { ensureConversationKey } from './dmCrypto.js';
 import { fetchDmRoomPage } from './dm.js';
-import { resolveDmRoomAvatar, renderDmRoomAvatar } from './mcs/message/roomAvatar.js';
+import { resolveDmRoomAvatar, renderDmRoomAvatar, publishDmRoomIdentity } from './mcs/message/roomAvatar.js';
 import { router } from '../router.js';
 
 async function fetchDmRoom(dmId) {
@@ -101,8 +101,7 @@ export async function openDmManageModal(dmId, onComplete = null) {
         }
         const avatar = resolveDmRoomAvatar({ ...dm, member: memberIds }, getCurrentUser(), getCachedUser);
         // Reuse this already-fetched identity in the open list/thread.
-        const messageScreen = await import('./mcs/message/screen.js');
-        messageScreen.syncDmRoomIdentity(dm);
+        publishDmRoomIdentity(dm);
 
         content.innerHTML = `
             <div class="dm-modal-body nui-modal-body">
