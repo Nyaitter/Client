@@ -947,9 +947,12 @@ export async function updateNavAndSidebars({ badgesOnly = false } = {}) {
     let inPlaceItems = null;
     if (navStructureKey === lastNavStructureKey) {
         const itemsByHref = new Map();
-        DOM.navMenuTop
-            .querySelectorAll('a.nav-item')
-            .forEach((el) => itemsByHref.set(el.getAttribute('href'), el));
+        const collect = root => root.querySelectorAll('a.nav-item')
+            .forEach(el => itemsByHref.set(el.getAttribute('href'), el));
+        collect(DOM.navMenuTop);
+        for (const [panel, home] of detachedPanelHomes) {
+            if (DOM.navMenuTop.contains(home.parent)) collect(panel);
+        }
         if (
             pcEntries.every((entry) => itemsByHref.has(navItemHref(entry.item)))
         ) {
@@ -979,6 +982,7 @@ export async function updateNavAndSidebars({ badgesOnly = false } = {}) {
         }
         if (badgesOnly && !activeChanged) return;
     } else {
+        restoreDetachedPanelsIn(DOM.navMenuTop);
         DOM.navLogo.innerHTML = `<a href="#" class="nav-logo-img">${renderNyaitterLogo('sidebar')}</a>`;
         DOM.navMenuTop.innerHTML = renderMenuMarkup(pcEntries);
         DOM.navMenuTop.dataset.mobileMenuMarkup = mobileMenuMarkup;
@@ -1028,7 +1032,9 @@ export async function updateNavAndSidebars({ badgesOnly = false } = {}) {
     );
     bindHoldableNav(DOM.navMenuTop);
 
-    scheduleNextFrame(setupSidebarOverflowMenu);
+    if (!DOM.navMenuTop.querySelector('.nav-overflow-menu.is-open')) {
+        scheduleNextFrame(setupSidebarOverflowMenu);
+    }
     // おすすめユーザーの取得は画面遷移を止めない。届いた時点で右側へ出す。
     void loadRightSidebar();
 }

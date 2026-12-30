@@ -1,4 +1,5 @@
 import { t } from './i18n.js';
+import { getCurrentUser } from '../state.js';
 import { escapeHTML } from '../utils/helpers.js';
 import {
     getMarkdownEditorSelectionSnapshot,
@@ -10,6 +11,8 @@ const TAG_CHAR = /[\p{L}\p{N}_-]/u;
 const QUERY_MAX = 48;
 const SEARCH_DEBOUNCE_MS = 150;
 const TRENDING_CACHE_MS = 60 * 1000;
+const SEARCH_CACHE_MS = 15 * 1000;
+const MAX_CACHED_QUERIES = 24;
 const SUGGEST_LIMIT = 10;
 
 // カーソル直前の # から始まる入力中の断片を返す。断片がないときは null。
@@ -49,6 +52,39 @@ function normalizeTagList(response, trending) {
     return tags;
 }
 
+let suggestionScope;
+
+function getSuggestionScope() {
+    const client = globalThis.NyaitterClientInstance;
+    const viewerId = getCurrentUser()?.id;
+    if (!suggestionScope || suggestionScope.client !== client || suggestionScope.viewerId !== viewerId) {
+        suggestionScope = { client, viewerId, cached: new Map(), pending: new Map() };
+    }
+    return suggestionScope;
+}
+
+function fetchItems(scope, query) {
+    const { client, cached, pending } = scope;
+    if (!client?.posts) return [];
+    const cachedItems = cached.get(query);
+    if (cachedItems && cachedItems.expiresAt > Date.now()) return cachedItems.items;
+    if (pending.has(query)) return pending.get(query);
+    cached.delete(query);
+
+    const request = (query
+        ? client.posts.searchHashtags({ query, limit: SUGGEST_LIMIT })
+        : client.posts.getTrendingHashtags({ limit: SUGGEST_LIMIT }))
+        .then(response => {
+            const items = normalizeTagList(response, !query);
+            cached.set(query, { items, expiresAt: Date.now() + (query ? SEARCH_CACHE_MS : TRENDING_CACHE_MS) });
+            if (cached.size > MAX_CACHED_QUERIES) cached.delete(cached.keys().next().value);
+            return items;
+        })
+        .finally(() => pending.delete(query));
+    pending.set(query, request);
+    return request;
+}
+
 export function setupHashtagSuggest(container) {
     if (!(container instanceof HTMLElement) || container._hashtagSuggest) {
         return container?._hashtagSuggest || null;
@@ -63,8 +99,7 @@ export function setupHashtagSuggest(container) {
         version: 0,
         timer: null,
         accepted: null,
-        trendingCache: null,
-        trendingCacheAt: 0,
+        scope: null,
     };
     container._hashtagSuggest = state;
 
@@ -109,12 +144,14 @@ export function setupHashtagSuggest(container) {
     }
 
     function setSelected(index) {
+        if (state.selected === index) return;
+        const previous = state.popup?.children[state.selected];
+        const current = state.popup?.children[index];
+        previous?.classList.remove('is-selected');
+        previous?.setAttribute('aria-selected', 'false');
+        current?.classList.add('is-selected');
+        current?.setAttribute('aria-selected', 'true');
         state.selected = index;
-        for (const item of state.popup?.querySelectorAll('.hashtag-suggest-item') || []) {
-            const selected = Number(item.dataset.hashtagIndex) === index;
-            item.classList.toggle('is-selected', selected);
-            item.setAttribute('aria-selected', String(selected));
-        }
     }
 
     function close() {
@@ -124,6 +161,7 @@ export function setupHashtagSuggest(container) {
         state.selected = -1;
         state.query = null;
         state.start = -1;
+        state.scope = null;
         if (state.timer) {
             clearTimeout(state.timer);
             state.timer = null;
@@ -142,24 +180,6 @@ export function setupHashtagSuggest(container) {
         popup.innerHTML = items.map((item, index) => `<button type="button" class="hashtag-suggest-item" role="option" aria-selected="false" data-hashtag-index="${index}"><span class="hashtag-suggest-tag">#${escapeHTML(item.tag)}</span>${item.trending ? `<span class="hashtag-suggest-label">${escapeHTML(t('explore.tab_trending'))}</span>` : ''}</button>`).join('');
         popup.hidden = false;
         state.open = true;
-    }
-
-    async function fetchItems(query) {
-        const client = globalThis.NyaitterClientInstance;
-        if (!client?.posts) return [];
-        if (!query) {
-            const now = Date.now();
-            if (state.trendingCache && now - state.trendingCacheAt < TRENDING_CACHE_MS) {
-                return state.trendingCache;
-            }
-            const response = await client.posts.getTrendingHashtags({ limit: SUGGEST_LIMIT });
-            const tags = normalizeTagList(response, true);
-            state.trendingCache = tags;
-            state.trendingCacheAt = now;
-            return tags;
-        }
-        const response = await client.posts.searchHashtags({ query, limit: SUGGEST_LIMIT });
-        return normalizeTagList(response, false);
     }
 
     function scheduleUpdate(immediate = false) {
@@ -188,17 +208,23 @@ export function setupHashtagSuggest(container) {
         }
         // Key and selection events can describe the same token. Keep its request,
         // options and keyboard selection until the actual token or caret changes.
-        if (found.start === state.start && found.query === state.query) return;
+        const scope = getSuggestionScope();
+        if (found.start === state.start && found.query === state.query && scope === state.scope) return;
         close();
         state.accepted = null;
         state.query = found.query;
         state.start = found.start;
+        state.scope = scope;
         const version = state.version;
         const run = async () => {
             try {
-                let items = await fetchItems(found.query);
+                if (scope !== getSuggestionScope()) {
+                    close();
+                    return;
+                }
+                let items = await fetchItems(scope, found.query);
                 if (version !== state.version) return;
-                if (!editor.isConnected || getEditor() !== editor) {
+                if (scope !== getSuggestionScope() || !editor.isConnected || getEditor() !== editor) {
                     close();
                     return;
                 }
@@ -207,7 +233,8 @@ export function setupHashtagSuggest(container) {
                 }
                 render(items);
             } catch (error) {
-                if (version === state.version) close();
+                if (version !== state.version) return;
+                close();
                 console.error('タグ候補の取得に失敗しました:', error);
             }
         };
@@ -225,6 +252,10 @@ export function setupHashtagSuggest(container) {
         const item = state.items[index];
         const editor = getEditor();
         if (!item || !editor) return;
+        if (state.scope !== getSuggestionScope()) {
+            close();
+            return;
+        }
         const value = getMarkdownEditorValue(editor);
         const snapshot = getMarkdownEditorSelectionSnapshot(editor);
         const found = findHashtagQuery(value, snapshot.start);
@@ -301,6 +332,9 @@ export function setupHashtagSuggest(container) {
             && (state.popup?.contains(target) || isEditorEventTarget(target))) return;
         close();
     }, true);
+    document.addEventListener('current-user-change', () => {
+        if (state.scope && state.scope !== getSuggestionScope()) close();
+    });
     document.addEventListener('selectionchange', () => {
         if (state.query === null) return;
         if (document.activeElement === getEditor()) scheduleUpdate(true);

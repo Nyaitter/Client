@@ -35,7 +35,19 @@ let lastRightSidebarLinksHTML = null;
 let lastRecommendationsHTML = null;
 let lastRecommendationsViewer = null;
 
+const sidebarHidden = window.matchMedia?.('(max-width: 880px)');
+sidebarHidden?.addEventListener?.('change', ({ matches }) => {
+    if (!matches) void loadRightSidebar();
+});
+
 export async function loadRightSidebar() {
+    const viewer = getCurrentUser()?.id ?? null;
+    if (viewer !== lastRecommendationsViewer) {
+        lastRecommendationsViewer = viewer;
+        lastRecommendationsHTML = null;
+        DOM.rightSidebar.recommendations?.replaceChildren();
+    }
+    if (sidebarHidden?.matches) return;
     if (DOM.rightSidebar.searchWidget) {
         // 検索画面では本文側の検索欄と重なるため、サイドバーの検索欄は出さない。
         // 出し分けが変わるときだけ作り直し、入力中の欄は壊さない。
@@ -60,12 +72,6 @@ export async function loadRightSidebar() {
         }
     }
 
-    const viewer = getCurrentUser()?.id ?? null;
-    if (viewer !== lastRecommendationsViewer) {
-        lastRecommendationsViewer = viewer;
-        lastRecommendationsHTML = null;
-        DOM.rightSidebar.recommendations?.replaceChildren();
-    }
     const data = await loadRecommendedUsers().catch(() => []);
     if (data === null || viewer !== (getCurrentUser()?.id ?? null)) return;
     const widgetLinks = globalThis.NyaitterClientConfig?.widgetLinks;
