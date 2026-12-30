@@ -88,12 +88,12 @@ async function openSound(page, mobile) {
     if (mobile) {
         const category = page.locator('[data-settings-panel="overview"] a[href="#settings/cat-notifications"]');
         if (await category.isVisible()) await category.click();
-        await page.locator('[data-settings-panel="cat-notifications"] a[href="#settings/sound"]').click();
+        await page.locator('[data-settings-panel="cat-notifications"] a[href="#settings/notifications"]').click();
     } else {
         const section = page.locator('.settings-menu-section[data-settings-category="cat-notifications"]');
         const header = section.locator('.settings-menu-category-button');
         if (await header.getAttribute('aria-expanded') !== 'true') await header.click();
-        await section.locator('a[href="#settings/sound"]').click();
+        await section.locator('a[href="#settings/notifications"]').click();
     }
     await page.locator('#settings-sound-root [data-sound-select="pack:mist"]').waitFor();
 }
@@ -125,7 +125,10 @@ for (const mobile of [true, false]) {
             await page.locator('#settings-back-btn').click();
             await page.locator('[data-settings-panel="cat-notifications"]').waitFor();
         } else {
-            await page.locator('.settings-group-list a[href="#settings/notifications"]').click();
+            const account = page.locator('.settings-menu-section[data-settings-category="cat-account"]');
+            const accountHeader = account.locator('.settings-menu-category-button');
+            if (await accountHeader.getAttribute('aria-expanded') !== 'true') await accountHeader.click();
+            await account.locator('a[href="#settings/profile"]').click();
             await page.waitForTimeout(400);
         }
         await openSound(page, mobile);

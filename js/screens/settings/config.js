@@ -13,31 +13,20 @@ function groupDetails(key) {
 
 export const SETTINGS_GROUP_DETAILS = Object.freeze({
     overview: groupDetails('overview'),
+    profile: groupDetails('profile'),
     account: groupDetails('account'),
     status: groupDetails('status'),
     'status-factors': groupDetails('status-factors'),
-    editor: groupDetails('editor'),
-    filters: groupDetails('filters'),
-    presence: groupDetails('presence'),
-    verification: groupDetails('verification'),
-    dm: groupDetails('dm'),
     login: groupDetails('login'),
-    sessions: groupDetails('sessions'),
-    usage: groupDetails('usage'),
-    datasaver: groupDetails('datasaver'),
-    profile: groupDetails('profile'),
-    home: groupDetails('home'),
-    menu: groupDetails('menu'),
     privacy: groupDetails('privacy'),
     ui: groupDetails('ui'),
+    home: groupDetails('home'),
+    editor: groupDetails('editor'),
     messages: groupDetails('messages'),
     notifications: groupDetails('notifications'),
-    sound: groupDetails('sound'),
+    usage: groupDetails('usage'),
     storage: groupDetails('storage'),
-    apps: groupDetails('apps'),
-    api: groupDetails('api'),
-    imposter: groupDetails('imposter'),
-    resources: groupDetails('resources'),
+    developer: groupDetails('developer'),
     client: groupDetails('client'),
 });
 
@@ -54,12 +43,11 @@ function categoryDetails(key) {
 
 // 大分類キー、カバーアイコン、中分類（キーとアイコン）の並び。
 export const SETTINGS_CATEGORIES = Object.freeze([
-    Object.freeze({ key: 'cat-profile', name: 'profile', icon: 'profile', groups: Object.freeze([['profile', 'profile'], ['presence', 'presence'], ['status', 'status'], ['verification', 'verify']]) }),
-    Object.freeze({ key: 'cat-privacy', name: 'privacy', icon: 'shieldLock', groups: Object.freeze([['privacy', 'shieldLock'], ['dm', 'dm'], ['login', 'key'], ['sessions', 'shield'], ['account', 'profile']]) }),
-    Object.freeze({ key: 'cat-display', name: 'display', icon: 'sliders', groups: Object.freeze([['ui', 'stars'], ['home', 'home_outline'], ['menu', 'more'], ['editor', 'post'], ['messages', 'dm']]) }),
-    Object.freeze({ key: 'cat-notifications', name: 'notifications', icon: 'notifications', groups: Object.freeze([['notifications', 'notifications'], ['sound', 'notifications'], ['filters', 'search']]) }),
-    Object.freeze({ key: 'cat-data', name: 'data', icon: 'activity', groups: Object.freeze([['usage', 'activity'], ['datasaver', 'download'], ['storage', 'post']]) }),
-    Object.freeze({ key: 'cat-manage', name: 'manage', icon: 'globe', groups: Object.freeze([['apps', 'globe'], ['imposter', 'imposter'], ['api', 'bot'], ['client', 'client'], ['resources', 'globe']]) }),
+    Object.freeze({ key: 'cat-account', name: 'account', icon: 'profile', groups: Object.freeze([['profile', 'profile'], ['account', 'exit'], ['status', 'status']]) }),
+    Object.freeze({ key: 'cat-privacy', name: 'privacy', icon: 'shieldLock', groups: Object.freeze([['login', 'key'], ['privacy', 'shieldLock']]) }),
+    Object.freeze({ key: 'cat-display', name: 'display', icon: 'sliders', groups: Object.freeze([['ui', 'stars'], ['home', 'home_outline'], ['editor', 'post']]) }),
+    Object.freeze({ key: 'cat-notifications', name: 'notifications', icon: 'notifications', groups: Object.freeze([['messages', 'dm'], ['notifications', 'notifications']]) }),
+    Object.freeze({ key: 'cat-data', name: 'data', icon: 'activity', groups: Object.freeze([['usage', 'activity'], ['storage', 'post'], ['developer', 'globe'], ['client', 'client']]) }),
 ]);
 
 export const SETTINGS_CATEGORY_DETAILS = Object.freeze(Object.fromEntries(

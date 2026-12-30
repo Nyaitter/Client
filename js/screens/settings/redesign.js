@@ -25,35 +25,13 @@ export function rebuildSettings(root) {
     root.classList.add('settings-redesigned');
     const form = root.querySelector('#settings-form');
     const panel = key => form.querySelector(`[data-settings-panel="${key}"]`);
-    for (const key of ['overview', 'account', 'status', 'status-factors', 'filters', 'presence', 'verification', 'dm', 'login', 'sessions', 'usage', 'datasaver', ...SETTINGS_CATEGORIES.map(category => category.key)]) {
+    for (const key of ['overview', 'status-factors', ...SETTINGS_CATEGORIES.map(category => category.key)]) {
         const section = document.createElement('section');
         section.className = 'settings-group-panel';
         section.dataset.settingsPanel = key;
         section.hidden = true;
         form.append(section);
     }
-    const move = (selector, group) => {
-        const node = form.querySelector(selector);
-        if (node) panel(group).append(node);
-    };
-    move('.settings-presence', 'presence');
-    move('.settings-verification-application', 'verification');
-    move('.settings-rank-display', 'status');
-    const displayRanksNode = form.querySelector('#settings-display-ranks');
-    if (displayRanksNode) panel('status').append(displayRanksNode);
-    move('.settings-dm-privacy', 'dm');
-    move('.settings-dm-key-code', 'dm');
-    move('.settings-login-security', 'login');
-    move('.settings-auth-providers', 'login');
-    move('.settings-device-login', 'login');
-    move('.settings-sessions', 'sessions');
-    move('.settings-blocked-ips', 'sessions');
-    move('.settings-danger-zone', 'account');
-    move('.settings-ng-words', 'filters');
-    move('.settings-muted-users', 'filters');
-    move('.settings-blocked-users', 'filters');
-    move('.settings-community-notes', 'filters');
-    move('.settings-data-saver', 'datasaver');
     const usage = document.createElement('section');
     usage.className = 'settings-network-usage nui-section';
     usage.dataset.nui = 'section';
@@ -64,7 +42,7 @@ export function rebuildSettings(root) {
         <p data-usage="coverage" class="settings-help-text nui-help-text" role="status"></p>
         <p class="settings-help-text nui-help-text">${t('usage.method_note')}</p>
         <button type="button" class="settings-secondary-button nui-button-secondary" id="settings-reset-network-usage" ${isDataSaverEnabled() ? 'disabled aria-disabled="true" style="opacity:0.5;cursor:not-allowed;"' : ''}>${t('settings.usage.reset')}</button>`;
-    panel('usage').append(usage);
+    panel('usage').prepend(usage);
     const dangerZone = form.querySelector('.settings-danger-zone');
     if (dangerZone) {
         const advanced = document.createElement('details');

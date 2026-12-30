@@ -428,19 +428,7 @@ export async function showSettingsScreen(hash, showScreenFn) {
 
     document.getElementById('settings-screen').innerHTML = `
         <div class="settings-layout nui-split" data-nui="split">
-            <nav class="settings-group-list nui-nav" aria-label="${t('settings.nav.group_label')}" data-nui="nav">
-                <a href="#settings/profile" class="settings-group-button nui-nav-item" data-nui="nav-item" data-settings-group="profile">${t('nav.profile')}</a>
-                <a href="#settings/home" class="settings-group-button nui-nav-item" data-nui="nav-item" data-settings-group="home">${t('nav.home')}</a>
-                <a href="#settings/privacy" class="settings-group-button nui-nav-item" data-nui="nav-item" data-settings-group="privacy">${t('settings.nav.privacy')}</a>
-                <a href="#settings/ui" class="settings-group-button nui-nav-item" data-nui="nav-item" data-settings-group="ui">${t('settings.ui.font_title')}</a>
-                <a href="#settings/notifications" class="settings-group-button nui-nav-item" data-nui="nav-item" data-settings-group="notifications">${t('nav.notifications')}</a>
-                <a href="#settings/sound" class="settings-group-button nui-nav-item" data-nui="nav-item" data-settings-group="sound">${t('settings.group.sound.title')}</a>
-                <a href="#settings/storage" class="settings-group-button nui-nav-item" data-nui="nav-item" data-settings-group="storage">${t('settings.group.storage.title')}</a>
-                <a href="#settings/apps" class="settings-group-button nui-nav-item" data-nui="nav-item" data-settings-group="apps">${t('settings.group.apps.title')}</a>
-                <a href="#settings/api" class="settings-group-button nui-nav-item" data-nui="nav-item" data-settings-group="api">API / Bot</a>
-                <a href="#settings/imposter" class="settings-group-button nui-nav-item" data-nui="nav-item" data-settings-group="imposter">${t('settings.group.imposter.title')}</a>
-                <a href="#settings/resources" class="settings-group-button nui-nav-item" data-nui="nav-item" data-settings-group="resources">${t('settings.group.resources.title')}</a>
-            </nav>
+            <nav class="settings-group-list nui-nav" aria-label="${t('settings.nav.group_label')}" data-nui="nav"></nav>
             <form id="settings-form" class="settings-detail nui-form" data-nui="form">
                 <div class="settings-detail-heading nui-section-heading">
                     <div class="settings-heading-row">
@@ -448,58 +436,7 @@ export async function showSettingsScreen(hash, showScreenFn) {
                         <h3 id="settings-group-title" class="nui-section-title">${t('nav.profile')}</h3>
                     </div>
                 </div>
-                <section class="nui-section settings-group-panel" data-settings-panel="home" hidden>
-                    <div class="home-tabs-customizer">
-                        <div class="home-tabs-section nui-card" data-nui="card">
-                            <h4 class="home-tabs-section-title nui-section-title">${t('settings.home_tabs.tabs')}</h4>
-                            <p class="settings-help-text nui-help-text">${t('settings.home_tabs.groups_hint')}</p>
-                            <div id="home-tabs-list" class="home-tabs-list nui-list" data-nui="list"></div>
-                        </div>
-
-                        <div class="home-tabs-section nui-card" data-nui="card">
-                            <h4 class="home-tabs-section-title nui-section-title">${t('settings.home_tabs.groups')}</h4>
-                            <p class="settings-help-text nui-help-text">${t('settings.home_tabs.groups_hint')}</p>
-                            <div id="home-group-tabs-list" class="home-tabs-list nui-list" data-nui="list"></div>
-                        </div>
-
-                        <div class="home-tabs-section nui-card" data-nui="card">
-                            <h4 class="home-tabs-section-title nui-section-title">${t('settings.home_tabs.lists')}</h4>
-                            <p class="settings-help-text nui-help-text">${t('settings.home_tabs.lists_hint')}</p>
-                            <div id="home-list-tabs-list" class="home-tabs-list nui-list" data-nui="list"></div>
-                        </div>
-                        <button type="button" id="reset-home-tabs-btn" class="settings-secondary-button nui-button-secondary" style="align-self: flex-start;">${t('settings.menu.reset_order')}</button>
-                    </div>
-                </section>
-                <section class="nui-section settings-group-panel" data-settings-panel="menu" hidden>
-                    <div class="side-menu-outlet-tabs nui-tabs" role="tablist" aria-label="${t('settings.menu.kind_label')}" data-nui="tabs">
-                        <button type="button" role="tab" id="side-menu-tab-pc" class="side-menu-outlet-tab nui-tab" data-outlet="pc" aria-selected="true" aria-controls="side-menu-pc-bar side-menu-pc-more">${t('settings.menu.pc_tablet')}</button>
-                        <button type="button" role="tab" id="side-menu-tab-mobile" class="side-menu-outlet-tab nui-tab" data-outlet="mobile" aria-selected="false" tabindex="-1" aria-controls="side-menu-mobile-bar side-menu-mobile-more">${t('settings.menu.mobile_bar')}</button>
-                    </div>
-                    <div class="side-menu-customizer">
-                        <div class="side-menu-zone nui-section" id="side-menu-pc-bar" data-outlet="pc" data-zone="bar">
-                            <h4 class="side-menu-zone-title nui-section-title">${t('settings.menu.show_in_bar')}</h4>
-                            <p class="settings-help-text nui-help-text">${t('settings.menu.order_hint_menu')}</p>
-                            <div class="side-menu-list nui-list" data-nui="list" data-zone="bar" data-empty-text="${t('settings.menu.bar_empty')}"></div>
-                        </div>
-                        <div class="side-menu-zone nui-section" id="side-menu-pc-more" data-outlet="pc" data-zone="more">
-                            <h4 class="side-menu-zone-title nui-section-title">${t('settings.menu.move_to_more')}</h4>
-                            <p class="settings-help-text nui-help-text">${t('settings.menu.moved_hint_menu')}</p>
-                            <div class="side-menu-list nui-list" data-nui="list" data-zone="more" data-empty-text="${t('settings.menu.more_empty')}"></div>
-                        </div>
-                        <div class="side-menu-zone nui-section" id="side-menu-mobile-bar" data-outlet="mobile" data-zone="bar" hidden>
-                            <h4 class="side-menu-zone-title nui-section-title">${t('settings.menu.show_in_bar')}</h4>
-                            <p class="settings-help-text nui-help-text">${t('settings.menu.order_hint_bar')}</p>
-                            <div class="side-menu-list nui-list" data-nui="list" data-zone="bar" data-empty-text="${t('settings.menu.bar_empty')}"></div>
-                        </div>
-                        <div class="side-menu-zone nui-section" id="side-menu-mobile-more" data-outlet="mobile" data-zone="more" hidden>
-                            <h4 class="side-menu-zone-title nui-section-title">${t('settings.menu.move_to_more')}</h4>
-                            <p class="settings-help-text nui-help-text">${t('settings.menu.moved_hint_drawer')}</p>
-                            <div class="side-menu-list nui-list" data-nui="list" data-zone="more" data-empty-text="${t('settings.menu.more_empty')}"></div>
-                        </div>
-                        <button type="button" id="side-menu-reset-btn" class="settings-secondary-button nui-button-secondary" style="align-self: flex-start;">${t('settings.menu.reset_order')}</button>
-                    </div>
-                </section>
-                <section class="nui-section settings-group-panel" data-settings-panel="profile">
+                <section class="nui-section settings-group-panel" data-settings-panel="profile" hidden>
                     <div class="profile-hero profile-edit-hero nui-card" data-nui="card">
                         <div id="setting-header-preview" class="profile-banner setting-header-preview ${getUserHeaderImageUrl(getCurrentUser()) ? '' : 'is-empty'}" title="${t('settings.profile.click_to_select')}">
                             ${getUserHeaderImageUrl(getCurrentUser()) ? `<img src="${escapeHTML(getUserHeaderImageUrl(getCurrentUser()))}" alt="${t('settings.profile.header_preview')}">` : '<span>' + t('settings.profile.header_select') + '</span>'}
@@ -540,51 +477,23 @@ export async function showSettingsScreen(hash, showScreenFn) {
                         <input type="text" id="setting-presence-text" class="nui-input" data-server-input-limit="presence_text_length" value="${escapeHTML(getCurrentUser().settings?.presence_text || '')}">
                     </fieldset>
                 </section>
-                <section class="nui-section settings-group-panel" data-settings-panel="privacy" hidden>
-                    <fieldset class="nui-card"><legend>${t('settings.profile.visibility')}</legend>
-                        <label><input type="checkbox" id="setting-show-like" ${getCurrentUser().settings?.show_like ? 'checked' : ''}> ${t('settings.profile.show_like')}</label>
-                        <label><input type="checkbox" id="setting-show-follow" ${getCurrentUser().settings?.show_follow ? 'checked' : ''}> ${t('settings.profile.show_follow')}</label>
-                        <label><input type="checkbox" id="setting-show-follower" ${(getCurrentUser().settings?.show_follower ?? true) ? 'checked' : ''}> ${t('settings.profile.show_follower')}</label>
-                        <label><input type="checkbox" id="setting-show-star" ${getCurrentUser().settings?.show_star ? 'checked' : ''}> ${t('settings.profile.show_star')}</label>
-                                                <label><input type="checkbox" id="setting-lock" ${getCurrentUser().settings?.lock ? 'checked' : ''}> ${t('settings.profile.lock')}</label>
+                <section class="nui-section settings-group-panel" data-settings-panel="account" hidden>
+                    <div class="settings-danger-zone nui-card nui-danger-card" data-nui="card"></div>
+                </section>
+                <section class="nui-section settings-group-panel" data-settings-panel="status" hidden>
+                    <fieldset class="nui-card settings-rank-display"><legend>${t('settings.rank')}</legend>
+                        <label><input type="checkbox" id="setting-show-ranks" ${getCurrentUser().settings?.show_ranks !== false ? 'checked' : ''}> ${t('settings.show_ranks')}</label>
+                        <p class="settings-help-text nui-help-text">${t('settings.show_ranks.help')}</p>
+                    </fieldset>
                         <div id="settings-display-ranks" hidden></div>
-                    </fieldset>
-                    <fieldset class="nui-card settings-ng-words"><legend>${t('settings.privacy.mute_filter')}</legend>
-                        <label for="setting-ng-words">${t('settings.privacy.ng_words')}</label>
-                        <textarea id="setting-ng-words" class="nui-input" placeholder="${t('settings.privacy.ng_words_placeholder')}">${escapeHTML(Array.isArray(getCurrentUser().settings?.ng_words) ? getCurrentUser().settings.ng_words.join('\n') : (getCurrentUser().settings?.ng_words || ''))}</textarea>
-                        <p class="settings-help-text nui-help-text">${t('settings.privacy.ng_words_hint')}</p>
-                    </fieldset>
-                    <section class="nui-section settings-muted-users" aria-labelledby="settings-muted-users-title">
-                        <h4 class="nui-section-title" id="settings-muted-users-title">${t('settings.privacy.muted_users')}</h4>
-                        <div id="settings-muted-users-list" class="settings-sessions-list nui-list nui-list--flush" aria-live="polite"></div>
+                    <section class="nui-section settings-verification-application" aria-labelledby="settings-verification-title">
+                        <h4 class="nui-section-title" id="settings-verification-title">${t('settings.verification.title')}</h4>
+                        <p class="settings-help-text nui-help-text">${t('settings.verification.description')}</p>
+                        <button type="button" id="open-verification-application-btn" class="settings-bot-secondary-button nui-button-secondary" ${getCurrentUser().verify ? 'disabled' : ''}>${getCurrentUser().verify ? t('settings.verification.verified') : t('settings.verification.apply_title')}</button>
+                        <p id="verification-application-status" class="settings-help-text nui-help-text hidden" role="status"></p>
                     </section>
-                    <section class="nui-section settings-blocked-users" aria-labelledby="settings-blocked-users-title">
-                        <h4 class="nui-section-title" id="settings-blocked-users-title">${t('settings.privacy.blocked_users')}</h4>
-                        <div id="settings-blocked-users-list" class="settings-sessions-list nui-list nui-list--flush" aria-live="polite"></div>
-                    </section>
-                    <fieldset class="nui-card settings-dm-privacy"><legend>${t('settings.privacy.dm')}</legend>
-                        <label for="setting-dm-invitation">${t('settings.apps.scope.dm_invite')}</label>
-                        <select id="setting-dm-invitation" class="settings-select nui-input">
-                            <option value="always" ${(getCurrentUser().settings?.dm_invitation === 'always' || getCurrentUser().settings?.dm_invitation === 'allow') ? 'selected' : ''}>${t('settings.privacy.dm_always_allow')}</option>
-                            <option value="require_approval" ${(getCurrentUser().settings?.dm_invitation === 'require_approval' || !getCurrentUser().settings?.dm_invitation || getCurrentUser().settings?.dm_invitation === 'approval') ? 'selected' : ''}>${t('settings.privacy.dm_require_approval')}</option>
-                            <option value="deny" ${(getCurrentUser().settings?.dm_invitation === 'deny' || getCurrentUser().settings?.dm_invitation === 'reject') ? 'selected' : ''}>${t('settings.privacy.dm_always_reject')}</option>
-                        </select>
-                        <p class="settings-help-text nui-help-text">${t('settings.privacy.dm_invitation_hint')}</p>
-                        <label for="setting-dm-realtime-send">${t('settings.dm.realtime_send')}</label>
-                        <select id="setting-dm-realtime-send" class="settings-select nui-input" aria-describedby="setting-dm-realtime-hint">
-                            <option value="content">${t('settings.dm.realtime_send_content')}</option>
-                            <option value="typing">${t('settings.dm.realtime_send_typing')}</option>
-                            <option value="none">${t('settings.dm.realtime_send_none')}</option>
-                        </select>
-                        <p id="setting-dm-realtime-hint" class="settings-help-text nui-help-text">${t('settings.dm.realtime_send_hint')}</p>
-                    </fieldset>
-                    <fieldset class="nui-card settings-dm-key-code"><legend>${t('settings.dm_key_code.title')}</legend>
-                        <button type="button" id="setting-dm-key-code-change-btn" class="settings-bot-secondary-button nui-button-secondary">${t('settings.dm_key_code.change')}</button>
-                        <button type="button" id="setting-dm-key-code-reset-btn" class="settings-bot-secondary-button nui-button-secondary">${t('settings.dm_key_code.reset')}</button>
-                    </fieldset>
-                    <fieldset class="nui-card settings-message-privacy"><legend>${t('mcsmsg.privacy.title')}</legend>
-                        <div id="settings-message-privacy" data-message-settings="privacy"></div>
-                    </fieldset>
+                </section>
+                <section class="nui-section settings-group-panel" data-settings-panel="login" hidden>
                     ${Boolean(getCurrentUser()?.is_imposter || getCurrentUser()?.auth_provider === 'imposter' || getCurrentUser()?.settings?.imposter?.parent_id) ? '' : `
                     <fieldset class="nui-card settings-login-security"><legend>${t('settings.security.login_safety')}</legend>
                         <label><input type="checkbox" id="setting-reject-unknown-login" ${(getCurrentUser().settings?.reject_unknown_login ?? false) ? 'checked' : ''}> ${t('settings.security.reject_unknown_location')}</label>
@@ -602,14 +511,6 @@ export async function showSettingsScreen(hash, showScreenFn) {
                         <input type="text" id="setting-device-login-code" class="nui-input" maxlength="16" autocomplete="off">
                         <button type="button" id="setting-device-login-check-btn" class="settings-bot-secondary-button nui-button-secondary">${t('settings.device_login.check')}</button>
                     </section>
-                    `}
-                    <section class="nui-section settings-verification-application" aria-labelledby="settings-verification-title">
-                        <h4 class="nui-section-title" id="settings-verification-title">${t('settings.verification.title')}</h4>
-                        <p class="settings-help-text nui-help-text">${t('settings.verification.description')}</p>
-                        <button type="button" id="open-verification-application-btn" class="settings-bot-secondary-button nui-button-secondary" ${getCurrentUser().verify ? 'disabled' : ''}>${getCurrentUser().verify ? t('settings.verification.verified') : t('settings.verification.apply_title')}</button>
-                        <p id="verification-application-status" class="settings-help-text nui-help-text hidden" role="status"></p>
-                    </section>
-                    ${Boolean(getCurrentUser()?.is_imposter || getCurrentUser()?.auth_provider === 'imposter' || getCurrentUser()?.settings?.imposter?.parent_id) ? '' : `
                     <section class="nui-section settings-sessions" aria-labelledby="settings-sessions-title">
                         <h4 class="nui-section-title" id="settings-sessions-title">${t('settings.sessions.session')}</h4>
                         <p class="settings-help-text nui-help-text">${t('settings.sessions.description')}</p>
@@ -621,33 +522,32 @@ export async function showSettingsScreen(hash, showScreenFn) {
                         <div id="settings-blocked-ips-list" class="settings-sessions-list nui-list nui-list--flush" aria-live="polite"></div>
                     </section>
                     `}
-                    <div class="settings-danger-zone nui-card nui-danger-card" data-nui="card"></div>
                 </section>
-                <section class="nui-section settings-group-panel" data-settings-panel="editor" hidden>
-                    <label for="setting-content-editor">${t('settings.content_editor')}</label>
-                    <select id="setting-content-editor" class="settings-select nui-input">
-                        <option value="textarea">${t('settings.content_editor.simple')}</option>
-                        <option value="nyaitter">${t('settings.content_editor.nyaitter_full')}</option>
-                    </select>
-                    <p class="settings-help-text nui-help-text">${t('settings.content_editor.help_redesign')}</p>
-                    <label for="setting-post-timestamp-format">${t('settings.post_timestamp')}</label>
-                    <select id="setting-post-timestamp-format" class="settings-select nui-input">
-                        <option value="relative">${t('settings.timestamp.elapsed')}</option>
-                        <option value="relative_detailed">${t('settings.timestamp.elapsed_detailed')}</option>
-                        <option value="absolute_24">${t('settings.timestamp.datetime24')}</option>
-                        <option value="absolute_12">${t('settings.timestamp.datetime12')}</option>
-                    </select>
-                    <p class="settings-help-text nui-help-text">${t('settings.timestamp.help')}</p>
-                    <label for="setting-large-post-display">${t('settings.large_post_display')}</label>
-                    <select id="setting-large-post-display" class="settings-select nui-input">
-                        <option value="clamp">${t('settings.large_post_display_clamp')}</option>
-                        <option value="shrink">${t('settings.large_post_display_shrink')}</option>
-                    </select>
-                    <label for="setting-post-action-layout">${t('settings.post_action_layout')}</label>
-                    <select id="setting-post-action-layout" class="settings-select nui-input">
-                        <option value="standard">${t('settings.post_action_layout_standard')}</option>
-                        <option value="legacy">${t('settings.post_action_layout_legacy')}</option>
-                    </select>
+                <section class="nui-section settings-group-panel" data-settings-panel="privacy" hidden>
+                    <fieldset class="nui-card"><legend>${t('settings.profile.visibility')}</legend>
+                        <label><input type="checkbox" id="setting-show-like" ${getCurrentUser().settings?.show_like ? 'checked' : ''}> ${t('settings.profile.show_like')}</label>
+                        <label><input type="checkbox" id="setting-show-follow" ${getCurrentUser().settings?.show_follow ? 'checked' : ''}> ${t('settings.profile.show_follow')}</label>
+                        <label><input type="checkbox" id="setting-show-follower" ${(getCurrentUser().settings?.show_follower ?? true) ? 'checked' : ''}> ${t('settings.profile.show_follower')}</label>
+                        <label><input type="checkbox" id="setting-show-star" ${getCurrentUser().settings?.show_star ? 'checked' : ''}> ${t('settings.profile.show_star')}</label>
+                                                <label><input type="checkbox" id="setting-lock" ${getCurrentUser().settings?.lock ? 'checked' : ''}> ${t('settings.profile.lock')}</label>
+                    </fieldset>
+                    <section class="nui-section settings-muted-users" aria-labelledby="settings-muted-users-title">
+                        <h4 class="nui-section-title" id="settings-muted-users-title">${t('settings.privacy.muted_users')}</h4>
+                        <div id="settings-muted-users-list" class="settings-sessions-list nui-list nui-list--flush" aria-live="polite"></div>
+                    </section>
+                    <section class="nui-section settings-blocked-users" aria-labelledby="settings-blocked-users-title">
+                        <h4 class="nui-section-title" id="settings-blocked-users-title">${t('settings.privacy.blocked_users')}</h4>
+                        <div id="settings-blocked-users-list" class="settings-sessions-list nui-list nui-list--flush" aria-live="polite"></div>
+                    </section>
+                    <fieldset class="nui-card settings-ng-words"><legend>${t('settings.privacy.mute_filter')}</legend>
+                        <label for="setting-ng-words">${t('settings.privacy.ng_words')}</label>
+                        <textarea id="setting-ng-words" class="nui-input" placeholder="${t('settings.privacy.ng_words_placeholder')}">${escapeHTML(Array.isArray(getCurrentUser().settings?.ng_words) ? getCurrentUser().settings.ng_words.join('\n') : (getCurrentUser().settings?.ng_words || ''))}</textarea>
+                        <p class="settings-help-text nui-help-text">${t('settings.privacy.ng_words_hint')}</p>
+                    </fieldset>
+                    <fieldset class="nui-card settings-community-notes"><legend>${t('settings.community_notes')}</legend>
+                        <label><input type="checkbox" id="setting-show-community-notes" ${getCurrentUser().settings?.show_community_notes !== false ? 'checked' : ''}> ${t('settings.show_community_notes')}</label>
+                        <p class="settings-help-text nui-help-text">${t('settings.community_notes.help')}</p>
+                    </fieldset>
                 </section>
                 <section class="nui-section settings-group-panel" data-settings-panel="ui" hidden>
                     <label for="setting-emoji-kind">${t('settings.emoji_font')}</label>
@@ -656,20 +556,8 @@ export async function showSettingsScreen(hash, showScreenFn) {
                         <option value="emojione">Emoji One</option>
                         <option value="default">${t('settings.emoji.default')}</option>
                     </select>
-                    <fieldset class="nui-card settings-data-saver"><legend>${t('settings.data_usage')}</legend>
-                        <label><input type="checkbox" id="setting-data-saver" ${getCurrentUser().settings?.data_saver ? 'checked' : ''}> ${t('settings.data_saver')}</label>
-                        <p class="settings-help-text nui-help-text">${t('settings.data_saver.help')}</p>
-                    </fieldset>
                     <fieldset class="nui-card settings-auto-translate"><legend>${t('settings.translation')}</legend>
                         <label><input type="checkbox" id="setting-auto-translate" ${getCurrentUser().settings?.auto_translate !== false ? 'checked' : ''}> ${t('settings.auto_translate')}</label>
-                    </fieldset>
-                    <fieldset class="nui-card settings-community-notes"><legend>${t('settings.community_notes')}</legend>
-                        <label><input type="checkbox" id="setting-show-community-notes" ${getCurrentUser().settings?.show_community_notes !== false ? 'checked' : ''}> ${t('settings.show_community_notes')}</label>
-                        <p class="settings-help-text nui-help-text">${t('settings.community_notes.help')}</p>
-                    </fieldset>
-                    <fieldset class="nui-card settings-rank-display"><legend>${t('settings.rank')}</legend>
-                        <label><input type="checkbox" id="setting-show-ranks" ${getCurrentUser().settings?.show_ranks !== false ? 'checked' : ''}> ${t('settings.show_ranks')}</label>
-                        <p class="settings-help-text nui-help-text">${t('settings.show_ranks.help')}</p>
                     </fieldset>
                     <div class="settings-quickspace">
                         <label><input type="checkbox" id="setting-quickspace"> <span data-i18n="settings.quickspace">${t('settings.quickspace')}</span></label>
@@ -735,7 +623,105 @@ export async function showSettingsScreen(hash, showScreenFn) {
                         </div>
                     </section>
                 </section>
+                <section class="nui-section settings-group-panel" data-settings-panel="home" hidden>
+                    <div class="home-tabs-customizer">
+                        <div class="home-tabs-section nui-card" data-nui="card">
+                            <h4 class="home-tabs-section-title nui-section-title">${t('settings.home_tabs.tabs')}</h4>
+                            <p class="settings-help-text nui-help-text">${t('settings.home_tabs.groups_hint')}</p>
+                            <div id="home-tabs-list" class="home-tabs-list nui-list" data-nui="list"></div>
+                        </div>
+
+                        <div class="home-tabs-section nui-card" data-nui="card">
+                            <h4 class="home-tabs-section-title nui-section-title">${t('settings.home_tabs.groups')}</h4>
+                            <p class="settings-help-text nui-help-text">${t('settings.home_tabs.groups_hint')}</p>
+                            <div id="home-group-tabs-list" class="home-tabs-list nui-list" data-nui="list"></div>
+                        </div>
+
+                        <div class="home-tabs-section nui-card" data-nui="card">
+                            <h4 class="home-tabs-section-title nui-section-title">${t('settings.home_tabs.lists')}</h4>
+                            <p class="settings-help-text nui-help-text">${t('settings.home_tabs.lists_hint')}</p>
+                            <div id="home-list-tabs-list" class="home-tabs-list nui-list" data-nui="list"></div>
+                        </div>
+                        <button type="button" id="reset-home-tabs-btn" class="settings-secondary-button nui-button-secondary" style="align-self: flex-start;">${t('settings.menu.reset_order')}</button>
+                    </div>
+                    <div class="side-menu-outlet-tabs nui-tabs" role="tablist" aria-label="${t('settings.menu.kind_label')}" data-nui="tabs">
+                        <button type="button" role="tab" id="side-menu-tab-pc" class="side-menu-outlet-tab nui-tab" data-outlet="pc" aria-selected="true" aria-controls="side-menu-pc-bar side-menu-pc-more">${t('settings.menu.pc_tablet')}</button>
+                        <button type="button" role="tab" id="side-menu-tab-mobile" class="side-menu-outlet-tab nui-tab" data-outlet="mobile" aria-selected="false" tabindex="-1" aria-controls="side-menu-mobile-bar side-menu-mobile-more">${t('settings.menu.mobile_bar')}</button>
+                    </div>
+                    <div class="side-menu-customizer">
+                        <div class="side-menu-zone nui-section" id="side-menu-pc-bar" data-outlet="pc" data-zone="bar">
+                            <h4 class="side-menu-zone-title nui-section-title">${t('settings.menu.show_in_bar')}</h4>
+                            <p class="settings-help-text nui-help-text">${t('settings.menu.order_hint_menu')}</p>
+                            <div class="side-menu-list nui-list" data-nui="list" data-zone="bar" data-empty-text="${t('settings.menu.bar_empty')}"></div>
+                        </div>
+                        <div class="side-menu-zone nui-section" id="side-menu-pc-more" data-outlet="pc" data-zone="more">
+                            <h4 class="side-menu-zone-title nui-section-title">${t('settings.menu.move_to_more')}</h4>
+                            <p class="settings-help-text nui-help-text">${t('settings.menu.moved_hint_menu')}</p>
+                            <div class="side-menu-list nui-list" data-nui="list" data-zone="more" data-empty-text="${t('settings.menu.more_empty')}"></div>
+                        </div>
+                        <div class="side-menu-zone nui-section" id="side-menu-mobile-bar" data-outlet="mobile" data-zone="bar" hidden>
+                            <h4 class="side-menu-zone-title nui-section-title">${t('settings.menu.show_in_bar')}</h4>
+                            <p class="settings-help-text nui-help-text">${t('settings.menu.order_hint_bar')}</p>
+                            <div class="side-menu-list nui-list" data-nui="list" data-zone="bar" data-empty-text="${t('settings.menu.bar_empty')}"></div>
+                        </div>
+                        <div class="side-menu-zone nui-section" id="side-menu-mobile-more" data-outlet="mobile" data-zone="more" hidden>
+                            <h4 class="side-menu-zone-title nui-section-title">${t('settings.menu.move_to_more')}</h4>
+                            <p class="settings-help-text nui-help-text">${t('settings.menu.moved_hint_drawer')}</p>
+                            <div class="side-menu-list nui-list" data-nui="list" data-zone="more" data-empty-text="${t('settings.menu.more_empty')}"></div>
+                        </div>
+                        <button type="button" id="side-menu-reset-btn" class="settings-secondary-button nui-button-secondary" style="align-self: flex-start;">${t('settings.menu.reset_order')}</button>
+                    </div>
+                </section>
+                <section class="nui-section settings-group-panel" data-settings-panel="editor" hidden>
+                    <label for="setting-content-editor">${t('settings.content_editor')}</label>
+                    <select id="setting-content-editor" class="settings-select nui-input">
+                        <option value="textarea">${t('settings.content_editor.simple')}</option>
+                        <option value="nyaitter">${t('settings.content_editor.nyaitter_full')}</option>
+                    </select>
+                    <p class="settings-help-text nui-help-text">${t('settings.content_editor.help_redesign')}</p>
+                    <label for="setting-post-timestamp-format">${t('settings.post_timestamp')}</label>
+                    <select id="setting-post-timestamp-format" class="settings-select nui-input">
+                        <option value="relative">${t('settings.timestamp.elapsed')}</option>
+                        <option value="relative_detailed">${t('settings.timestamp.elapsed_detailed')}</option>
+                        <option value="absolute_24">${t('settings.timestamp.datetime24')}</option>
+                        <option value="absolute_12">${t('settings.timestamp.datetime12')}</option>
+                    </select>
+                    <p class="settings-help-text nui-help-text">${t('settings.timestamp.help')}</p>
+                    <label for="setting-large-post-display">${t('settings.large_post_display')}</label>
+                    <select id="setting-large-post-display" class="settings-select nui-input">
+                        <option value="clamp">${t('settings.large_post_display_clamp')}</option>
+                        <option value="shrink">${t('settings.large_post_display_shrink')}</option>
+                    </select>
+                    <label for="setting-post-action-layout">${t('settings.post_action_layout')}</label>
+                    <select id="setting-post-action-layout" class="settings-select nui-input">
+                        <option value="standard">${t('settings.post_action_layout_standard')}</option>
+                        <option value="legacy">${t('settings.post_action_layout_legacy')}</option>
+                    </select>
+                </section>
                 <section class="nui-section settings-group-panel" data-settings-panel="messages" hidden>
+                    <fieldset class="nui-card settings-dm-privacy"><legend>${t('settings.privacy.dm')}</legend>
+                        <label for="setting-dm-invitation">${t('settings.apps.scope.dm_invite')}</label>
+                        <select id="setting-dm-invitation" class="settings-select nui-input">
+                            <option value="always" ${(getCurrentUser().settings?.dm_invitation === 'always' || getCurrentUser().settings?.dm_invitation === 'allow') ? 'selected' : ''}>${t('settings.privacy.dm_always_allow')}</option>
+                            <option value="require_approval" ${(getCurrentUser().settings?.dm_invitation === 'require_approval' || !getCurrentUser().settings?.dm_invitation || getCurrentUser().settings?.dm_invitation === 'approval') ? 'selected' : ''}>${t('settings.privacy.dm_require_approval')}</option>
+                            <option value="deny" ${(getCurrentUser().settings?.dm_invitation === 'deny' || getCurrentUser().settings?.dm_invitation === 'reject') ? 'selected' : ''}>${t('settings.privacy.dm_always_reject')}</option>
+                        </select>
+                        <p class="settings-help-text nui-help-text">${t('settings.privacy.dm_invitation_hint')}</p>
+                        <label for="setting-dm-realtime-send">${t('settings.dm.realtime_send')}</label>
+                        <select id="setting-dm-realtime-send" class="settings-select nui-input" aria-describedby="setting-dm-realtime-hint">
+                            <option value="content">${t('settings.dm.realtime_send_content')}</option>
+                            <option value="typing">${t('settings.dm.realtime_send_typing')}</option>
+                            <option value="none">${t('settings.dm.realtime_send_none')}</option>
+                        </select>
+                        <p id="setting-dm-realtime-hint" class="settings-help-text nui-help-text">${t('settings.dm.realtime_send_hint')}</p>
+                    </fieldset>
+                    <fieldset class="nui-card settings-dm-key-code"><legend>${t('settings.dm_key_code.title')}</legend>
+                        <button type="button" id="setting-dm-key-code-change-btn" class="settings-bot-secondary-button nui-button-secondary">${t('settings.dm_key_code.change')}</button>
+                        <button type="button" id="setting-dm-key-code-reset-btn" class="settings-bot-secondary-button nui-button-secondary">${t('settings.dm_key_code.reset')}</button>
+                    </fieldset>
+                    <fieldset class="nui-card settings-message-privacy"><legend>${t('mcsmsg.privacy.title')}</legend>
+                        <div id="settings-message-privacy" data-message-settings="privacy"></div>
+                    </fieldset>
                     <fieldset class="nui-card" aria-labelledby="settings-group-title">
                         <div id="settings-message-display" data-message-settings="messages"></div>
                         <div class="mcs-msg-privacy-panel">
@@ -761,24 +747,13 @@ export async function showSettingsScreen(hash, showScreenFn) {
                         <input type="number" id="setting-toast-duration" class="nui-input" step="any">
                         <span>${t('helpers.unit_seconds')}</span>
                     </div>
-                </section>
-                <section class="nui-section settings-group-panel" data-settings-panel="sound" hidden>
                     <div id="settings-sound-root"></div>
                 </section>
-                <section class="nui-section settings-group-panel" data-settings-panel="imposter" hidden>
-                    <section class="nui-section settings-imposter" aria-labelledby="settings-imposter-title">
-                        <h4 class="nui-section-title" id="settings-imposter-title">${t('settings.group.imposter.title')}</h4>
-                        <p class="settings-help-text nui-help-text">${t('settings.imposter.description')}</p>
-                        <div id="settings-imposter-create" class="settings-bot-create-container">
-                            <label for="settings-imposter-name" style="font-weight: 600; font-size: 0.9rem;">${t('settings.imposter.new_name_label')}</label>
-                            <div class="settings-bot-create-form">
-                                <input type="search" id="settings-imposter-name" class="nui-input" placeholder="${t('settings.profile.display_name')}" maxlength="50" autocomplete="off">
-                                <button type="button" id="settings-imposter-create-btn" class="settings-primary-button nui-button">${t('common.create')}</button>
-                            </div>
-                            <p id="settings-imposter-limit" class="settings-help-text nui-help-text" role="status"></p>
-                        </div>
-                        <div id="settings-imposter-list" class="settings-sessions-list nui-list nui-list--flush" aria-live="polite"></div>
-                    </section>
+                <section class="nui-section settings-group-panel" data-settings-panel="usage" hidden>
+                    <fieldset class="nui-card settings-data-saver"><legend>${t('settings.data_usage')}</legend>
+                        <label><input type="checkbox" id="setting-data-saver" ${getCurrentUser().settings?.data_saver ? 'checked' : ''}> ${t('settings.data_saver')}</label>
+                        <p class="settings-help-text nui-help-text">${t('settings.data_saver.help')}</p>
+                    </fieldset>
                 </section>
                 <section class="nui-section settings-group-panel" data-settings-panel="storage" hidden>
                     <fieldset class="nui-card"><legend>${t('settings.storage.device_messages')}</legend>
@@ -802,7 +777,26 @@ export async function showSettingsScreen(hash, showScreenFn) {
                         <div id="settings-storage-files" class="settings-sessions-list nui-list nui-list--flush" aria-live="polite"></div>
                     </section>
                 </section>
-                <section class="nui-section settings-group-panel" data-settings-panel="api" hidden>
+                <section class="nui-section settings-group-panel" data-settings-panel="developer" hidden>
+                    <div id="settings-integrated-apps-list" class="settings-sessions-list nui-list nui-list--flush" aria-live="polite"></div>
+                    <section class="nui-section settings-authorized-apps" aria-labelledby="settings-authorized-apps-title">
+                        <h4 class="nui-section-title" id="settings-authorized-apps-title">${t('settings.apps.community')}</h4>
+                        <p class="settings-help-text nui-help-text">${t('settings.apps.description')}</p>
+                        <div id="settings-authorized-apps-list" class="settings-sessions-list nui-list nui-list--flush" aria-live="polite"></div>
+                    </section>
+                    <section class="nui-section settings-imposter" aria-labelledby="settings-imposter-title">
+                        <h4 class="nui-section-title" id="settings-imposter-title">${t('settings.imposter.title')}</h4>
+                        <p class="settings-help-text nui-help-text">${t('settings.imposter.description')}</p>
+                        <div id="settings-imposter-create" class="settings-bot-create-container">
+                            <label for="settings-imposter-name" style="font-weight: 600; font-size: 0.9rem;">${t('settings.imposter.new_name_label')}</label>
+                            <div class="settings-bot-create-form">
+                                <input type="search" id="settings-imposter-name" class="nui-input" placeholder="${t('settings.profile.display_name')}" maxlength="50" autocomplete="off">
+                                <button type="button" id="settings-imposter-create-btn" class="settings-primary-button nui-button">${t('common.create')}</button>
+                            </div>
+                            <p id="settings-imposter-limit" class="settings-help-text nui-help-text" role="status"></p>
+                        </div>
+                        <div id="settings-imposter-list" class="settings-sessions-list nui-list nui-list--flush" aria-live="polite"></div>
+                    </section>
                     <div class="settings-bot-section">
                         <h4 class="nui-section-title" id="settings-bot-title">${t('settings.api.key')}</h4>
                         <p class="settings-help-text nui-help-text">${t('settings.api.description')}</p>
@@ -832,15 +826,8 @@ export async function showSettingsScreen(hash, showScreenFn) {
                         </div>
                     </div>
                 </section>
-                <section class="nui-section settings-group-panel" data-settings-panel="apps" hidden>
-                    <div id="settings-integrated-apps-list" class="settings-sessions-list nui-list nui-list--flush" aria-live="polite"></div>
-                    <section class="nui-section settings-authorized-apps" aria-labelledby="settings-authorized-apps-title">
-                        <h4 class="nui-section-title" id="settings-authorized-apps-title">${t('settings.apps.community')}</h4>
-                        <p class="settings-help-text nui-help-text">${t('settings.apps.description')}</p>
-                        <div id="settings-authorized-apps-list" class="settings-sessions-list nui-list nui-list--flush" aria-live="polite"></div>
-                    </section>
-                </section>
-                <section class="nui-section settings-group-panel" data-settings-panel="resources" hidden>
+                <section class="nui-section settings-group-panel" data-settings-panel="client" hidden>
+                    ${clientVersionPanel()}
                     <section class="nui-section settings-credits" aria-labelledby="settings-credits-title">
                         <h4 class="nui-section-title" id="settings-credits-title">${t('settings.credits.title')}</h4>
                         <div id="settings-credits-content" class="settings-credits-content"></div>
@@ -849,9 +836,6 @@ export async function showSettingsScreen(hash, showScreenFn) {
                         <h4 class="nui-section-title" id="settings-resource-links-title">${t('nav.link')}</h4>
                         <div id="settings-resource-links" class="settings-sessions-list nui-list nui-list--flush"></div>
                     </section>
-                </section>
-                <section class="nui-section settings-group-panel" data-settings-panel="client" hidden>
-                    ${clientVersionPanel()}
                 </section>
             </form>
             <div id="verification-application-modal" class="modal-overlay nui-modal-backdrop hidden" role="dialog" aria-modal="true">
@@ -3166,7 +3150,7 @@ export async function showSettingsScreen(hash, showScreenFn) {
         soundPickerCleanup = null;
     });
     const selectSettingsGroup = (group, requestedBadge = null) => {
-        const resolved = group === 'connection' ? 'usage' : group;
+        const resolved = group;
         const isCategory = Boolean(SETTINGS_CATEGORY_DETAILS[resolved]);
         const activeGroup = (SETTINGS_GROUP_DETAILS[resolved] || isCategory) ? resolved : 'overview';
         const desktopMasterDetail = activeGroup === 'overview'
@@ -3195,42 +3179,41 @@ export async function showSettingsScreen(hash, showScreenFn) {
         if (viewGroup === 'profile') void loadProfileBadges?.(requestedBadge);
         if (viewGroup === 'home') {
             setupHomeTabsCustomizer();
-        }
-        if (viewGroup === 'menu') {
             setupSideMenuCustomizer();
         }
-        if (viewGroup === 'sessions') {
+        if (viewGroup === 'login') {
             void loadLoginSecuritySessions();
             void loadBlockedLoginIps();
-        }
-        if (viewGroup === 'login') void loadAuthProvidersSettings();
-        else providerRequest?.abort();
-        if (viewGroup === 'filters') {
+            void loadAuthProvidersSettings();
+        } else providerRequest?.abort();
+        if (viewGroup === 'privacy') {
             void loadPrivacyUsers('mute');
             void loadPrivacyUsers('block');
         }
         if (viewGroup === 'notifications') void loadPushSettingsState();
         const soundHost = document.getElementById('settings-sound-root');
-        if (viewGroup === 'sound' && soundHost && !soundPickerCleanup) {
+        if (viewGroup === 'notifications' && soundHost && !soundPickerCleanup) {
             soundPickerCleanup = mountSoundSettings(soundHost);
-        } else if (viewGroup !== 'sound' && soundPickerCleanup) {
+        } else if (viewGroup !== 'notifications' && soundPickerCleanup) {
             soundPickerCleanup();
             soundPickerCleanup = null;
             soundHost?.replaceChildren();
         }
-        messageSettings.get(viewGroup)?.refresh();
+        for (const host of settingsRootEl.querySelectorAll('.settings-group-panel:not([hidden]) [data-message-settings]')) {
+            messageSettings.get(host.dataset.messageSettings)?.refresh();
+        }
         if (viewGroup === 'storage') void loadUserStorage();
-        if (viewGroup === 'apps') {
+        if (viewGroup === 'developer') {
             void loadGithubApplication();
             void loadAuthorizedApps();
+            void loadUserBotTokens();
+            void loadImposters();
         }
-        if (viewGroup === 'api') void loadUserBotTokens();
-        if (viewGroup === 'imposter') void loadImposters();
-        if (viewGroup === 'resources') {
+        if (viewGroup === 'client') {
+            void loadClientSettings();
             renderCredits();
             renderResourceLinks();
         }
-        if (viewGroup === 'client') void loadClientSettings();
         if (viewGroup === 'status') {
             void loadSettingsStatus();
             void loadSettingsDisplayRanks();

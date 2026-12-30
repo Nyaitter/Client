@@ -16,14 +16,14 @@ const messageItems = [
     ['リンクのプレビューを表示', 'messages', '[data-privacy-key="linkPreviews"]'],
     ['下書きをこの端末に保存', 'storage', '[data-privacy-key="saveDrafts"]'],
     ['この端末のメッセージデータを消去', 'storage', '[data-privacy-action="erase"]'],
-    ['既読を送る', 'privacy', '[data-privacy-key="sendReadReceipts"]'],
-    ['入力中を送る', 'privacy', '[data-privacy-key="sendTyping"]'],
-    ['追跡パラメータを外す', 'privacy', '[data-privacy-key="stripTracking"]'],
+    ['既読を送る', 'messages', '[data-privacy-key="sendReadReceipts"]'],
+    ['入力中を送る', 'messages', '[data-privacy-key="sendTyping"]'],
+    ['追跡パラメータを外す', 'messages', '[data-privacy-key="stripTracking"]'],
     ['メッセージの会話中も下部メニューを表示する', 'messages', '#setting-show-mobile-dm-dock'],
 ];
 const displayItems = [
     ['ランクを表示する', 'status', '#setting-show-ranks'],
-    ['コミュニティノートを表示する', 'filters', '#setting-show-community-notes'],
+    ['コミュニティノートを表示する', 'privacy', '#setting-show-community-notes'],
 ];
 
 async function openClient(t, initialHash = '#settings', mobile = true) {
@@ -90,10 +90,10 @@ test('Settings places each message and display control in one category', { skip:
         assert.equal(await page.locator(`[data-settings-panel="privacy"] ${selector}`).count(), 1);
     }
     for (const selector of ['#setting-dm-invitation', '#setting-dm-realtime-send', '#setting-dm-key-code-change-btn']) {
-        assert.equal(await page.locator(`[data-settings-panel="dm"] ${selector}`).count(), 1);
+        assert.equal(await page.locator(`[data-settings-panel="messages"] ${selector}`).count(), 1);
     }
-    assert.equal(await page.locator('[data-settings-panel="privacy"] .settings-message-privacy legend').innerText(), 'メッセージ設定');
-    assert.equal(await page.locator('[data-settings-panel="messages"] .mcs-msg-toggle').count(), 4);
+    assert.equal(await page.locator('[data-settings-panel="messages"] .settings-message-privacy legend').innerText(), 'メッセージ設定');
+    assert.equal(await page.locator('[data-settings-panel="messages"] .mcs-msg-toggle').count(), 7);
     assert.ok(await page.locator('#setting-show-mobile-dm-dock').evaluate(node => node.closest('label').classList.contains('mcs-msg-toggle')));
 
     const avatar = page.locator('#page-header > #account-button');
@@ -102,8 +102,8 @@ test('Settings places each message and display control in one category', { skip:
     await page.locator('[data-settings-panel="overview"] a[href="#settings/cat-display"]').click();
     await back.waitFor();
     await avatar.waitFor({ state: 'hidden' });
-    await page.locator('[data-settings-panel="cat-display"] a[href="#settings/messages"]').click();
-    assert.equal(new URL(page.url()).hash, '#settings/messages');
+    await page.locator('[data-settings-panel="cat-display"] a[href="#settings/home"]').click();
+    assert.equal(new URL(page.url()).hash, '#settings/home');
     await back.click();
     await page.locator('[data-settings-panel="cat-display"]').waitFor();
     await back.click();
