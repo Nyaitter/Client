@@ -7,6 +7,7 @@ import {
     setPwaRegistrationPromise,
 } from '../state.js';
 import { showAppAlert } from '../utils/helpers.js';
+import { setLoadingButtonContent } from '../utils/loadingIndicator.js';
 // Calls are started from user actions / notification clicks only, so the
 // call stack is imported on first use instead of during initial page load.
 const openCall = async (...args) => (await import('./calls.js')).openCall(...args);
@@ -146,12 +147,13 @@ export function setPushSettingsUi({
     status = '',
     actionLabel = t('pwa.unavailable'),
     actionDisabled = true,
+    loading = false,
 } = {}) {
     const statusEl = document.getElementById('push-notification-status');
     const button = document.getElementById('push-notification-action');
     if (statusEl) statusEl.textContent = status;
     if (button) {
-        button.textContent = actionLabel;
+        setLoadingButtonContent(button, loading ? null : actionLabel);
         button.disabled = actionDisabled;
     }
 }
@@ -176,7 +178,7 @@ export async function loadPushSettingsState() {
 
     setPushSettingsUi({
         status: t('settings.notifications.checking'),
-        actionLabel: t('common.loading'),
+        loading: true,
     });
     try {
         const [registration, configResult] = await Promise.all([

@@ -1,7 +1,0 @@
-{
-  "version": 3,
-  "sources": ["../../js/utils/loadingIndicator.js"],
-  "sourcesContent": ["import { t } from '../modules/i18n.js';\n\nexport function createLoadingIndicator(compact = false, standalone = true) {\n    const spinner = document.createElement('span');\n    spinner.className = compact ? 'spinner spinner-compact' : 'spinner';\n    if (standalone) {\n        spinner.setAttribute('role', 'status');\n        spinner.setAttribute('aria-label', t('common.loading'));\n    } else spinner.setAttribute('aria-hidden', 'true');\n    return spinner;\n}\n\nexport function showLoadingStatus(status, compact = false) {\n    if (status.firstElementChild?.classList.contains('spinner')) return;\n    const label = document.createElement('span');\n    label.className = 'spinner-label';\n    label.textContent = t('common.loading');\n    status.replaceChildren(createLoadingIndicator(compact, false), label);\n}\n"],
-  "mappings": "wCAEO,SAASA,EAAuBC,EAAU,GAAOC,EAAa,GAAM,CACvE,IAAMC,EAAU,SAAS,cAAc,MAAM,EAC7C,OAAAA,EAAQ,UAAYF,EAAU,0BAA4B,UACtDC,GACAC,EAAQ,aAAa,OAAQ,QAAQ,EACrCA,EAAQ,aAAa,aAAcC,EAAE,gBAAgB,CAAC,GACnDD,EAAQ,aAAa,cAAe,MAAM,EAC1CA,CACX,CAEO,SAASE,EAAkBC,EAAQL,EAAU,GAAO,CACvD,GAAIK,EAAO,mBAAmB,UAAU,SAAS,SAAS,EAAG,OAC7D,IAAMC,EAAQ,SAAS,cAAc,MAAM,EAC3CA,EAAM,UAAY,gBAClBA,EAAM,YAAcH,EAAE,gBAAgB,EACtCE,EAAO,gBAAgBN,EAAuBC,EAAS,EAAK,EAAGM,CAAK,CACxE",
-  "names": ["createLoadingIndicator", "compact", "standalone", "spinner", "t", "showLoadingStatus", "status", "label"]
-}

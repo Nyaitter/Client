@@ -1,2 +1,0 @@
-import{b as a}from"./chunk.GUJJLBMJ.js";function r(t=!1,n=!0){let e=document.createElement("span");return e.className=t?"spinner spinner-compact":"spinner",n?(e.setAttribute("role","status"),e.setAttribute("aria-label",a("common.loading"))):e.setAttribute("aria-hidden","true"),e}function i(t,n=!1){if(t.firstElementChild?.classList.contains("spinner"))return;let e=document.createElement("span");e.className="spinner-label",e.textContent=a("common.loading"),t.replaceChildren(r(n,!1),e)}export{r as a,i as b};
-//# sourceMappingURL=chunk.3RYBOVWE.js.map

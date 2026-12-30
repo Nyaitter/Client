@@ -142,26 +142,9 @@ export async function fetchOptimizedPostPage(
     } else if (type === 'likes' || type === 'stars') {
         const from = page * pageSize;
         if (options.userId != null) {
-            if (options.scopedQuery) {
-                const { fetchProfileSearchPage } = await import('./profileReactionSearch.js');
-                const { rows: posts, hasMore, nextCursor } = await fetchProfileSearchPage(type, options, pageSize, beforeCursor);
-                return { posts, hasMore, nextCursor, showPinPost: false, context: null };
-            }
-            const data = type === 'likes'
-                ? await globalThis.NyaitterClientInstance.users.getLikes(options.userId, { limit: pageSize, offset: from }, { signal: options.signal })
-                : await globalThis.NyaitterClientInstance.users.getStars(options.userId, { limit: pageSize, offset: from }, { signal: options.signal });
-            const posts = data.posts || [];
-            const hasMore = !!(data.has_more ?? data.has_next);
-            const nextCursor = data.next_cursor ?? (
-                hasMore && posts.length > 0 ? String(posts[posts.length - 1].id) : null
-            );
-            return {
-                posts,
-                hasMore,
-                nextCursor,
-                showPinPost: false,
-                context: null,
-            };
+            const { fetchProfileReactionPage } = await import('./profileReactionSearch.js');
+            const { rows: posts, hasMore, nextCursor } = await fetchProfileReactionPage(type, options, pageSize, beforeCursor);
+            return { posts, hasMore, nextCursor, showPinPost: false, context: null };
         }
         const ids = Array.isArray(options.ids) ? options.ids : [];
         const pageIds = ids.slice(from, from + pageSize);

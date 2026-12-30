@@ -11,12 +11,14 @@ const read = el => {
 
 async function assertForegroundPreserved(page, button, expected){
     await button.waitFor({state:'visible'});
+    const node=await button.elementHandle();
     await page.mouse.move(0,0);
-    await page.waitForTimeout(200);
+    await page.waitForFunction(el=>!el.matches(':hover') && (el.getAnimations?.() || []).every(a=>a.playState!=='running'),node,{timeout:5000});
     const before=await button.evaluate(read);
     if(expected)assert.equal(before.color,expected);
     await button.hover();
-    await page.waitForTimeout(250);
+    await page.waitForFunction(([el,background])=>el.matches(':hover') && getComputedStyle(el).backgroundColor!==background
+        && (el.getAnimations?.() || []).every(a=>a.playState!=='running'),[node,before.background],{timeout:5000});
     assert.equal(await button.evaluate(el=>el.matches(':hover')),true);
     const after=await button.evaluate(read);
     assert.equal(after.color,before.color);

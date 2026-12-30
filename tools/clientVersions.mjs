@@ -24,39 +24,84 @@ function currentBranch(cwd) {
     }
 }
 
+const COMMIT_PATTERN = /^[0-9a-f]{40}$/;
+const DIST_PATTERN = /^dist\/[0-9a-f]{16}$/;
+
 function commitDist(commit, cwd) {
     try {
-        return git(['show', `${commit}:index.html`], cwd).match(BOOT_MODULE_PATTERN)?.[1] || '';
+        const dist = git(['show', `${commit}:index.html`], cwd).match(BOOT_MODULE_PATTERN)?.[1] || '';
+        if (!dist || git(['cat-file', '-t', `${commit}:${dist}/startup.js`], cwd) !== 'blob') return '';
+        return dist;
     } catch (_) {
         return '';
     }
 }
 
-// 履歴を古い順にたどり、ビルド (dist) が変わったコミットを1版として記録する。
+function committedVersions(cwd, shallow) {
+    try {
+        const saved = JSON.parse(git(['show', `HEAD:${CLIENT_VERSIONS_PATH}`], cwd));
+        return (Array.isArray(saved.versions) ? saved.versions : []).filter(entry => {
+            if (!entry || typeof entry.commit !== 'string' || !COMMIT_PATTERN.test(entry.commit)
+                || entry.short !== entry.commit.slice(0, 7) || typeof entry.dist !== 'string' || !DIST_PATTERN.test(entry.dist)
+                || typeof entry.date !== 'string' || !Number.isFinite(Date.parse(entry.date))
+                || typeof entry.branch !== 'string' || !entry.branch
+                || typeof entry.message !== 'string' || !entry.message) return false;
+            try {
+                git(['cat-file', '-e', `${entry.commit}^{commit}`], cwd);
+            } catch (_) {
+                // shallow取得で既に公開された履歴が見えない場合は、その記録を維持する。
+                return shallow;
+            }
+            return commitDist(entry.commit, cwd) === entry.dist;
+        });
+    } catch (_) {
+        return [];
+    }
+}
+
+// index.htmlのdist変更を基準に数える。metadata-only commitは新しい版ではない。
 export function collectClientVersions(cwd) {
     const branch = currentBranch(cwd);
-    const log = git(['log', `--max-count=${MAX_TRACKED_VERSIONS}`, '--format=%H%x1f%cI%x1f%s', 'HEAD'], cwd);
-    if (!log) return [];
-    const commits = log.split('\n').map((line) => {
+    const running = commitDist('HEAD', cwd);
+    if (!running) return [];
+    const log = git(['log', '--format=%H%x1f%cI%x1f%s', 'HEAD', '--', 'index.html'], cwd);
+    const entries = log.split('\n').map(line => {
         const [commit, date, ...message] = line.split('\x1f');
         return { commit, date, message: message.join('\x1f').trim() };
-    }).filter((entry) => /^[0-9a-f]{40}$/.test(entry.commit)).reverse();
-    const versions = [];
-    let previousDist = '';
-    for (const entry of commits) {
-        const dist = commitDist(entry.commit, cwd);
-        if (!dist || dist === previousDist) continue;
-        previousDist = dist;
-        versions.push({
-            commit: entry.commit,
-            short: entry.commit.slice(0, 7),
-            date: entry.date,
-            branch,
-            message: entry.message,
-            dist,
-        });
+    }).filter(entry => COMMIT_PATTERN.test(entry.commit));
+    const generated = new Map();
+    let previous = null;
+    function finishVersion() {
+        if (previous && !generated.has(previous.dist)) generated.set(previous.dist, previous);
     }
-    return versions.reverse();
+    for (const entry of entries) {
+        const dist = commitDist(entry.commit, cwd);
+        if (!dist) continue;
+        if (previous && previous.dist !== dist) {
+            finishVersion();
+            if (generated.size >= MAX_TRACKED_VERSIONS) break;
+        }
+        previous = { commit: entry.commit, short: entry.commit.slice(0, 7), date: entry.date, branch,
+            message: entry.message, dist };
+    }
+    if (generated.size < MAX_TRACKED_VERSIONS) finishVersion();
+    const shallow = git(['rev-parse', '--is-shallow-repository'], cwd) === 'true';
+    const currentBuild = generated.get(running);
+    // 完全履歴のsourceを優先。shallow境界では以前公開した正規sourceを維持する。
+    for (const entry of committedVersions(cwd, shallow)) {
+        const known = generated.get(entry.dist);
+        if (!known || (shallow && Date.parse(entry.date) <= Date.parse(known.date))) {
+            generated.set(entry.dist, entry);
+        }
+    }
+    const sorted = () => [...generated.values()].sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
+    let versions = sorted();
+    if (versions[0]?.dist !== running && currentBuild) {
+        // 以前のビルドへ戻した場合は、実際に現在の版を指定したコミットを入れる。
+        generated.set(running, currentBuild);
+        versions = sorted();
+    }
+    return versions[0]?.dist === running ? versions.slice(0, MAX_TRACKED_VERSIONS) : [];
 }
 
 export function writeClientVersions(cwd) {

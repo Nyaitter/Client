@@ -1,3 +1,4 @@
+import { createLoadingIndicator } from '../utils/loadingIndicator.js';
 import { normalizeDmRealtimeSend } from '../modules/dmTyping.js';
 import { DOM } from '../dom.js';
 import { showMobileDmDock, setShowMobileDmDock } from '../modules/dmDock.js';
@@ -752,7 +753,7 @@ export async function showSettingsScreen(hash, showScreenFn) {
                     <section class="nui-section settings-push-notifications" aria-labelledby="push-notification-title">
                         <h4 class="nui-section-title" id="push-notification-title">${t('settings.notifications.push')}</h4>
                         <p id="push-notification-status" role="status">${t('settings.notifications.checking')}</p>
-                        <button type="button" id="push-notification-action" class="settings-primary-button nui-button" disabled>${t('common.loading')}</button>
+                        <button type="button" id="push-notification-action" class="settings-primary-button nui-button" disabled aria-busy="true" aria-label="${t('common.loading')}">${createLoadingIndicator(true, false).outerHTML}</button>
                         <p class="settings-help-text nui-help-text">${t('settings.notifications.description')}</p>
                     </section>
                     <label for="setting-toast-duration">${t('settings.toast_duration')}</label>

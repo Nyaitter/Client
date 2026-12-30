@@ -1,5 +1,5 @@
 import { t } from './i18n.js';
-import { createLoadingIndicator } from '../utils/loadingIndicator.js';
+import { setLoadingButtonContent } from '../utils/loadingIndicator.js';
 import { getCurrentUser, getCurrentTimelineTab, getAllUsersCache } from '../state.js';
 import { cacheUser } from './cache.js';
 import { filterBlockedPosts, ensureMentionedUsersCached, renderPost, finalizePostSizes } from './posts.js';
@@ -22,15 +22,7 @@ export function createTimelineGapElement({ cursor, tab, type, options, viewerId,
     const setLoading = value => {
         loading = value;
         button.disabled = value;
-        if (value) {
-            button.setAttribute('aria-busy', 'true');
-            button.setAttribute('aria-label', t('common.loading'));
-            button.replaceChildren(createLoadingIndicator(true, false));
-        } else {
-            button.removeAttribute('aria-busy');
-            button.removeAttribute('aria-label');
-            button.textContent = t('timeline.load_missing_posts');
-        }
+        setLoadingButtonContent(button, value ? null : t('timeline.load_missing_posts'));
     };
 
     const isCurrent = () => gap.isConnected

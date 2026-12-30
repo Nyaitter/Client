@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -41,6 +41,8 @@ test('collectClientVersions keeps one version per build and uses the commit that
     const git = (...args) => execFileSync('git', ['-C', dir, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', ...args], { stdio: 'pipe' });
     const commit = (message, dist) => {
         writeFileSync(join(dir, 'index.html'), `<script type="module" id="boot-module" src="./${dist}/startup.js"></script>\n`);
+        mkdirSync(join(dir, dist), { recursive: true });
+        writeFileSync(join(dir, dist, 'startup.js'), 'export const fixture = ' + JSON.stringify(dist));
         git('add', '.');
         git('commit', '-q', '--allow-empty', '-m', message);
     };
@@ -60,4 +62,60 @@ test('collectClientVersions keeps one version per build and uses the commit that
     assert.equal(commits.length, 4);
     assert.equal(versions[1].commit, commits[0]);
     assert.equal(versions[0].commit, commits[2]);
+});
+
+
+test('50 generations are counted independently of metadata-only commits; saved source entries survive a shallow checkout', t => {
+    const dir=mkdtempSync(join(tmpdir(),'nyaitter-generation-'));
+    const mirror=mkdtempSync(join(tmpdir(),'nyaitter-generation-mirror-'));
+    t.after(()=>{rmSync(dir,{recursive:true,force:true});rmSync(mirror,{recursive:true,force:true});});
+    let date=0;
+    const git=(...args)=>execFileSync('git',['-C',dir,'-c','user.name=Fixture','-c','user.email=fixture@example.test',...args],{
+        stdio:'pipe',env:{...process.env,GIT_COMMITTER_DATE:new Date(Date.UTC(2026,0,1,0,0,date)).toISOString(),
+            GIT_AUTHOR_DATE:new Date(Date.UTC(2026,0,1,0,0,date++)).toISOString()},
+    });
+    function build(n) {
+        const dist='dist/'+String(n).padStart(16,'0');
+        mkdirSync(join(dir,dist),{recursive:true});
+        writeFileSync(join(dir,dist,'startup.js'),`export const fixture = ${n};`);
+        writeFileSync(join(dir,'index.html'),`<script type="module" id="boot-module" src="./${dist}/startup.js"></script>`);
+        git('add','.');git('commit','-qm','build '+n);
+    }
+    git('init','-q');git('checkout','-q','-b','main');
+    for(let n=1;n<=55;n++)build(n);
+    // More than 50 commits that do not change the build must not replace
+    // the true source commit or shrink the number of recorded generations.
+    for(let i=0;i<54;i++)git('commit','-q','--allow-empty','-m','metadata '+i);
+    const versions=collectClientVersions(dir);
+    assert.equal(versions.length,50);
+    assert.equal(versions[0].message,'build 55');
+    assert.equal(versions.at(-1).message,'build 6');
+    assert.equal(new Set(versions.map(v=>v.dist)).size,50);
+    // Explicit version selection addresses the historical commit + its own build.
+    const picked=versions.at(-1);
+    assert.match(git('show',picked.commit+':index.html').toString(),new RegExp(picked.dist+'/startup.js'));
+    assert.equal(git('show',picked.commit+':'+picked.dist+'/startup.js').toString(),'export const fixture = 6;');
+    const invalid={...versions[0],dist:'dist/9999999999999999'};
+    writeFileSync(join(dir,'client-versions.json'),JSON.stringify({versions:[invalid,...versions]}));
+    git('add','client-versions.json');git('commit','-qm','stored metadata');
+    assert.deepEqual(collectClientVersions(dir), versions);
+    execFileSync('git',['clone','--depth=1','--quiet','file://'+dir,mirror],{stdio:'pipe'});
+    // The invalid entry is locally verifiable before publication; store only the
+    // validated history on the repository before relying on a shallow mirror.
+    writeFileSync(join(dir,'client-versions.json'),JSON.stringify({versions}));
+    git('add','client-versions.json');git('commit','-qm','validated metadata');
+    execFileSync('git',['-C',mirror,'fetch','--depth=1','--quiet','origin','main'],{stdio:'pipe'});
+    execFileSync('git',['-C',mirror,'checkout','--quiet','--detach','FETCH_HEAD'],{stdio:'pipe'});
+    assert.deepEqual(collectClientVersions(mirror),versions);
+    build(56);
+    execFileSync('git',['-C',mirror,'fetch','--depth=2','--quiet','origin','main'],{stdio:'pipe'});
+    execFileSync('git',['-C',mirror,'checkout','--quiet','--detach','FETCH_HEAD'],{stdio:'pipe'});
+    const next=collectClientVersions(mirror);
+    assert.equal(next.length,50);
+    assert.equal(next[0].message,'build 56');
+    assert.equal(next[1].commit,versions[0].commit);
+    assert.equal(next.at(-1).message,'build 7');
+    writeFileSync(join(dir,'index.html'),'<script id="boot-module" src="./dist/9999999999999999/startup.js"></script>');
+    git('add','index.html');git('commit','-qm','broken reference');
+    assert.deepEqual(collectClientVersions(dir),[]);
 });

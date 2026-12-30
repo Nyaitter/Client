@@ -17,3 +17,16 @@ export function showLoadingStatus(status, compact = false) {
     label.textContent = t('common.loading');
     status.replaceChildren(createLoadingIndicator(compact, false), label);
 }
+
+// Button labels share the same compact circle and accessible pending state.
+export function setLoadingButtonContent(button, label = null) {
+    if (label === null) {
+        button.setAttribute('aria-busy', 'true');
+        button.setAttribute('aria-label', t('common.loading'));
+        button.replaceChildren(createLoadingIndicator(true, false));
+    } else {
+        button.removeAttribute('aria-busy');
+        button.removeAttribute('aria-label');
+        button.textContent = label;
+    }
+}

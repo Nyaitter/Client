@@ -810,6 +810,12 @@ body[data-active-screen="settings-screen"] #content-area { flex: 1; min-height: 
     color: var(--like-color);
 }
 
+.settings-primary-button[aria-busy="true"] > .spinner {
+    border-color: color-mix(in srgb, var(--nui-on-accent) 35%, transparent);
+    border-left-color: var(--nui-on-accent);
+    margin-inline: auto;
+}
+
 .settings-primary-button:hover:not(:disabled) {
     background-color: var(--primary-hover-color);
 }

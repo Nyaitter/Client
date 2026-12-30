@@ -2,6 +2,7 @@ import { sanitizeHomeTabs } from '../utils/homeTimelineTabs.js';
 import { getCurrentUser, getRealtimeReconnectAttempts } from '../state.js';
 import { getLanguage, t } from './i18n.js';
 import { showMobileDmDock } from './dmDock.js';
+import { showLoadingStatus } from '../utils/loadingIndicator.js';
 import { createZipBlob } from '../utils/zip.js';
 import { captureViewport, toPng } from '../utils/debugScreenshot.js';
 
@@ -199,7 +200,7 @@ function openExport(snapshot) {
     const image = document.createElement('img');
     image.alt = t('debug.preview');
     preview.append(element('summary', t('debug.preview')), image);
-    const status = element('p', t('common.loading'));
+    const status = element('p', '');
     status.setAttribute('role', 'status');
     const cancel = element('button', t('common.cancel'));
     cancel.type = 'button';
@@ -249,7 +250,7 @@ function openExport(snapshot) {
         mode.classList.toggle('debug-export-warning', includeContent);
         // 明示的に非マスクへ切り替えた時はプレビューを開いて差を見られるようにする。
         preview.open = includeContent;
-        status.textContent = t('common.loading');
+        showLoadingStatus(status, true);
         try {
             const { blob, names, preview: picture } = await bundle(report, fixedFiles, screen, includeContent);
             if (!dialog.open || revision !== ticket) return;
