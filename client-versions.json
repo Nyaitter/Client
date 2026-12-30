@@ -1,6 +1,14 @@
 {
   "versions": [
     {
+      "commit": "e02edb66f3f145f8321657ea5e8f218f6b5a1013",
+      "short": "e02edb6",
+      "date": "2026-12-30T23:05:41+09:00",
+      "branch": "main",
+      "message": "タイムラインのタブ列に残る横スクロールバーを修正",
+      "dist": "dist/9d7c58ac8ab6d6bf"
+    },
+    {
       "commit": "592bc4026e965942bda466d447885744c4b733d3",
       "short": "592bc40",
       "date": "2026-12-30T22:48:08+09:00",
@@ -11,7 +19,7 @@
     {
       "commit": "dded474092d43caff762d8735457a6655aed5776",
       "short": "dded474",
-      "date": "2026-12-30T20:48:13+09:00",
+      "date": "2026-12-30T20:48:12+09:00",
       "branch": "main",
       "message": "本人リポスト状態と推薦の原典単位重複排除を統一",
       "dist": "dist/e1c96fb24b3eea13"
@@ -27,7 +35,7 @@
     {
       "commit": "c1cbb82aca00df86018b9a3e9a640b3eeb2c1e00",
       "short": "c1cbb82",
-      "date": "2026-12-30T20:30:14+09:00",
+      "date": "2026-12-30T20:30:13+09:00",
       "branch": "main",
       "message": "タイムラインの不要取得とポスト操作の縦タッチ判定を修正",
       "dist": "dist/60831bd57cae44b5"
@@ -35,7 +43,7 @@
     {
       "commit": "01338fd6ac0fb57035aaa1c8dfbe15d71f207678",
       "short": "01338fd",
-      "date": "2026-12-30T20:15:11+09:00",
+      "date": "2026-12-30T20:14:43+09:00",
       "branch": "main",
       "message": "リストの読み込み表示と取得処理を共通化・並列化",
       "dist": "dist/b4e586873f57f79d"
@@ -193,196 +201,12 @@
       "dist": "dist/0451bd760408b22a"
     },
     {
-      "commit": "01d563e71d1314a3117cbcc58cb19f3645d683d8",
-      "short": "01d563e",
-      "date": "2026-12-29T22:14:17+09:00",
+      "commit": "a9d05f9fe018c3909c2883b30291236235585f83",
+      "short": "a9d05f9",
+      "date": "2026-12-29T22:14:18+09:00",
       "branch": "main",
-      "message": "デバッグ書き出しの版情報をGitのコミット表記に合わせる",
+      "message": "バージョン追跡を更新",
       "dist": "dist/7efd562a5e6c65a4"
-    },
-    {
-      "commit": "5a1b418adc6cbe8a40931acada5b6224be0f012f",
-      "short": "5a1b418",
-      "date": "2026-12-29T22:10:29+09:00",
-      "branch": "main",
-      "message": "設定のクライアント画面をGitの版管理に刷新し、クライアントの版を追跡できるようにする",
-      "dist": "dist/2d00c07affcaf21b"
-    },
-    {
-      "commit": "21e8f05610b6aad2a6e66954a0fdf1fc89ab70f7",
-      "short": "21e8f05",
-      "date": "2026-12-29T21:45:46+09:00",
-      "branch": "main",
-      "message": "クライアントを軽量化し、DM新規作成ボタンの白アイコンと通話切断時の復帰導線を修正",
-      "dist": "dist/74b75a2e33368a54"
-    },
-    {
-      "commit": "ff62f8f7fd84c893b666ed5c68481ce2228c66df",
-      "short": "ff62f8f",
-      "date": "2026-12-29T11:25:14+09:00",
-      "branch": "main",
-      "message": "配信切替で古いビルドの遅延チャンクが欠けても自動で読み直し、画像拡大やメニューでエラー画面を出さないようにする",
-      "dist": "dist/8a84c63d6e656001"
-    },
-    {
-      "commit": "5928aa17493cd3a0a9cca046228a287c7046c4a7",
-      "short": "5928aa1",
-      "date": "2026-12-29T11:16:59+09:00",
-      "branch": "main",
-      "message": "ステージヘッダーの開催中ピルをライブ中は非表示にし、ホストカードを引き締まった横長比率に調整する",
-      "dist": "dist/f0fb550a5bd6c7e2"
-    },
-    {
-      "commit": "32f04c5adc400038dec1e75d73fb01ad0f857bed",
-      "short": "32f04c5",
-      "date": "2026-12-29T11:00:30+09:00",
-      "branch": "main",
-      "message": "メッセージ一覧を2行構成とフィルターメニューに刷新し、新規作成ボタンのコントラストを改善する",
-      "dist": "dist/e49f6e63dc280858"
-    },
-    {
-      "commit": "d97d585805e14e596ddf51d726b67967ed52bdc7",
-      "short": "d97d585",
-      "date": "2026-12-29T10:56:21+09:00",
-      "branch": "main",
-      "message": "ステージ画面UIを徹底レビューに基づき再設計し、ホストカードの中心軸・リスナー空状態・下部バーの統一を整理する",
-      "dist": "dist/a1e8a5b6751cf929"
-    },
-    {
-      "commit": "f2755c3220b2b38d725586ab8b7632b909897841",
-      "short": "f2755c3",
-      "date": "2026-12-29T09:47:51+09:00",
-      "branch": "main",
-      "message": "ステージ画面を最小化できるようにしてミニプレイヤーを表示し、UIとコメント・通知の重なりを整理する",
-      "dist": "dist/4bf2556363aeb199"
-    },
-    {
-      "commit": "aa204a1a79d8f6ce86f7118507a95d502a006ab2",
-      "short": "aa204a1",
-      "date": "2026-12-29T09:08:01+09:00",
-      "branch": "main",
-      "message": "高度な検索で同じ種類の条件を複数追加できるようにする",
-      "dist": "dist/b619ec57d851947e"
-    },
-    {
-      "commit": "bda3c25c0a9ca8d94265151d45fbe5097ac5ace1",
-      "short": "bda3c25",
-      "date": "2026-12-29T09:06:00+09:00",
-      "branch": "main",
-      "message": "連携アプリの権限一覧にインポスターの管理を追加した",
-      "dist": "dist/197226cf56be5fb3"
-    },
-    {
-      "commit": "b78ab6903fa3a8ba960e47b289fff86719376302",
-      "short": "b78ab69",
-      "date": "2026-12-29T04:20:11+09:00",
-      "branch": "main",
-      "message": "ストレージ画面の使用箇所チップを小型化し、ファイル行のレイアウトを引き締める",
-      "dist": "dist/f2dc1347a0019d06"
-    },
-    {
-      "commit": "7a5a86cbed67adaff70181abddcc4045c141f9f7",
-      "short": "7a5a86c",
-      "date": "2026-12-29T03:59:07+09:00",
-      "branch": "main",
-      "message": "ストレージ画面をアプリ別タブと使用箇所ジャンプに対応させ、孤立ファイルの整理を追加",
-      "dist": "dist/0ba39ff6554ea8ba"
-    },
-    {
-      "commit": "7851b1f190d8dd54575fb9a7e3823efbcbb8ae3c",
-      "short": "7851b1f",
-      "date": "2026-12-29T03:37:47+09:00",
-      "branch": "main",
-      "message": "URLカードの高さ確保・スクロールアンカー補正・PTRとタブ再タップの差分表示を追加",
-      "dist": "dist/e3741ac2f2162fc9"
-    },
-    {
-      "commit": "650c07d41e1470631b4a3946c44b5aaeacc8f150",
-      "short": "650c07d",
-      "date": "2026-12-29T02:26:18+09:00",
-      "branch": "main",
-      "message": "Merge remote-tracking branch 'origin/main'",
-      "dist": "dist/bbdaba14e2dcd7d3"
-    },
-    {
-      "commit": "5447cb2d9e356b88ae34992f2c5ee2bd116420bd",
-      "short": "5447cb2",
-      "date": "2026-12-29T02:25:47+09:00",
-      "branch": "main",
-      "message": "高度な検索を追加式フィルターとボトムシートUIへ刷新",
-      "dist": "dist/e9feb5f4d2cb9bde"
-    },
-    {
-      "commit": "70451f5218f2d146aef59a5334609a3fd77cd1b2",
-      "short": "70451f5",
-      "date": "2026-12-29T02:06:39+09:00",
-      "branch": "main",
-      "message": "Merge remote-tracking branch 'origin/main'",
-      "dist": "dist/66ae9e81d366f71b"
-    },
-    {
-      "commit": "2e0be80e934b1b5149a45a1b66f0533a3b75204f",
-      "short": "2e0be80",
-      "date": "2026-12-29T02:06:18+09:00",
-      "branch": "main",
-      "message": "ゲスト閲覧制限中でもポスト詳細とプロフィールを開けるようにする",
-      "dist": "dist/e05d384430710d62"
-    },
-    {
-      "commit": "656811dc3a4e5c5a9248bf45d986d8ee77af1407",
-      "short": "656811d",
-      "date": "2026-12-29T01:59:48+09:00",
-      "branch": "main",
-      "message": "報告確認の対応カードのチェックボックスを選択カード表示に整理",
-      "dist": "dist/6ec934afc6a2ed31"
-    },
-    {
-      "commit": "6ef0d6d147ee54fb7ade5150c3bf80cf49929d36",
-      "short": "6ef0d6d",
-      "date": "2026-12-28T23:09:00+09:00",
-      "branch": "main",
-      "message": "PC幅のDM一覧でスレッドを切り替えてもスクロール・検索・タブを維持",
-      "dist": "dist/3dd985264b975a2e"
-    },
-    {
-      "commit": "7b51ba8d5f74cf9946809a889f061fbb702a66b0",
-      "short": "7b51ba8",
-      "date": "2026-12-28T21:19:16+09:00",
-      "branch": "main",
-      "message": "PC幅のメッセージ画面でスレッドを切り替えても一覧が動かないよう修正",
-      "dist": "dist/7a14e2d8141c24e6"
-    },
-    {
-      "commit": "825c206cb0309de44881921a1e9f1abd6f73dc9a",
-      "short": "825c206",
-      "date": "2026-12-28T19:52:37+09:00",
-      "branch": "main",
-      "message": "Rebuild client assets after merging nine UI fixes",
-      "dist": "dist/9c47b0cfb2bcf887"
-    },
-    {
-      "commit": "18f25e6641507e23c5e121f00dacc8944b3231e5",
-      "short": "18f25e6",
-      "date": "2026-12-28T19:50:38+09:00",
-      "branch": "main",
-      "message": "Merge branch 'incoming/sticky'",
-      "dist": "dist/c402813d723630cb"
-    },
-    {
-      "commit": "6ffd910253f1c9796cbf9e4a3d4351f1f9040d13",
-      "short": "6ffd910",
-      "date": "2026-12-28T19:43:15+09:00",
-      "branch": "main",
-      "message": "Fix settings sound preview stopping after returning to the sound page",
-      "dist": "dist/9b0d9cc653619292"
-    },
-    {
-      "commit": "9983b25615ade526c04f013c5a14369579a78e25",
-      "short": "9983b25",
-      "date": "2026-12-28T19:42:28+09:00",
-      "branch": "main",
-      "message": "Smooth the mobile Quick Post morph to and from the dock",
-      "dist": "dist/1ea09933067f741f"
     }
   ]
 }
