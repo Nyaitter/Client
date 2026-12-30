@@ -1,3 +1,4 @@
+import { isPlainRepost } from '../utils/postIdentity.js';
 import { syncRepostButton } from './postRepostPending.js';
 import { isUserId } from '../utils/userIds.js';
 import { lazyModule, lazyAction, dispatchLazy } from '../utils/lazyModule.js';
@@ -507,7 +508,7 @@ export async function renderPost(post, author, options = {}) {
     if (!baseAuthor) return null;
     const displayAuthor = cacheUser(baseAuthor) || baseAuthor;
 
-    const isSimpleRepost = post.repost_to && !post.content;
+    const isSimpleRepost = isPlainRepost(post);
 
     if (isSimpleRepost) {
         const authorOfRepost = displayAuthor;
@@ -549,6 +550,9 @@ export async function renderPost(post, author, options = {}) {
         if (!readOnly) {
             postEl.dataset.postId = post.id;
             postEl.dataset.actionTargetId = originalPost.id;
+            if (!originalPost.unknown && !postEl.classList.contains('unknown-post') && !isPlainRepost(originalPost)) {
+                postEl.dataset.foryouSourceId = originalPost.id;
+            }
             postEl._postRenderContext = { post, author: displayAuthor, options };
         }
 
@@ -840,10 +844,10 @@ export async function renderPost(post, author, options = {}) {
 
     const postContent = postBody.children[0];
     const urlCardVisibilityTarget = !readOnly && !detailTimestamp && !isNested ? postEl : null;
-    if (post.content) {
+    if (post.content || post.isArticle) {
         if (post.mask) postContent.classList.add('hidden');
         const contentHtml = renderNyarkDown(
-            post.content,
+            post.content || '',
             userCache,
             { allowMarkdown: true, allowContentDecorations: true, allowAnimations: true, renderAttachment: renderInlineAttachment },
         );
@@ -881,7 +885,7 @@ export async function renderPost(post, author, options = {}) {
                 });
             });
         }
-        if (!post.mask && !splitUrlAttachmentMode(post.content).explicit && !urlSlots.length) {
+        if (post.content && !post.mask && !splitUrlAttachmentMode(post.content).explicit && !urlSlots.length) {
             appendUrlCard(postBody, post.content, {
                 visibilityTarget: urlCardVisibilityTarget,
                 hasExistingQuote: Boolean(post.repost_to && post.reposted_post),
@@ -939,7 +943,7 @@ export async function renderPost(post, author, options = {}) {
         renderCommunityNoteCard(post, postBody);
     }
 
-    if ((post.repost_to || post.reposted_post) && post.content && quoteDepth < 2) {
+    if ((post.repost_to || post.reposted_post) && !isSimpleRepost && quoteDepth < 2) {
         const nestedContainer = document.createElement('div');
         nestedContainer.className = 'nested-repost-container';
         if (post.reposted_post) {
@@ -1013,6 +1017,7 @@ export async function renderPost(post, author, options = {}) {
             if (isPostReactionActive(actionTargetPost, 'liked_by_me', 'like')) likeBtn.classList.add('liked');
             if (isPostReactionActive(actionTargetPost, 'starred_by_me', 'star')) starBtn.classList.add('starred');
             repostBtn._nyaitterPost = actionTargetPost;
+            repostBtn._repostViewer = currentUser?.id;
             impressionBtn._nyaitterPost = actionTargetPost;
 
             if (currentUser?.settings?.post_action_layout === 'legacy') {

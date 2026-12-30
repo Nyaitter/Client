@@ -1,3 +1,4 @@
+import { isPlainRepost } from '../utils/postIdentity.js';
 import { isUserId } from '../utils/userIds.js';
 import { t } from '../modules/i18n.js';
 import { DOM } from '../dom.js';
@@ -180,7 +181,7 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             throw threadError || new Error(t('postdetail.fetch_failed'));
         }
 
-        if (mainPost.repost_to && !mainPost.content) {
+        if (isPlainRepost(mainPost)) {
             window.location.replace(`#post/${mainPost.repost_to}`);
             return;
         }

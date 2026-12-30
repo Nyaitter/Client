@@ -282,3 +282,54 @@ test('another browser tab contributes only its matching server/viewer history', 
     assert.ok(seen.includes(777), JSON.stringify(seen));
     assert.ok(!seen.includes(888) && !seen.includes(889), JSON.stringify(seen));
 });
+
+for (const engine of ['chromium', ...(process.env.NYAITTER_WEBKIT_PATH ? ['webkit'] : [])]) {
+    test(`ForYou canonicalizes plain reposts while keeping text and media quotes (${engine})`, { timeout: 90000 }, async t => {
+        const original = post(701);
+        const another = post(702);
+        const wrapper = (id, source, props = {}) => ({
+            ...post(id), content: '', repost_to: source.id, reposted_post: source, ...props,
+        });
+        const base = [wrapper(500, original), ...initial];
+        let requests = [];
+        const client = await openClient({ engine, mobile: true, posts: base,
+            onApi: async ({ api, route, json }) => {
+                if (api === '/posts/page') return json({ posts: base, has_more: false }), true;
+                if (api === '/uploads/file') return route.fulfill({ contentType: 'image/gif',
+                    body: Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64') }), true;
+                if (api === '/posts/recommended/head') {
+                    requests.push(route.request().postDataJSON());
+                    return json({ posts: [
+                        original, wrapper(501, original), wrapper(502, original, { content: '引用' }),
+                        wrapper(503, original, { attachments: [{ id: 1, type: 'image', key: '19/quote-fixture.gif', name: '画像', width: 80, height: 80 }] }),
+                        wrapper(506, original, { isArticle: true, articleTitle: '記事引用' }),
+                        wrapper(504, another), another, wrapper(505, another),
+                    ], has_more: false }), true;
+                }
+                return false;
+            },
+        });
+        t.after(client.close);
+        const { page } = client;
+        await page.locator('#timeline > .post[data-post-id="500"]').waitFor();
+        await page.locator('#timeline > .post[data-post-id="500"]').scrollIntoViewIfNeeded();
+        await page.waitForTimeout(350);
+        await page.evaluate(() => {
+            const node = document.querySelector('#timeline > .post[data-post-id="108"]');
+            window.scrollTo(0, node.getBoundingClientRect().top + window.scrollY - window.innerHeight / 2);
+        });
+        await page.waitForTimeout(250);
+        await page.locator('.timeline-tab-button.active').first().click();
+        await page.waitForFunction(() => document.querySelector('#timeline > .post[data-post-id="504"]'));
+        assert.deepEqual((await idsInOrder(page)).slice(0, 5), [502, 503, 506, 504, 500]);
+        assert.ok(requests[0].present_ids.includes(500) && requests[0].present_ids.includes(701));
+        assert.ok(requests[0].seen.some(row => row.id === 500) && requests[0].seen.some(row => row.id === 701));
+        assert.equal(await page.locator('#timeline > .post[data-post-id="503"]').getAttribute('data-action-target-id'), '503');
+        assert.equal(await page.locator('#timeline > .post[data-post-id="503"] .nested-repost-container .post').count(), 1);
+        assert.equal(await page.locator('#timeline > .post[data-post-id="503"] .attachment-image').count(), 1);
+        assert.equal(await page.locator('#timeline > .post[data-post-id="506"]').getAttribute('data-action-target-id'), '506');
+        assert.equal(await page.locator('#timeline > .post[data-post-id="506"] .post-content h3').textContent(), '記事引用');
+        assert.match(await page.locator('#new-posts-indicator button').getAttribute('aria-label'), /\(4\)$/);
+        assert.deepEqual(client.errors, []);
+    });
+}

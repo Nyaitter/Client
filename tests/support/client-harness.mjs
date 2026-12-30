@@ -75,6 +75,7 @@ export async function openClient({
     urlCardDelay = 0,
     onApi = null,
     onExternalRoute = null,
+    onRealtime = null,
     manifestOverrides = {},
     transformAsset = null,
     accountSettings = {},
@@ -98,6 +99,7 @@ export async function openClient({
         serviceWorkers: 'block',
         reducedMotion,
     });
+    if (onRealtime) await context.routeWebSocket(/\/realtime/, onRealtime);
     const page = await context.newPage();
     page.setDefaultTimeout(15000);
     const account = {

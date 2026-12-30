@@ -55,7 +55,6 @@ import { getSavedHomeTabs, getSavedHomeListTabs, getHomeLists } from './settings
 import { renderHeader, renderTabs } from './timeline/view.js';
 import { getActiveScreenContext, showScreenCompat } from '../screenManager.js';
 import { getJoinedGroups } from '../modules/joinedGroups.js';
-import { selectLeadingNewPosts } from '../utils/timelineMerge.js';
 import {
     getOfflineTimeline,
     getOfflineTimelineGroups,
@@ -653,7 +652,7 @@ export function scrollToTimelineTop() {
 // tab と isCurrent は呼び出し側が取得開始時点のタブを渡す。取得と描画の
 // 間にタブや画面が切り替わっていたら、別ストリームのポストを今の
 // タイムラインへ差し込まない。
-async function insertPostsAtTimelineTop(posts, { isCurrent = null } = {}) {
+async function insertPostsAtTimelineTop(posts, { isCurrent = null, foryou = false } = {}) {
     const container = DOM.timeline;
     if (!container || !Array.isArray(posts) || posts.length === 0) return [];
     if (!container._renderedPostIds) container._renderedPostIds = new Set();
@@ -687,8 +686,9 @@ async function insertPostsAtTimelineTop(posts, { isCurrent = null } = {}) {
     if (typeof isCurrent === 'function' && !isCurrent()) return [];
     const mounted = new Set([...container.querySelectorAll(':scope > .post[data-post-id]')]
         .map(node => Number(node.dataset.postId)));
+    const accept = foryou ? foryouHistory.createForyouInsertionFilter(container) : () => true;
     const pairs = rendered.map((element, index) => ({ element, post: freshPosts[index] }))
-        .filter(({ element, post }) => element && !mounted.has(Number(post.id)));
+        .filter(({ element, post }) => element && !mounted.has(Number(post.id)) && accept(element));
     const elements = pairs.map(({ element }) => element);
     if (!elements.length) return [];
 
@@ -863,12 +863,14 @@ async function refreshTimelineInPlaceOnce(tabAtStart) {
     const displayedIds = new Set([...container.querySelectorAll(':scope > .post[data-post-id]')]
         .map((element) => Number(element.dataset.postId)));
     const { posts: newPosts, connected } = tabAtStart === 'foryou'
-        ? { posts: fresh.filter(post => !displayedIds.has(Number(post.id))), connected: true }
-        : selectLeadingNewPosts(fresh, displayedIds);
+        ? { posts: foryouHistory.selectNovelForyouPosts(fresh, container), connected: true }
+        : (await import('../utils/timelineMerge.js')).selectLeadingNewPosts(fresh, displayedIds);
+    if (signal?.aborted || request !== timelineRequest || viewerId !== getCurrentUser()?.id) return false;
     if (newPosts.length === 0) return true;
 
     const oldFirst = container.querySelector(':scope > .post[data-post-id]');
     const inserted = await insertPostsAtTimelineTop(newPosts, {
+        foryou: tabAtStart === 'foryou',
         isCurrent: () => request === timelineRequest && !signal?.aborted && viewerId === getCurrentUser()?.id
             && getCurrentTimelineTab() === tabAtStart
             && (window.location.hash || '#') === '#'

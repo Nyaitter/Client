@@ -12,7 +12,8 @@ import {
 import { invalidateProfileTabPageCache } from './profilePageCache.js';
 import { confirmReactionId, restoreReactionId } from './postReactionIds.js';
 import { beginReactionSearchMutation } from './reactionSearchCache.js';
-import { updateCachedPost, deleteCachedPost } from './cacheIndex.js';
+import { updateCachedPost, deleteCachedPost, findCachedPost } from './cacheIndex.js';
+import { beginRepost, finishRepost, acceptRepostAction } from './postRepostActions.js';
 import { router } from '../router.js';
 import { whenVisible } from './translate.js';
 import {
@@ -300,18 +301,27 @@ export async function deletePost(postId) {
     if (!getCurrentUser()) return showAppAlert(t('common.login_required'));
     if (!(await showAppConfirm(t('post.delete_confirm')))) return;
     showLoading(true);
+    const currentUser = getCurrentUser();
+    const client = globalThis.NyaitterClientInstance;
+    const post = findCachedPost(postId)
+        || getDisplayedPostElements(postId)?.[0]?._nyaitterPost
+        || document.querySelector(`.post[data-post-id="${Number(postId)}"]`)?._nyaitterPost;
+    const ownerId = Number(post?.userid ?? post?.userId ?? post?.author?.id);
+    const pending = ownerId===Number(currentUser?.id) && post?.repost_to
+        ? beginRepost(post.repost_to,true,"delete") : null;
     try {
-        const currentUser = getCurrentUser();
-        if (currentUser?.admin) {
-            await globalThis.NyaitterClientInstance.posts.adminDelete(String(postId));
-        } else {
-            await globalThis.NyaitterClientInstance.posts.delete(postId);
-        }
+        const result = currentUser?.admin
+            ? await client.posts.adminDelete(String(postId))
+            : await client.posts.delete(postId);
+        acceptRepostAction(pending,result);
+        if (getCurrentUser()?.id!==currentUser?.id || globalThis.NyaitterClientInstance!==client) return;
 
         invalidateTimelinePageCache();
         deleteCachedPost(postId);
         removePostFromTimeline(postId);
     } catch (e) {
+        if (pending) finishRepost(pending);
+        if (getCurrentUser()?.id!==currentUser?.id || globalThis.NyaitterClientInstance!==client) return;
         console.error(e);
         showAppAlert(t('post.delete_failed'));
     } finally {

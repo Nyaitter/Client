@@ -1,3 +1,4 @@
+import { isPlainRepost } from '../utils/postIdentity.js';
 import { getCurrentTimelineTab, getCurrentUser } from '../state.js';
 import { hasPendingRealtimeTimelineUpdate, clearRealtimeTimelineUpdate } from './cache.js';
 
@@ -110,15 +111,48 @@ document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') persistHistory();
 });
 
-export function getForyouPresentIds(container) {
-    if (!container) return [];
-    const ids = new Set();
-    for (const node of container.querySelectorAll(POST_SELECTOR)) {
-        const id = Number(node.dataset.postId);
-        if (validId(id)) ids.add(id);
-        if (ids.size >= 1024) break;
+
+function visibleRecommendationSourceId(post) {
+    let current = post;
+    while (isPlainRepost(current) && current.reposted_post && !current.reposted_post.unknown) {
+        current = current.reposted_post;
     }
-    return [...ids];
+    return current !== post && !isPlainRepost(current) ? Number(current.id) : null;
+}
+
+function cardIds(node) {
+    return [Number(node.dataset.postId), Number(node.dataset.foryouSourceId)].filter(validId);
+}
+
+function mountedIds(container, limit = Infinity) {
+    const ids = new Set();
+    for (const node of container?.querySelectorAll(POST_SELECTOR) || []) {
+        for (const id of cardIds(node)) {
+            if (ids.size >= limit) return ids;
+            ids.add(id);
+        }
+    }
+    return ids;
+}
+
+export function getForyouPresentIds(container) {
+    return [...mountedIds(container, 1024)];
+}
+
+export function selectNovelForyouPosts(posts, container) {
+    const mounted = mountedIds(container);
+    return posts.filter(post => !mounted.has(Number(post.id))
+        && !mounted.has(visibleRecommendationSourceId(post)));
+}
+
+export function createForyouInsertionFilter(container) {
+    const mounted = mountedIds(container);
+    return element => {
+        const ids = cardIds(element);
+        if (ids.some(id => mounted.has(id))) return false;
+        for (const id of ids) mounted.add(id);
+        return true;
+    };
 }
 
 let stopTracking = () => {};
@@ -156,10 +190,8 @@ export function trackForyouVisibility(container, isCurrent) {
                 continue;
             }
             if (viewed.has(element)) continue;
-            const id = Number(element.dataset.postId);
-            if (!validId(id)) continue;
             viewed.add(element);
-            newlyVisible.push(id);
+            newlyVisible.push(...cardIds(element));
         }
         recordVisible(scope, newlyVisible);
     };

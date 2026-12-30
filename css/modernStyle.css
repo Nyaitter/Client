@@ -840,6 +840,11 @@ html:root .post-actions .like-button.liked:active {
     color: var(--like-color);
 }
 
+html:root .post-actions .repost-button.reposted,
+html:root .post-actions .repost-button.reposted:active {
+    color: #00ba7c;
+}
+
 html:root .post-actions .star-button {
     --star-color: #1678d3;
 }

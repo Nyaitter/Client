@@ -427,6 +427,14 @@ export function handleRealtimeEvent(event) {
         return;
     }
 
+    if (event.type === 'post_repost_state') {
+        const client = globalThis.NyaitterClientInstance;
+        void import('./postRepostActions.js').then(module => {
+            if (getCurrentUser()?.id===user.id && globalThis.NyaitterClientInstance===client) module.receiveRepostState(event);
+        }).catch(console.error);
+        return;
+    }
+
     if (event.type === 'post_metrics') {
         void loadPostsModule()
             .then((module) => module.applyRealtimePostMetrics?.(event))
@@ -552,6 +560,7 @@ export function connectRealtimeSocket(guestMode = guestRealtime) {
     };
 
     socket.onmessage = (message) => {
+        if (getRealtimeChannel() !== socket) return;
         try {
             handleRealtimeEvent(JSON.parse(message.data));
         } catch (_) {}

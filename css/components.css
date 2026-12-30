@@ -988,8 +988,10 @@ button .spinner,
     }
 }
 
-.repost-button:hover {
-    color: #00ba7c; /* 緑色 */
+.repost-button:hover,
+.repost-button.reposted,
+.repost-button.reposted + .post-action-count {
+    color: #00ba7c;
 }
 
 #account-switcher-modal .modal-content {

@@ -1,3 +1,4 @@
+import { isPlainRepost } from '../utils/postIdentity.js';
 import { t } from './i18n.js';
 import { decorateMenuButtons } from '../icons.js';
 import {
@@ -154,7 +155,7 @@ export function buildPostMenu(context) {
         pinBtn.textContent = isPinnedPost(post.id) ? t('post.unpin') : t('post.pin');
         menu.appendChild(pinBtn);
 
-        if (!post.repost_to || post.content) {
+        if (!isPlainRepost(post)) {
             const editBtn = document.createElement('button');
             editBtn.className = 'edit-btn';
             editBtn.textContent = t('post.edit');

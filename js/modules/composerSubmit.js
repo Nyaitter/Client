@@ -11,13 +11,12 @@ import {
     getQuotingPost,
 } from '../state.js';
 import {
-    getDisplayedPostActionElements,
     invalidateTimelinePageCache,
 } from './cache.js';
 import { invalidateProfileTabPageCache } from './profilePageCache.js';
-import { findCachedPost, updateCachedPost } from './cacheIndex.js';
+import { updateCachedPost } from './cacheIndex.js';
 import { showAppAlert, showToast } from '../utils/helpers.js';
-import { isCurrentRepost } from './postRepostPending.js';
+import { beginRepost, finishRepost, isCurrentRepost, acceptRepostAction } from './postRepostActions.js';
 
 import {
     clearComposerDraft,
@@ -43,7 +42,6 @@ import {
     closePostModal,
     deleteFilesViaEdgeFunction,
     markNotificationsReadForPost,
-    setActionCountAnimated,
 } from './posts.js';
 import { getMarkdownEditorValue, setMarkdownEditorValue } from './markdownEditorShim.js';
 
@@ -131,6 +129,7 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
     const uploadedFileKeys = [];
     let createAttempted = false;
     let accepted = false;
+    let repostRecord = null;
 
     try {
         closeAttachSettings();
@@ -170,11 +169,16 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
             form._submitNonce = createParams.clientNonce;
             form._submitSignature = submitSignature;
         }
+        if (quoteTargetId && !createParams.scheduledAt && Number(postingAccountId)===Number(viewerId)
+            && Number(getCurrentUser()?.id)===Number(viewerId)) {
+            repostRecord=beginRepost(quoteTargetId,true,"quote");
+        }
         createAttempted = true;
         const newPost = await withRequestTimeout(POST_CREATE_TIMEOUT_MS, (signal) =>
             globalThis.NyaitterClientInstance.posts.create(createParams, { signal }),
         );
         accepted = true;
+        acceptRepostAction(repostRecord,newPost);
 
         const wasScheduled = Boolean(createParams.scheduledAt);
         showToast(t(wasScheduled ? 'post.scheduled_posted' : 'post.posted'));
@@ -234,6 +238,7 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
             reportPostUiError(e);
             return;
         }
+        if (repostRecord) finishRepost(repostRecord);
         console.error('ポスト送信に失敗しました:', e);
         const timedOut = e?.name === 'AbortError' || e?.name === 'TimeoutError';
         // 受付を確認できないときは、同じ nonce で再送できるように添付を残す。
@@ -277,14 +282,13 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
     }
 }
 
-export async function handleSimpleRepost(record, onComplete = null) {
-    if (!isCurrentRepost(record)) return;
-    const postId = record.postId;
-    const cachedBefore = findCachedPost(postId);
-    const beforeRepostCount = Number(cachedBefore?.repost_count ?? cachedBefore?.reposts);
+export async function handleSimpleRepost(postId, onComplete = null) {
+    const record = beginRepost(postId);
+    if (!record) return;
+    postId=record.postId;
     let accepted = false;
     try {
-        await withRequestTimeout(POST_CREATE_TIMEOUT_MS, (signal) =>
+        const result = await withRequestTimeout(POST_CREATE_TIMEOUT_MS, (signal) =>
             record.client.posts.create({
                 content: null,
                 replyToId: null,
@@ -294,36 +298,15 @@ export async function handleSimpleRepost(record, onComplete = null) {
             }, { signal }),
         );
         accepted = true;
+        acceptRepostAction(record,result);
         if (!isCurrentRepost(record)) return;
-
-        updateCachedPost(postId, (p) => {
-            const current = Number(p.repost_count ?? p.reposts) || 0;
-            const next = Number.isFinite(beforeRepostCount)
-                ? Math.max(current, beforeRepostCount + 1)
-                : current + 1;
-            p.repost_count = next;
-            p.reposts = next;
-        });
-        const updatedRepostCount = Number(findCachedPost(postId)?.repost_count);
-        if (Number.isFinite(updatedRepostCount)) {
-            const displayed = getDisplayedPostActionElements(postId)
-                ?? document.querySelectorAll(`.post[data-action-target-id="${Number(postId)}"],.post[data-post-id="${Number(postId)}"]`);
-            for (const element of displayed) {
-                if (element._nyaitterPost && Number(element._nyaitterPost.id) === Number(postId)) {
-                    element._nyaitterPost.repost_count = updatedRepostCount;
-                    element._nyaitterPost.reposts = updatedRepostCount;
-                }
-                const button = [...element.querySelectorAll('.repost-button')].find(el=>el.closest('.post')===element);
-                const span = button?.closest('.post-action')?.querySelector('.post-action-count');
-                if (span) setActionCountAnimated(span, updatedRepostCount);
-            }
-        }
         invalidateTimelinePageCache();
         void markNotificationsReadForPost(postId).catch(reportPostUiError);
         if (typeof onComplete === 'function') {
             await onComplete();
         }
     } catch (e) {
+        if (!accepted) finishRepost(record);
         if (!isCurrentRepost(record)) return;
         if (accepted) {
             reportPostUiError(e);
