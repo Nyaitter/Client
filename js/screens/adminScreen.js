@@ -798,6 +798,10 @@ export async function showAdminLogsScreen(showScreenFn = null) {
 
     setIsLoadingMore(false);
     const LOGS_PER_PAGE = 30;
+    const timestamps = new Intl.DateTimeFormat('ja-JP', {
+        timeZone: 'Asia/Tokyo', year: 'numeric', month: 'numeric', day: 'numeric',
+        hour: 'numeric', minute: 'numeric', second: 'numeric',
+    });
     let currentPage = 0;
     let hasMore = true;
 
@@ -851,17 +855,21 @@ export async function showAdminLogsScreen(showScreenFn = null) {
             }
 
             if (data && data.length > 0) {
+                const rows = document.createDocumentFragment();
                 data.forEach((log) => {
+                    const date = new Date(log.log_time);
+                    const timestamp = Number.isNaN(date.getTime()) ? date.toString() : timestamps.format(date);
                     const logItem = document.createElement('div');
                     logItem.className = 'widget-item nui-list-item';
                     logItem.style.cssText = 'display: flex; flex-direction: column; gap: 0.25rem;';
                     logItem.innerHTML = `
                         <div><strong>SCID:</strong> ${escapeHTML(log.scratch_id)} (#${escapeHTML(log.nyaitter_id)})</div>
-                        <div style="font-size: 0.9rem; color: var(--secondary-text-color);">${new Date(log.log_time).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo' })}</div>
+                        <div style="font-size: 0.9rem; color: var(--secondary-text-color);">${timestamp}</div>
                         <div style="font-size: 0.8rem; color: var(--secondary-text-color); font-family: monospace; word-break: break-all;">${t('admin.identifier_label')}${escapeHTML(log.masked_ip_uuid)}</div>
                     `;
-                    contentDiv.insertBefore(logItem, trigger);
+                    rows.appendChild(logItem);
                 });
+                contentDiv.insertBefore(rows, trigger);
                 currentPage++;
             }
 

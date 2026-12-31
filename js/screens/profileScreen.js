@@ -1256,7 +1256,7 @@ export async function loadMediaGrid(container, options = {}) {
 
                 if (!hasMore) {
                     trigger.innerHTML =
-                        gridContainer.querySelectorAll('.media-grid-item').length === 0
+                        !gridContainer.firstElementChild
                             ? `<p class="nui-empty-text" style="padding:2rem;text-align:center;">${t('profile.no_media')}</p>`
                             : t('profile.all_media_loaded');
                     mediaObserver?.disconnect();
