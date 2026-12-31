@@ -22,6 +22,7 @@ import {
     setPostingAccount,
     closePostScheduleMenu,
     positionPostOptionsMenu,
+    trackPostOptionMenu,
     updatePostScheduleButton,
     closePostGroupMenu,
     closePostReplyControlMenu,
@@ -53,8 +54,9 @@ export async function openPostAccountMenu(container) {
     menu.classList.remove('hidden');
     menu.innerHTML = '<div class="post-account-menu-loading"><span class="spinner" aria-label="' + t('composer.loading_accounts') + '"></span></div>';
     selector.setAttribute('aria-expanded', 'true');
+    trackPostOptionMenu(menu, selector);
     const outsideHandler = (event) => {
-        if (!form.contains(event.target)) closePostAccountMenu(container);
+        if (!menu.contains(event.target) && !selector.contains(event.target)) closePostAccountMenu(container);
     };
     container._postAccountMenuOutsideHandler = outsideHandler;
     document.addEventListener('pointerdown', outsideHandler, true);
@@ -228,7 +230,7 @@ export async function togglePostScheduleMenu(container) {
     const controller = new AbortController();
     container._postScheduleMenuController = controller;
     const { signal } = controller;
-    trackAnchoredElement(() => positionPostOptionsMenu(menu, button, 12), signal);
+    trackAnchoredElement(() => positionPostOptionsMenu(menu, button, 12, signal), signal, { defer: true, ignoreScrollWithin: menu, anchor: button });
     document.addEventListener('pointerdown', (event) => {
         if (menu.contains(event.target) || button.contains(event.target)) return;
         closePostScheduleMenu(container);
@@ -302,10 +304,7 @@ export function togglePostMaskMenu(container) {
         menu.classList.remove('hidden');
         button.setAttribute('aria-expanded', 'true');
         bindPostMaskMenuOutsideHandler(container);
-        positionPostOptionsMenu(menu, button);
-        window.requestAnimationFrame(() => {
-            positionPostOptionsMenu(menu, button);
-        });
+        trackPostOptionMenu(menu, button);
     } else {
         closePostMaskMenu(container);
     }
@@ -324,10 +323,7 @@ export function togglePostReplyControlMenu(container) {
         menu.classList.remove('hidden');
         button.setAttribute('aria-expanded', 'true');
         bindPostReplyControlMenuOutsideHandler(container);
-        positionPostOptionsMenu(menu, button);
-        window.requestAnimationFrame(() => {
-            positionPostOptionsMenu(menu, button);
-        });
+        trackPostOptionMenu(menu, button);
     } else {
         closePostReplyControlMenu(container);
     }
@@ -374,7 +370,7 @@ export async function openPostGroupMenu(container) {
     button.setAttribute('aria-expanded', 'true');
     bindPostGroupMenuOutsideHandler(container);
     menu.innerHTML = '<div class="post-group-menu-loading"><div class="spinner"></div></div>';
-    positionPostOptionsMenu(menu, button);
+    trackPostOptionMenu(menu, button);
     try {
         const groups = await getPostingAccountGroups(container);
         if (container._postingAccountVersion !== postingAccountVersion || menu.classList.contains('hidden')) return;

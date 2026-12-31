@@ -269,8 +269,10 @@ export function openPostDraftsMenu(container, { keyboard = false } = {}) {
 
     trackAnchoredElement(() => positionElementRelativeToAnchor(menu, button, {
         useFixed: true,
+        useVisualViewport: true,
+        avoidAnchor: true,
         gap: 10,
-    }), signal);
+    }), signal, { defer: true, ignoreScrollWithin: menu, anchor: button });
     menu.addEventListener('click', (event) => {
         const item = event.target.closest('[data-draft-id]');
         if (item) void restorePostDraft(container, item.dataset.draftId).catch((error) => console.error(error));

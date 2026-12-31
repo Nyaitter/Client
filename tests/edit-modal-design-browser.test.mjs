@@ -101,7 +101,7 @@ async function composerSnapshot(page, root) {
         return {
             actionsClass: actions.className,
             stacked: actions.classList.contains('post-form-stacked'),
-            tools: [...form.querySelectorAll('.post-edit-tools > button')].map((button) => {
+            tools: [...form.querySelectorAll('.post-edit-tools .post-tool-subgroup > button')].map((button) => {
                 if (button.classList.contains('attachment-button')) return 'attachment';
                 if (button.classList.contains('emoji-pic-button')) return 'emoji';
                 if (button.classList.contains('post-options-button')) return 'options';

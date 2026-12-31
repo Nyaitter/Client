@@ -542,7 +542,7 @@ export async function handleFileSelection(event, container) {
         }
     }
 
-    if (!form.isConnected || form.closest('[inert]')) return;
+    if (!form.isConnected || form.closest('[inert]') || container.querySelector('.post-form') !== form) return;
     setComposerFiles(container, [...getComposerFiles(container), ...compressedFiles]);
 
     // アタッチメントIDは追加した時点で採番する。アップロードは送信時に行う。
@@ -670,33 +670,32 @@ export function renderSelectedFilePreviews(container) {
         if (file._attachId) previewItem.dataset.attachId = file._attachId;
         if (file._nyaitterMask) previewItem.classList.add('is-masked');
         previewItem.draggable = true;
+        // Reserve the item's only slot now, in file order. Reads may finish
+        // out of order or after another render has replaced this item.
+        previewContainer.appendChild(previewItem);
 
         if (file.type.startsWith('image/')) {
             const reader = new FileReader();
             reader.onload = (e) => {
-                if (!getComposerFiles(container).includes(file)) return;
+                if (previewItem.parentElement !== previewContainer || !getComposerFiles(container).includes(file)) return;
                 file._previewDataUrl = e.target.result;
                 previewItem.innerHTML = `<img src="${e.target.result}" alt="${escapeHTML(file.name)}">`;
-                previewContainer.appendChild(previewItem);
                 syncTray();
             };
             reader.readAsDataURL(file);
         } else if (file.type.startsWith('video/')) {
             const reader = new FileReader();
             reader.onload = (e) => {
-                if (!getComposerFiles(container).includes(file)) return;
+                if (previewItem.parentElement !== previewContainer || !getComposerFiles(container).includes(file)) return;
                 previewItem.innerHTML = `<video src="${e.target.result}" preload="metadata"></video>`;
-                previewContainer.appendChild(previewItem);
                 syncTray();
             };
             reader.readAsDataURL(file);
         } else if (file.type.startsWith('audio/')) {
             previewItem.innerHTML = `<span>${getEmoji('🎵')} ${getEmoji(escapeHTML(file.name))}</span>`;
-            previewContainer.appendChild(previewItem);
             syncTray();
         } else {
             previewItem.innerHTML = `<span>${getEmoji('📄')} ${getEmoji(escapeHTML(file.name))}</span>`;
-            previewContainer.appendChild(previewItem);
             syncTray();
         }
     });

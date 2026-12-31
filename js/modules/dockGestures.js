@@ -356,6 +356,7 @@ async function closeComposerFromDock() {
         });
         if (token !== dockTransitionToken) return;
     }
+    if (token !== dockTransitionToken || composerOpen) return;
     // 縮みきった形のまま、ドックの項目を出した状態へ切り替える。
     nav.style.height = `${collapsed || fromHeight}px`;
     root.classList.remove('modern-dock-composer-animating', 'modern-dock-composer-open');
@@ -363,7 +364,7 @@ async function closeComposerFromDock() {
     try {
         await hooks.closeComposer();
     } catch (_) {}
-    root.classList.remove('modern-dock-composer-closing');
+    if (token === dockTransitionToken && !composerOpen) root.classList.remove('modern-dock-composer-closing');
 }
 
 // ---------------------------------------------------------------------------

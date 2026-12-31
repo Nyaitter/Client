@@ -28,19 +28,50 @@ export function getPostingAccountId(container) {
     return Number(getCurrentUser()?.id) || null;
 }
 
-export function positionPostOptionsMenu(menu, button, margin = 8) {
-    const options = button.closest('.post-composer-options');
-    const anchor = options?.closest('.post-composer-header') ? options : button;
-    positionElementRelativeToAnchor(menu, anchor, {
+export function positionPostOptionsMenu(menu, button, margin = 8, signal = null) {
+    if (!menu || !button || menu.classList.contains('hidden')) return;
+    positionElementRelativeToAnchor(menu, button, {
         placement: 'bottom-end',
         margin,
         useFixed: true,
+        useVisualViewport: true,
         avoidAnchor: true,
+        signal,
     });
+}
+
+const postMenuPositions = new WeakMap();
+function stopPostMenuPosition(menu) {
+    if (!menu) return;
+    postMenuPositions.get(menu)?.abort();
+    postMenuPositions.delete(menu);
+}
+
+export function trackPostOptionMenu(menu, button, margin = 8) {
+    stopPostMenuPosition(menu);
+    const controller = new AbortController();
+    const { signal } = controller;
+    postMenuPositions.set(menu, controller);
+    const position = () => {
+        if (!menu.isConnected || menu.classList.contains('hidden')) {
+            stopPostMenuPosition(menu);
+            return;
+        }
+        positionPostOptionsMenu(menu, button, margin, signal);
+    };
+    trackAnchoredElement(position, signal, { defer: true, ignoreScrollWithin: menu, anchor: button });
+    if (typeof ResizeObserver !== 'undefined') {
+        const observer = new ResizeObserver(position);
+        observer.observe(menu);
+        observer.observe(button);
+        signal.addEventListener('abort', () => observer.disconnect(), { once: true });
+    }
+    getActiveScreenContext()?.signal.addEventListener('abort', () => stopPostMenuPosition(menu), { once: true, signal });
 }
 
 export function closePostAccountMenu(container) {
     const menu = container.querySelector('.post-account-menu');
+    stopPostMenuPosition(menu);
     if (!menu) return;
     menu.classList.add('hidden');
     menu.innerHTML = '';
@@ -306,6 +337,7 @@ export function setPostingReplyControl(container, control = 'everyone') {
 
 export function closePostReplyControlMenu(container) {
     const menu = container?.querySelector('.post-reply-control-menu');
+    stopPostMenuPosition(menu);
     const button = container?.querySelector('.post-reply-control-button');
     menu?.classList.add('hidden');
     button?.setAttribute('aria-expanded', 'false');
@@ -346,6 +378,7 @@ export function setPostMaskActive(container, active) {
 
 export function closePostMaskMenu(container) {
     const menu = container?.querySelector('.post-mask-menu');
+    stopPostMenuPosition(menu);
     const button = container?.querySelector('.post-mask-button');
     menu?.classList.add('hidden');
     button?.setAttribute('aria-expanded', 'false');
@@ -414,6 +447,7 @@ export function setPostingGroup(container, group = null, { locked = false } = {}
 
 export function closePostGroupMenu(container) {
     const menu = container?.querySelector('.post-group-menu');
+    stopPostMenuPosition(menu);
     const button = container?.querySelector('.post-group-button');
     menu?.classList.add('hidden');
     button?.setAttribute('aria-expanded', 'false');
@@ -578,67 +612,121 @@ function closePostOptionChildren(container, restoreFocus = false) {
     return Boolean(button);
 }
 
-function closePostAttachmentMenu(container, restoreFocus = false) {
-    const menu = container?.querySelector('.post-attachment-menu');
+function closePostAttachmentExpansion(container, restoreFocus = false) {
+    const menu = container?.querySelector('.post-attachment-expansion');
     const button = container?.querySelector('.attachment-button');
     if (!menu || menu.classList.contains('hidden')) return false;
-    container._postAttachmentMenuController?.abort();
-    container._postAttachmentMenuController = null;
+    container._postAttachmentExpansionController?.abort();
+    container._postAttachmentExpansionController = null;
     menu.classList.add('hidden');
     button?.setAttribute('aria-expanded', 'false');
+    button?.removeAttribute('data-expand-direction');
     if (restoreFocus) button?.focus({ preventScroll: true });
     return true;
 }
 
 export function closePostOptions(container) {
-    closePostAttachmentMenu(container);
+    closePostAttachmentExpansion(container);
     closePostOptionChildren(container);
+    if (container) closePostAccountMenu(container);
 }
 
 export function setupPostOptions(container) {
     const form = container.querySelector('.post-form');
     form?.addEventListener('keydown', event => {
         if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
-        if (closePostAttachmentMenu(container, true) || closePostOptionChildren(container, true)) event.preventDefault();
+        if (closePostAttachmentExpansion(container, true) || closePostOptionChildren(container, true)) {
+            event.preventDefault();
+        } else if (!container.querySelector('.post-account-menu')?.classList.contains('hidden') && container.querySelector('.post-account-menu')) {
+            closePostAccountMenu(container);
+            container.querySelector('.post-account-selector')?.focus({ preventScroll: true });
+            event.preventDefault();
+        }
     });
 }
 
-function setupPostAttachmentMenu(container) {
+function setupPostAttachmentExpansion(container) {
     const button = container.querySelector('.attachment-button');
-    const menu = container.querySelector('.post-attachment-menu');
-    if (!button || !menu) return;
-    button.addEventListener('click', () => {
-        if (closePostAttachmentMenu(container)) return;
+    const reveal = container.querySelector('.post-attachment-expansion');
+    const poll = reveal?.querySelector('.post-poll-button');
+    if (!button || !poll) return;
+    let hoverOpened = false;
+    const isOpen = () => !reveal.classList.contains('hidden');
+    const open = () => {
+        hoverOpened = false;
+        if (isOpen()) return;
         closePostOptionChildren(container);
         closePostAccountMenu(container);
         closeComposerDrafts(container);
         const controller = new AbortController();
-        container._postAttachmentMenuController = controller;
+        container._postAttachmentExpansionController = controller;
         const { signal } = controller;
-        menu.classList.remove('hidden');
+        reveal.classList.remove('hidden');
         button.setAttribute('aria-expanded', 'true');
-        trackAnchoredElement(() => positionElementRelativeToAnchor(menu, button, {
-            placement: 'bottom-start', useFixed: true, avoidAnchor: true, signal,
-        }), signal);
+        const position = () => {
+            if (signal.aborted) return;
+            // Exactly one extra icon, contiguous with the original trigger.
+            // The shared positioner measures both sides of the usable viewport.
+            reveal.style.width = button.offsetWidth + 'px';
+            reveal.style.height = button.offsetHeight + 'px';
+            positionElementRelativeToAnchor(reveal, button, {
+                placement: 'bottom-start', useFixed: true, useVisualViewport: true, avoidAnchor: true,
+                matchAnchorSize: true, gap: 0, margin: 4, signal,
+            });
+            const direction = reveal.getBoundingClientRect().top < button.getBoundingClientRect().top ? 'up' : 'down';
+            reveal.dataset.expandDirection = direction;
+            button.dataset.expandDirection = direction;
+        };
+        trackAnchoredElement(position, signal, { defer: true, ignoreScrollWithin: reveal, anchor: button });
+        requestAnimationFrame(position);
         document.addEventListener('pointerdown', event => {
-            if (!button.contains(event.target) && !menu.contains(event.target)) closePostAttachmentMenu(container);
+            if (!button.contains(event.target) && !reveal.contains(event.target)) closePostAttachmentExpansion(container);
         }, { capture: true, signal });
-        getActiveScreenContext()?.signal.addEventListener('abort', () => closePostAttachmentMenu(container), { once: true, signal });
-        menu.querySelector('button')?.focus({ preventScroll: true });
-    });
-    menu.addEventListener('keydown', event => {
-        if (!['ArrowUp', 'ArrowDown'].includes(event.key)) return;
-        event.preventDefault();
-        const items = [...menu.querySelectorAll('button')];
-        const index = items.indexOf(document.activeElement);
-        items[(index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
-    });
-    menu.querySelector('.post-attach-file-button')?.addEventListener('click', () => {
-        closePostAttachmentMenu(container, true);
+        getActiveScreenContext()?.signal.addEventListener('abort', () => closePostAttachmentExpansion(container), { once: true, signal });
+    };
+    button.addEventListener('click', () => {
+        if (!isOpen()) {
+            open();
+            return;
+        }
+        if (hoverOpened) {
+            hoverOpened = false;
+            return;
+        }
+        closePostAttachmentExpansion(container, true);
         container.querySelector('#file-input')?.click();
     });
-    menu.querySelector('.post-poll-button')?.addEventListener('click', () => {
-        closePostAttachmentMenu(container, true);
+    // Mouse users can reveal the extra tool by hovering; touch and keyboard
+    // use the same first-activation/second-activation behavior.
+    const hover = window.matchMedia('(hover: hover) and (pointer: fine)');
+    button.addEventListener('pointerenter', event => {
+        if (hover.matches && event.pointerType !== 'touch' && !isOpen()) {
+            open();
+            hoverOpened = true;
+        }
+    });
+    const leave = event => {
+        if (!hover.matches || event.pointerType === 'touch' || !hoverOpened) return;
+        const next = event.relatedTarget;
+        if (!button.contains(next) && !reveal.contains(next) && document.activeElement !== poll) closePostAttachmentExpansion(container);
+    };
+    button.addEventListener('pointerleave', leave);
+    reveal.addEventListener('pointerleave', leave);
+    button.addEventListener('keydown', event => {
+        if ((event.key === 'Tab' && !event.shiftKey && isOpen()) || ['ArrowDown', 'ArrowUp'].includes(event.key)) {
+            event.preventDefault();
+            open();
+            poll.focus({ preventScroll: true });
+        }
+    });
+    poll.addEventListener('keydown', event => {
+        if (['ArrowUp', 'ArrowDown'].includes(event.key) || (event.key === 'Tab' && event.shiftKey)) {
+            event.preventDefault();
+            button.focus({ preventScroll: true });
+        }
+    });
+    poll.addEventListener('click', () => {
+        closePostAttachmentExpansion(container, true);
         openCreatePollModal(container);
     });
 }
@@ -650,7 +738,7 @@ export function attachPostFormListeners(container, onPostSuccess = null) {
         void openPostAccountMenu(container);
     });
     setupPostOptions(container);
-    setupPostAttachmentMenu(container);
+    setupPostAttachmentExpansion(container);
     container.querySelector('#file-input')?.addEventListener('change', (e) => {
         handleFileSelection(e, container);
     });
@@ -800,6 +888,9 @@ export function attachPostFormListeners(container, onPostSuccess = null) {
     if (emojiButton) {
         let pickerInstance = null;
         let pickerLoading = false;
+        emojiButton.addEventListener('pointerdown', event => {
+            if (document.activeElement === container.querySelector('#post-content')) event.preventDefault();
+        });
         emojiButton.addEventListener('click', async (event) => {
             event.stopPropagation();
             const existingPicker = container.querySelector('#emoji-picker');

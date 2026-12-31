@@ -17,6 +17,7 @@ import {
 import { getCachedUser, getCachedUserByHandleId } from './cache.js';
 import { scheduleNextFrame, showToast } from '../utils/helpers.js';
 import { applyServerInputLimits } from '../utils/inputLimits.js';
+import { positionElementRelativeToAnchor, trackAnchoredElement } from '../utils/anchorPosition.js';
 import { ICONS } from '../icons.js';
 import '../iconsExtra.js';
 
@@ -2485,7 +2486,7 @@ export function setupMarkdownEditorPreviewButton(container, editor) {
         previewButton.title = t('editor.show_preview');
         previewButton.setAttribute('aria-label', t('editor.show_preview'));
         previewButton.setAttribute('aria-pressed', 'false');
-        const editTools = container.querySelector('.post-edit-tools');
+        const editTools = container.querySelector('.post-editor-mode-tools');
         const emojiButton = container.querySelector('.emoji-pic-button');
         if (editTools) {
             editTools.append(previewButton);
@@ -2560,7 +2561,7 @@ export function setupMarkdownEditorPreviewButton(container, editor) {
         decorationButton.setAttribute('aria-label', t('editor.decorations'));
         decorationButton.addEventListener('pointerdown', (event) => event.preventDefault());
         decorationButton.addEventListener('click', (event) => {
-            toggleMarkdownSyntaxPanel(editor, decorationButton, event);
+            toggleMarkdownSyntaxPanel(editor, decorationButton);
         });
         const existingImeButton = container.querySelector('.nyaitter-ime-button');
         if (existingImeButton) {
@@ -2734,7 +2735,6 @@ function ensureGlobalSelectionChangeListener() {
             syncMarkdownEditorDecoration(active);
         }
     });
-    document.addEventListener('scroll', hideMarkdownSyntaxPanelOnScroll, true);
     document.addEventListener('selectionchange', () => {
         snapStrandedTableCaretInActiveEditor();
         handleMarkdownTableControlsSelectionChange();
@@ -2748,7 +2748,6 @@ function ensureGlobalSelectionChangeListener() {
     });
     document.addEventListener('scroll', () => hideMarkdownTableControls(), true);
     window.addEventListener('resize', () => hideMarkdownTableControls());
-    window.addEventListener('resize', hideMarkdownSyntaxPanelOnResize);
     document.addEventListener('keydown', (event) => {
         if (event.key === 'Escape') {
             hideMarkdownSyntaxPanel();
@@ -2768,7 +2767,6 @@ function ensureGlobalSelectionChangeListener() {
         }
     });
     document.addEventListener('mousedown', (event) => {
-        markdownSyntaxPanelKeyboardScroll = false;
         if (
             markdownSyntaxPanel
             && !markdownSyntaxPanel.hidden
@@ -3667,9 +3665,7 @@ let markdownSyntaxPanel = null;
 let markdownSyntaxPanelEditor = null;
 let markdownSyntaxPanelSelection = null;
 let markdownSyntaxPanelAnchor = null;
-let markdownSyntaxPanelPoint = null;
-let markdownSyntaxPanelViewportWidth = null;
-let markdownSyntaxPanelKeyboardScroll = false;
+let markdownSyntaxPanelController = null;
 let markdownSyntaxPanelTab = 'text';
 
 function getMarkdownSyntaxItemLabel(item) {
@@ -3871,6 +3867,7 @@ async function applyAutoDecoration(editor, directionId) {
     autoDecorating = true;
     panel?.classList.add('is-auto-applying');
     if (status) status.hidden = false;
+    positionMarkdownSyntaxPanel();
     try {
         const client = globalThis.NyaitterClientInstance;
         if (!client?.decorations) throw new Error('unavailable');
@@ -3892,6 +3889,7 @@ async function applyAutoDecoration(editor, directionId) {
         autoDecorating = false;
         panel?.classList.remove('is-auto-applying');
         if (status) status.hidden = true;
+        positionMarkdownSyntaxPanel();
     }
 }
 
@@ -3965,6 +3963,7 @@ function ensureMarkdownSyntaxPanel() {
         if (tabButton) {
             endMarkdownSyntaxPreview();
             setMarkdownSyntaxPanelTab(panel, tabButton.dataset.tab);
+            positionMarkdownSyntaxPanel();
             return;
         }
         const autoButton = event.target.closest('[data-auto-direction]');
@@ -4039,87 +4038,52 @@ function restoreMarkdownEditorSelection(editor, selection) {
     }
 }
 
-// パネルを出す基準の矩形。ボタンを押したポインタの位置、取れなければボタン。
-function getMarkdownSyntaxPanelTargetRect() {
-    const point = markdownSyntaxPanelPoint;
-    if (point) {
-        return { left: point.x, top: point.y, right: point.x, bottom: point.y, width: 0, height: 0 };
-    }
-    return markdownSyntaxPanelAnchor?.getBoundingClientRect() || null;
-}
-
 function positionMarkdownSyntaxPanel() {
-    if (!markdownSyntaxPanel || !markdownSyntaxPanelAnchor) return;
-    const targetRect = getMarkdownSyntaxPanelTargetRect();
-    if (!targetRect) return;
-    const panelWidth = Math.min(320, window.innerWidth - 16);
-    markdownSyntaxPanel.style.width = `${panelWidth}px`;
-    const panelHeight = markdownSyntaxPanel.offsetHeight;
-    const left = Math.max(8, Math.min(targetRect.left, window.innerWidth - panelWidth - 8));
-    let top = targetRect.bottom + 8;
-    if (top + panelHeight > window.innerHeight - 8) {
-        top = Math.max(8, targetRect.top - panelHeight - 8);
+    const panel = markdownSyntaxPanel;
+    const anchor = markdownSyntaxPanelAnchor;
+    if (!panel || panel.hidden) return;
+    if (!anchor?.isConnected || !anchor.getClientRects().length || anchor.closest('[inert]')
+        || !markdownSyntaxPanelEditor?.isConnected) {
+        hideMarkdownSyntaxPanel();
+        return;
     }
-    markdownSyntaxPanel.style.left = `${left}px`;
-    markdownSyntaxPanel.style.top = `${top}px`;
+    // Keep the tabs and a complete first option visible if either side permits.
+    const tabs = panel.querySelector('.markdown-syntax-tabs');
+    const list = panel.querySelector('.markdown-syntax-list:not([hidden])');
+    const first = list?.querySelector('button');
+    positionElementRelativeToAnchor(panel, anchor, {
+        placement: 'bottom-start', gap: 8, useFixed: true, useVisualViewport: true,
+        avoidAnchor: true, minUsableHeight: tabs.offsetHeight + (first?.offsetHeight ?? 0) + 8,
+        signal: markdownSyntaxPanelController?.signal,
+    });
 }
 
 function hideMarkdownSyntaxPanel() {
     endMarkdownSyntaxPreview();
+    markdownSyntaxPanelController?.abort();
+    markdownSyntaxPanelController = null;
     if (markdownSyntaxPanel) markdownSyntaxPanel.hidden = true;
     markdownSyntaxPanelEditor = null;
     markdownSyntaxPanelSelection = null;
     markdownSyntaxPanelAnchor = null;
-    markdownSyntaxPanelPoint = null;
-    markdownSyntaxPanelViewportWidth = null;
-    markdownSyntaxPanelKeyboardScroll = false;
 }
 
-async function toggleMarkdownSyntaxPanel(editor, anchor, event = null) {
+function toggleMarkdownSyntaxPanel(editor, anchor) {
     if (!editor.isConnected) return;
     const panel = ensureMarkdownSyntaxPanel();
     if (!panel.hidden && markdownSyntaxPanelEditor === editor) {
         hideMarkdownSyntaxPanel();
         return;
     }
+    markdownSyntaxPanelController?.abort();
+    markdownSyntaxPanelController = new AbortController();
+    const { signal } = markdownSyntaxPanelController;
     markdownSyntaxPanelEditor = editor;
     markdownSyntaxPanelSelection = getMarkdownEditorSelectionSnapshot(editor);
     markdownSyntaxPanelAnchor = anchor;
-    // キーボードで開いた場合は座標が (0, 0) になるため、そのときはボタン基準に倒す。
-    markdownSyntaxPanelPoint = event && (event.clientX !== 0 || event.clientY !== 0)
-        ? { x: event.clientX, y: event.clientY }
-        : null;
-    markdownSyntaxPanelViewportWidth = window.innerWidth;
-    markdownSyntaxPanelKeyboardScroll = false;
     panel.hidden = false;
-    positionMarkdownSyntaxPanel();
-}
-
-function hideMarkdownSyntaxPanelOnResize() {
-    if (!markdownSyntaxPanel || markdownSyntaxPanel.hidden) return;
-    // ソフトウェアキーボードの表示・非表示では幅が変わらず高さだけが変わる。
-    // そのリサイズでは閉じず、アンカーへ追従させる。
-    const keyboardResize = markdownSyntaxPanelEditor
-        && document.activeElement === markdownSyntaxPanelEditor
-        && window.innerWidth === markdownSyntaxPanelViewportWidth;
-    if (keyboardResize) {
-        markdownSyntaxPanelKeyboardScroll = true;
-        positionMarkdownSyntaxPanel();
-        return;
-    }
-    hideMarkdownSyntaxPanel();
-}
-
-function hideMarkdownSyntaxPanelOnScroll(event) {
-    if (markdownSyntaxPanel && !markdownSyntaxPanel.hidden) {
-        if (markdownSyntaxPanel.contains(event.target)) return;
-        if (markdownSyntaxPanelKeyboardScroll) {
-            markdownSyntaxPanelKeyboardScroll = false;
-            positionMarkdownSyntaxPanel();
-            return;
-        }
-        hideMarkdownSyntaxPanel();
-    }
+    trackAnchoredElement(positionMarkdownSyntaxPanel, signal, { defer: true, ignoreScrollWithin: panel, anchor });
+    window.addEventListener('hashchange', hideMarkdownSyntaxPanel, { signal });
 }
 
 let markdownTableControls = null;

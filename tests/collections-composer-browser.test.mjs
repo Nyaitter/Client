@@ -525,7 +525,7 @@ for (const [width, engine] of [[320, 'chromium'], [390, 'chromium'], [540, 'chro
         assert.equal(toolbar.wrap, 'nowrap');
         assert.equal(toolbar.overflow, 'auto');
         assert.ok(toolbar.x >= 0 && toolbar.right <= width+1, JSON.stringify(toolbar));
-        assert.deepEqual(toolbar.buttons.map(b=>b.option).filter(role=>role!=='announcement'), ['lock','mask','reply-control','schedule','group'], JSON.stringify(toolbar));
+        assert.deepEqual(toolbar.buttons.map(b=>b.option).filter(role=>role!=='announcement'), ['group','lock','reply-control','mask','schedule'], JSON.stringify(toolbar));
         assert.equal(new Set(toolbar.buttons.map(b=>Math.round(b.top))).size, 1);
         assert.ok(toolbar.buttons.every(b => b.label && b.width >=40 && b.height >=40));
         if(width === 320) assert.ok(toolbar.scroll>toolbar.client, JSON.stringify(toolbar));
@@ -555,6 +555,8 @@ for (const [width, engine] of [[320, 'chromium'], [390, 'chromium'], [540, 'chro
         if(process.env.NYAITTER_CAPTURE_EDITOR && width===390&&engine==='chromium') await page.screenshot({path:process.env.NYAITTER_CAPTURE_EDITOR});
         assert.equal(headerLayout.buttons,2);
         assert.equal(await composer.locator('.post-composer-options').count(),1);
+        assert.deepEqual(await composer.locator('.post-edit-tools .post-tool-subgroup').evaluateAll(nodes=>nodes.map(n=>n.className.split(' ').at(-1))),['post-insert-tools','post-editor-mode-tools']);
+        assert.deepEqual(await row.locator('.post-tool-subgroup').evaluateAll(nodes=>nodes.map(n=>n.className.split(' ').at(-1))),['post-audience-tools','post-attribute-tools','post-timing-tools']);
         const close = composer.locator('.modal-close-btn');
         const closeStyle=await close.evaluate(b=>{const s=getComputedStyle(b), r=b.getBoundingClientRect();return {border:s.borderTopWidth,bg:s.backgroundColor,shadow:s.boxShadow,width:r.width,height:r.height,label:b.getAttribute('aria-label')};});
         assert.equal(closeStyle.border,'0px');
@@ -562,18 +564,24 @@ for (const [width, engine] of [[320, 'chromium'], [390, 'chromium'], [540, 'chro
         assert.equal(closeStyle.shadow,'none');
         assert.ok(closeStyle.width>=44 && closeStyle.height>=44 && closeStyle.label);
         const attachment=composer.locator('.attachment-button');
-        const attachmentMenu=composer.locator('.post-attachment-menu');
+        const attachmentMenu=composer.locator('.post-attachment-expansion');
         await attachment.click();
         await attachmentMenu.waitFor();
+        await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
         const placement=await attachmentMenu.evaluate(menu=>{
             const a=menu.closest('.post-form').querySelector('.attachment-button').getBoundingClientRect();
-            const r=menu.getBoundingClientRect(), items=[...menu.querySelectorAll('button')].map(b=>b.getBoundingClientRect());
-            return {above:r.bottom<=a.top-2,below:r.top>=a.bottom+2,within:r.top>=0&&r.bottom<=innerHeight,vertical:items[1].top>=items[0].bottom&&Math.abs(items[0].left-items[1].left)<1};
+            const r=menu.getBoundingClientRect(), poll=menu.querySelector('button');
+            return {above:Math.abs(r.bottom-a.top)<=1.5,within:r.top>=0&&r.bottom<=innerHeight,aligned:Math.abs(r.left-a.left)<=1&&Math.abs(r.width-a.width)<=1&&Math.abs(r.height-a.height)<=1,onlyPoll:menu.querySelectorAll('button').length===1&&poll.classList.contains('post-poll-button')&&poll.textContent.trim()==='',direction:menu.dataset.expandDirection,anchor:a.toJSON(),reveal:r.toJSON()};
         });
-        assert.ok(placement.above&&placement.within&&placement.vertical,JSON.stringify(placement));
+        assert.ok(placement.above&&placement.within&&placement.aligned&&placement.onlyPoll&&placement.direction==='up',JSON.stringify(placement));
         assert.equal(await composer.locator('.post-form-tools-row .post-poll-button').count(),0);
+        assert.equal(await composer.locator('.attachment-button').count(),1);
+        if(process.env.NYAITTER_CAPTURE_ATTACHMENT && width===390&&engine==='chromium') {
+            await page.waitForTimeout(220);
+            await page.screenshot({path:process.env.NYAITTER_CAPTURE_ATTACHMENT});
+        }
         const chosen = page.waitForEvent('filechooser');
-        await attachmentMenu.locator('.post-attach-file-button').click();
+        await attachment.click();
         await chosen;
         await attachment.click();
         await attachmentMenu.locator('.post-poll-button').click();
@@ -587,10 +595,11 @@ for (const [width, engine] of [[320, 'chromium'], [390, 'chromium'], [540, 'chro
             const original=await actions.getAttribute('style');
             await actions.evaluate(el=>Object.assign(el.style,{position:'absolute',top:'130px',bottom:'auto',left:'0px',marginInlineStart:'0',width:'100%'}));
             await attachment.click(); await attachmentMenu.waitFor();
+            await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
             const mobileBelow=await attachmentMenu.evaluate(el=>{
                 const a=el.closest('.post-form').querySelector('.attachment-button').getBoundingClientRect();
                 const r=el.getBoundingClientRect();
-                return {available:innerHeight-a.bottom>=r.height+14,below:r.top>=a.bottom+2};
+                return {available:innerHeight-a.bottom>=r.height+14,below:Math.abs(r.top-a.bottom)<=1.5,anchor:a.toJSON(),reveal:r.toJSON(),direction:el.dataset.expandDirection};
             });
             assert.ok(mobileBelow.available&&mobileBelow.below,JSON.stringify(mobileBelow));
             await page.keyboard.press('Escape');
@@ -612,19 +621,19 @@ for (const [width, engine] of [[320, 'chromium'], [390, 'chromium'], [540, 'chro
                 Math.min(20, Math.max(1,(toolbar.scroll-toolbar.client)/2)));
         }
         // Horizontally reveal the final tool itself, not another overflow menu.
-        const groupButton=composer.locator('.post-group-button');
-        await groupButton.focus();
+        const finalTool=composer.locator('.post-schedule-button');
+        await finalTool.focus();
         await row.evaluate(el=>{el.scrollLeft=el.scrollWidth;});
         await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
-        assert.ok(await groupButton.evaluate(b=>{
+        assert.ok(await finalTool.evaluate(b=>{
             const r=b.getBoundingClientRect(), row=b.closest('.post-composer-options').getBoundingClientRect();
             const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
             return r.right<=row.right+1 && r.left>=row.left-1 && b.contains(hit);
         }));
-        await groupButton.click();
-        await composer.locator('.post-group-menu').waitFor();
+        await finalTool.click();
+        await composer.locator('.post-schedule-menu').waitFor();
         await page.keyboard.press('Escape');
-        await composer.locator('.post-group-menu').waitFor({state:'hidden'});
+        await composer.locator('.post-schedule-menu').waitFor({state:'hidden'});
         assert.ok(await composer.isVisible());
         await close.click();
         await composer.waitFor({state:'hidden'});
@@ -672,12 +681,12 @@ for (const width of [390, 1440]) {
         const closed = await layout();
         if(width===1440) {
             const attach=composer.locator('.attachment-button');
-            const menu=composer.locator('.post-attachment-menu');
+            const menu=composer.locator('.post-attachment-expansion');
             await attach.click(); await menu.waitFor();
             const geometry=await menu.evaluate(el=>{
                 const b=el.closest('.post-form').querySelector('.attachment-button').getBoundingClientRect();
                 const r=el.getBoundingClientRect();
-                return {below:r.top>=b.bottom+2,available:innerHeight-b.bottom>=r.height+14};
+                return {below:Math.abs(r.top-b.bottom)<=1.5,available:innerHeight-b.bottom>=r.height+14};
             });
             assert.ok(geometry.available&&geometry.below,JSON.stringify(geometry));
             await page.keyboard.press('Escape');
@@ -692,7 +701,7 @@ for (const width of [390, 1440]) {
         await schedule.waitFor();
         await page.waitForFunction(() => {
             const menu = document.querySelector('#post-modal .post-schedule-menu');
-            const toolbar = document.querySelector('#post-modal .post-composer-options');
+            const toolbar = document.querySelector('#post-modal .post-schedule-button');
             if (!menu || !toolbar || menu.classList.contains('hidden')) return false;
             const scheduleBox = menu.getBoundingClientRect();
             const panelBox = toolbar.getBoundingClientRect();
@@ -702,7 +711,7 @@ for (const width of [390, 1440]) {
             );
         });
         const scheduleBox = await assertInViewport(schedule);
-        const panelBox = await (panel).boundingBox();
+        const panelBox = await scheduleButton.boundingBox();
         assert.ok(scheduleBox.y >= panelBox.y + panelBox.height + 4
             || scheduleBox.y + scheduleBox.height <= panelBox.y - 4);
         assert.deepEqual(await layout(), closed);
@@ -832,6 +841,34 @@ for (const engine of ['chromium', 'webkit']) {
         await panel.waitFor();
         const panelBox = await panel.boundingBox();
         assert.ok(panelBox.y >= 0 && panelBox.y + panelBox.height <= 65, JSON.stringify(panelBox));
+        // All composer options use the actual visual viewport, including
+        // when the keyboard pans the visible page independently of layout.
+        const openAndCheck = async (buttonSelector, menuSelector) => {
+            const trigger=modal.locator(buttonSelector), menu=modal.locator(menuSelector);
+            await trigger.click(); await menu.waitFor();
+            const verify = () => menu.evaluate((el, selector)=>{
+                const a=el.closest('.post-form').querySelector(selector).getBoundingClientRect();
+                const r=el.getBoundingClientRect(),v=visualViewport;
+                return {ok:r.top>=v.offsetTop-1 && r.bottom<=v.offsetTop+v.height+1
+                    && (r.bottom<=a.top+1 || r.top>=a.bottom-1),menu:r.toJSON(),anchor:a.toJSON(),height:v.height,offset:v.offsetTop};
+            },buttonSelector);
+            await page.waitForFunction(async ({menuSelector,buttonSelector})=>{
+                const el=document.querySelector('#post-modal '+menuSelector),a=document.querySelector('#post-modal '+buttonSelector);
+                if(!el||!a||el.classList.contains('hidden'))return false;
+                const r=el.getBoundingClientRect(),b=a.getBoundingClientRect(),v=visualViewport;
+                return r.top>=v.offsetTop-1&&r.bottom<=v.offsetTop+v.height+1&&(r.bottom<=b.top+1||r.top>=b.bottom-1);
+            },{menuSelector,buttonSelector});
+            for (let frame=0;frame<3;frame++) {
+                await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(resolve)));
+                const geometry=await verify();
+                assert.equal(geometry.ok,true,menuSelector+' '+JSON.stringify(geometry));
+            }
+            await page.keyboard.press('Escape');
+            await menu.waitFor({state:'hidden'});
+        };
+        for(const [trigger,menu] of [['.post-mask-button','.post-mask-menu'],['.post-reply-control-button','.post-reply-control-menu'],['.post-group-button','.post-group-menu'],['.post-schedule-button','.post-schedule-menu'],['.post-account-selector','.post-account-menu']]){
+            await openAndCheck(trigger,menu);
+        }
         assert.deepEqual(errors, []);
     });
 }
@@ -849,11 +886,11 @@ test('Full composer retains one set of controls when resizing across mobile brea
     const writingTool=modal.locator('.markdown-preview-button');
     await writingTool.waitFor();
     await writingTool.evaluate(e=>{window._retainedWritingTool=e;});
-    assert.equal(await writingTool.evaluate(e=>e.parentElement.classList.contains('post-edit-tools')),true);
+    assert.equal(await writingTool.evaluate(e=>e.parentElement.classList.contains('post-editor-mode-tools')),true);
     await page.setViewportSize({width:800,height:844});
     await modal.locator('.post-form-tools-row > .post-composer-options').waitFor();
     await group.waitFor();
-    assert.equal(await writingTool.evaluate(e=>e===window._retainedWritingTool && e.parentElement.classList.contains('post-edit-tools')),true);
+    assert.equal(await writingTool.evaluate(e=>e===window._retainedWritingTool && e.parentElement.classList.contains('post-editor-mode-tools')),true);
     await group.click();
     await modal.locator('.post-group-menu').waitFor();
     await page.setViewportSize({width:390,height:844});
@@ -863,7 +900,7 @@ test('Full composer retains one set of controls when resizing across mobile brea
     assert.equal(await modal.locator('.post-composer-options').evaluate(el=>el.style.position),'');
     assert.equal(await group.count(),1);
     assert.equal(await group.evaluate(e=>e===window._retainedTool),true);
-    assert.equal(await writingTool.evaluate(e=>e===window._retainedWritingTool && e.parentElement.classList.contains('post-edit-tools')),true);
+    assert.equal(await writingTool.evaluate(e=>e===window._retainedWritingTool && e.parentElement.classList.contains('post-editor-mode-tools')),true);
     assert.equal(await modal.locator('.post-options-button').count(),0);
     assert.match(await editor.evaluate(e=>e.value??e.textContent),/A retained draft/);
     assert.deepEqual(errors,[]);

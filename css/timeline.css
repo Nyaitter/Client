@@ -427,13 +427,18 @@
    The compact row scrolls if necessary; the fullscreen header reuses the
    same publication group, not another set of controls. */
 .post-edit-tools,
-.post-composer-options {
+.post-composer-options,
+.post-tool-subgroup {
     display: flex;
     align-items: center;
     flex: 0 0 auto;
     flex-wrap: nowrap;
-    gap: 8px;
 }
+.post-edit-tools,
+.post-composer-options { gap: 12px; }
+.post-tool-subgroup { gap: 4px; }
+.post-tool-subgroup:empty { display: none; }
+.post-tool-subgroup:not(:has(> button:not(.hidden):not([hidden]))) { display: none; }
 .post-form-tools-row > .post-composer-options {
     margin-inline-start: auto;
     padding-inline-start: 8px;
@@ -441,10 +446,10 @@
 .post-edit-tools {
     min-width: max-content;
 }
-:is(.post-composer-actions, .post-composer-header) :is(.post-form-tools-row, .post-composer-options) {
-    gap: 8px;
+:is(.post-composer-actions, .post-composer-header) .post-form-tools-row {
+    gap: 12px;
 }
-:is(.post-composer-actions, .post-composer-header) :is(.post-edit-tools, .post-composer-options) > button {
+:is(.post-composer-actions, .post-composer-header) .post-tool-subgroup > button {
     position: relative;
     box-sizing: border-box;
     display: inline-grid;
@@ -457,40 +462,60 @@
     min-height: 32px;
     padding: 0;
 }
-:is(.post-composer-actions, .post-composer-header) :is(.post-edit-tools, .post-composer-options) > button::after {
+:is(.post-composer-actions, .post-composer-header) .post-tool-subgroup > button::after {
     content: '';
     position: absolute;
     inset: -4px -2px;
 }
-.post-attachment-menu {
+/* The attachment trigger is one half of a single vertical pill. The
+   additional poll control is rendered outside the scrolling toolbar so it
+   can extend above or below without clipping or shifting its neighbours. */
+.post-attachment-expansion {
     position: fixed;
     z-index: 39;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    padding: 6px;
-    border: 0.8px solid var(--border-color);
-    border-radius: 12px;
-    background: var(--bg-color);
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    background: var(--nui-surface, var(--bg-color));
     color: var(--text-color);
-    box-shadow: 0 8px 22.4px rgb(0 0 0 / 18%);
-    overflow: auto;
+    box-sizing: border-box;
+    overflow: hidden;
+    clip-path: inset(0);
 }
-.post-attachment-menu > button {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 40px;
-    padding: 6px 10px;
-    text-align: start;
-    white-space: nowrap;
-    color: inherit;
-    background: transparent;
+.post-attachment-expansion[data-expand-direction="up"] { border-radius: 999px 999px 0 0; }
+.post-attachment-expansion[data-expand-direction="down"] { border-radius: 0 0 999px 999px; }
+.post-insert-tools > .attachment-button[aria-expanded="true"] {
+    background: var(--nui-surface, var(--bg-color));
+    transform: none !important;
+    transition: background-color .15s ease !important;
+}
+.post-insert-tools > .attachment-button[data-expand-direction="up"] { border-radius: 0 0 999px 999px; }
+.post-insert-tools > .attachment-button[data-expand-direction="down"] { border-radius: 999px 999px 0 0; }
+.post-attachment-expansion > .post-poll-button {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+    padding: 0;
     border: 0;
-    border-radius: 8px;
+    background: transparent;
+    color: inherit;
+    border-radius: inherit;
 }
-.post-attachment-menu > button:hover,
-.post-attachment-menu > button:focus-visible { background: var(--hover-color, var(--main-bg-color)); }
+.post-attachment-expansion > .post-poll-button:focus-visible { outline: 2px solid var(--nui-accent); outline-offset: -3px; }
+.post-attachment-expansion > .post-poll-button svg { width: 20px; height: 20px; }
+@media (prefers-reduced-motion: no-preference) {
+    .post-attachment-expansion {
+        transition: clip-path .18s cubic-bezier(.16,1,.3,1), display .18s allow-discrete;
+    }
+    .post-attachment-expansion.hidden[data-expand-direction="up"] { clip-path: inset(100% 0 0 0); pointer-events: none; }
+    .post-attachment-expansion.hidden[data-expand-direction="down"] { clip-path: inset(0 0 100% 0); pointer-events: none; }
+    @starting-style {
+        .post-attachment-expansion:not(.hidden)[data-expand-direction="up"] { clip-path: inset(100% 0 0 0); }
+        .post-attachment-expansion:not(.hidden)[data-expand-direction="down"] { clip-path: inset(0 0 100% 0); }
+    }
+}
 
 .post-composer-header #post-submit-button,
 .post-composer-actions #post-submit-button,
