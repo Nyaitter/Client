@@ -1164,6 +1164,10 @@ html:root .post-account-selector:active {
         display: none;
     }
 
+    html:root.modern-dock-composer-open #left-nav {
+        touch-action: auto;
+    }
+
     html:root.modern-dock-composer-open .modern-dock-composer {
         display: flex;
     }
@@ -1449,13 +1453,16 @@ html:root .post-account-selector:active {
         top: var(--composer-header-top);
         left: var(--composer-gutter);
         right: auto;
-        width: 40px;
-        height: 40px;
-        background: var(--nui-surface);
+        width: 48px;
+        height: 48px;
+        min-width: 48px;
+        min-height: 48px;
+        background: transparent;
         color: var(--nui-text);
-        border: 1px solid var(--nui-border);
-        border-radius: var(--nui-radius-sm);
-        font-size: 1.4rem;
+        border: 0;
+        box-shadow: none;
+        border-radius: 50%;
+        font-size: 1.8rem;
         line-height: 1;
         z-index: 4;
     }
@@ -1480,8 +1487,59 @@ html:root .post-account-selector:active {
     }
 
     html:root #post-modal .post-form-actions .post-form-tools-row {
-        min-height: 40px;
+        min-height: 48px;
         flex-wrap: nowrap;
+    }
+
+    html:root #post-modal .post-form-tools-row[data-full-toolbar] {
+        box-sizing: border-box;
+        padding: 4px;
+        gap: 4px;
+        overflow-x: auto;
+        overflow-y: hidden;
+        overscroll-behavior-inline: contain;
+        touch-action: pan-x;
+        align-items: center;
+        scrollbar-width: none;
+    }
+
+    html:root #post-modal .post-form-tools-row[data-full-toolbar]::-webkit-scrollbar {
+        display: none;
+    }
+
+    html:root #post-modal .post-form-tools-row[data-full-toolbar] .post-composer-options {
+        position: static;
+        display: flex;
+        flex: 0 0 auto;
+        flex-wrap: nowrap;
+        gap: 4px;
+        width: auto;
+        max-width: none;
+        max-height: none;
+        padding: 0;
+        border: 0;
+        border-radius: 0;
+        background: transparent;
+        box-shadow: none;
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+        overflow: visible;
+        animation: none;
+        transition: none;
+    }
+
+    html:root #post-modal .post-form-tools-row[data-full-toolbar] .post-composer-options > button,
+    html:root #post-modal .post-form-tools-row[data-full-toolbar] > button {
+        margin: 0;
+        flex: 0 0 auto;
+        width: 40px;
+        height: 40px;
+        min-width: 40px;
+        min-height: 40px;
+    }
+
+    html:root #post-modal .post-form-tools-row[data-full-toolbar] button::after {
+        inset: -4px -2px;
     }
 
     html:root #post-modal .post-form-actions .post-form-submit-row {

@@ -38,16 +38,17 @@ let dockComposerRequestClose = null;
 
 // 開くときに予約した遅延の focus を、閉じたあとに実行させないための番号。
 let dockComposerFocusToken = 0;
-let dockTouchStartY = null;
+let dockTouchStart = null;
 
 // ドックを開いている間は背面のタイムラインを動かさない。html/body の
 // overflow を変えると、スクロールした位置では sticky なヘッダーとタブが
 // 画面外へ飛ぶため、指とホイールの既定動作だけを止める。
-function findDockScroller(target, root) {
+function findDockScroller(target, root, horizontal) {
     let node = target instanceof Element ? target : null;
     while (node && node !== root) {
         const style = getComputedStyle(node);
-        if (/(auto|scroll)/.test(style.overflowY) && node.scrollHeight > node.clientHeight + 1) return node;
+        if (horizontal ? /(auto|scroll)/.test(style.overflowX) && node.scrollWidth > node.clientWidth + 1
+            : /(auto|scroll)/.test(style.overflowY) && node.scrollHeight > node.clientHeight + 1) return node;
         node = node.parentElement;
     }
     return null;
@@ -66,20 +67,23 @@ function handleDockScrollGuard(event) {
     const nav = document.getElementById('left-nav');
     const target = event.target;
     const insideDock = target instanceof Node && nav?.contains(target);
-    const scroller = insideDock ? findDockScroller(target, nav) : null;
-    const deltaY = event.type === 'wheel'
-        ? event.deltaY
-        : dockTouchStartY === null ? 0 : dockTouchStartY - (event.touches[0]?.clientY ?? dockTouchStartY);
-    if (dockScrollerMoves(scroller, deltaY)) return;
+    const touch = event.touches?.[0];
+    if (insideDock && event.touches?.length > 1) return;
+    const dx = event.type === 'wheel' ? event.deltaX : (dockTouchStart?.x ?? touch?.clientX) - touch?.clientX;
+    const dy = event.type === 'wheel' ? event.deltaY : (dockTouchStart?.y ?? touch?.clientY) - touch?.clientY;
+    const horizontal = Math.abs(dx) > Math.abs(dy);
+    const scroller = insideDock ? findDockScroller(target, nav, horizontal) : null;
+    if (horizontal ? Boolean(scroller) : dockScrollerMoves(scroller, dy)) return;
     event.preventDefault();
 }
 
 function handleDockTouchStart(event) {
-    dockTouchStartY = event.touches[0]?.clientY ?? null;
+    const touch = event.touches[0];
+    dockTouchStart = touch ? { x: touch.clientX, y: touch.clientY } : null;
 }
 
 function handleDockTouchEnd() {
-    dockTouchStartY = null;
+    dockTouchStart = null;
 }
 
 function attachDockScrollGuard() {
@@ -96,7 +100,7 @@ function detachDockScrollGuard() {
     window.removeEventListener('touchmove', handleDockScrollGuard, { capture: true });
     window.removeEventListener('touchend', handleDockTouchEnd, { capture: true });
     window.removeEventListener('touchcancel', handleDockTouchEnd, { capture: true });
-    dockTouchStartY = null;
+    dockTouchStart = null;
 }
 
 function handleDockComposerKeydown(event) {
@@ -359,6 +363,8 @@ function showPostModal(postModal, container) {
     postViewportController?.abort();
     postViewportController = new AbortController();
     observeComposerViewport(postModal, postViewportController.signal);
+    window.matchMedia('(max-width: 544px)').addEventListener('change',
+        () => updatePostToolsOverflow(container), { signal: postViewportController.signal });
     const wrapper = container.querySelector('.markdown-textarea-editor');
     wrapper?.addEventListener('click', (event) => {
         if (event.target === wrapper && window.matchMedia('(max-width: 544px)').matches) {

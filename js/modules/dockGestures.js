@@ -2,7 +2,7 @@
 //   左スワイプ: 診断ファイルを保存
 //   上スワイプ: ドックがその場で縦に広がり、ポストエディタになる
 //   下スワイプ・右スワイプ: サイドメニューを開く
-//   エディタのグラブから上スワイプ: フルエディタへ展開
+//   エディタの操作中でない面から上スワイプ: フルエディタへ展開
 //   エディタが開いている間の下スワイプ: ドックへ戻す
 // ドックの上では、ページのスクロールも引っ張り更新も起こさない。
 // 指の動きは touchmove で受け、キャンセルできる形で登録する。
@@ -23,6 +23,7 @@ let gesture = null;
 let suppressClickUntil = 0;
 let composerOpen = false;
 let sheetGesture = null;
+let sheetRestoreTimer = null;
 let sidebarGesture = null;
 
 const prefersReducedMotion = () =>
@@ -380,63 +381,93 @@ function findScroller(target, root) {
     return null;
 }
 
+function hasHorizontalScroller(target, root) {
+    for (let node = target; node && node !== root; node = node.parentElement) {
+        const style = getComputedStyle(node);
+        if (/(auto|scroll)/.test(style.overflowX) && node.scrollWidth > node.clientWidth + 1) return true;
+    }
+    return false;
+}
+
+function canPromoteSheet(target, host) {
+    if (target.closest('button, a, input, select, label, audio, video, [role="menu"], [role="dialog"], .file-preview-container, .post-drafts-menu, #emoji-picker, .markdown-syntax-panel, .post-composer-options')) return false;
+    if (findScroller(target, host) || hasHorizontalScroller(target, host)) return false;
+    const editable = target.closest('textarea, [contenteditable="true"]');
+    if (editable instanceof HTMLTextAreaElement && editable.selectionStart !== editable.selectionEnd) return false;
+    const selection = window.getSelection();
+    if (editable && selection && !selection.isCollapsed && editable.contains(selection.anchorNode)) return false;
+    return true;
+}
+
 function onSheetTouchStart(event) {
-    if (!composerOpen || !nav) return;
+    if (sheetGesture) endSheetGesture({ type: 'touchcancel' });
+    if (!composerOpen || !nav || event.touches.length !== 1) return;
     const target = event.target;
-    if (!(target instanceof Element) || !nav.contains(target)) return;
-    if (isPillHolding()) return;
+    const host = target instanceof Element ? target.closest('.modern-dock-composer') : null;
+    if (!host || !nav.contains(host) || isPillHolding()) return;
     const touch = event.touches[0];
-    if (!touch) return;
-    const grab = nav.querySelector('.modern-dock-composer-grab')?.getBoundingClientRect();
-    const onGrab = Boolean(grab && touch.clientX >= grab.left && touch.clientX <= grab.right
-        && touch.clientY >= grab.top && touch.clientY <= grab.bottom);
-    const rect = nav.getBoundingClientRect();
-    if (!onGrab && touch.clientY - rect.top > SHEET_TOP_BAND) return;
-    // 中身を下から読んでいる途中の指は、閉じる操作に使わない。
-    const scroller = findScroller(target, nav);
-    if (!onGrab && scroller && scroller.scrollTop > 0) return;
-    sheetGesture = { y: touch.clientY, x: touch.clientX, dy: 0, locked: false, onGrab };
+    const onGrab = Boolean(target.closest('.modern-dock-composer-grab'));
+    const expand = onGrab || canPromoteSheet(target, host);
+    // The downward close gesture stays limited to the top band; never steal editing/scroll.
+    const close = onGrab || (expand && !target.closest('textarea, [contenteditable="true"]')
+        && touch.clientY - nav.getBoundingClientRect().top <= SHEET_TOP_BAND);
+    if (!expand && !close) return;
+    sheetGesture = { id: touch.identifier, y: touch.clientY, x: touch.clientX, dy: 0,
+        start: performance.now(), action: null, expand, close };
 }
 
 function onSheetTouchMove(event) {
     if (!sheetGesture || !nav) return;
     const touch = event.touches[0];
-    if (!touch) return;
+    if (event.touches.length !== 1 || touch?.identifier !== sheetGesture.id) {
+        endSheetGesture({ type: 'touchcancel' });
+        return;
+    }
     const dy = touch.clientY - sheetGesture.y;
-    if (!sheetGesture.locked) {
-        if (Math.abs(dy) < 8) return;
-        if ((dy < 0 && !sheetGesture.onGrab) || Math.abs(touch.clientX - sheetGesture.x) > Math.abs(dy)) {
+    const dx = touch.clientX - sheetGesture.x;
+    if (!sheetGesture.action) {
+        if (Math.hypot(dx, dy) < 8) return;
+        const action = dy < 0 ? 'expand' : 'close';
+        if (Math.abs(dx) * 1.2 >= Math.abs(dy) || !sheetGesture[action]
+            || performance.now() - sheetGesture.start > 450) {
             sheetGesture = null;
             return;
         }
-        sheetGesture.locked = true;
+        sheetGesture.action = action;
+        clearTimeout(sheetRestoreTimer);
     }
     if (event.cancelable) event.preventDefault();
     sheetGesture.dy = dy;
     nav.style.transition = 'none';
-    nav.style.transform = `translateY(${(sheetGesture.onGrab && dy < 0 ? Math.max(-36, dy * 0.35) : Math.max(0, dy)).toFixed(1)}px)`;
+    const pull = sheetGesture.action === 'expand'
+        ? Math.min(0, Math.max(-36, dy * 0.35)) : Math.max(0, dy);
+    nav.style.transform = `translateY(${pull.toFixed(1)}px)`;
 }
 
 function endSheetGesture(event) {
     if (!sheetGesture) return;
-    const { dy, onGrab } = sheetGesture;
+    const { id, dy, action } = sheetGesture;
     sheetGesture = null;
-    if (!nav) return;
-    if (event?.type !== 'touchcancel' && onGrab && dy <= -EXPAND_DISTANCE) {
+    if (!nav || !action) return;
+    const finished = event?.type !== 'touchcancel' && !event?.touches?.length
+        && event?.changedTouches?.[0]?.identifier === id;
+    suppressClickUntil = performance.now() + 400;
+    if (finished && action === 'expand' && dy <= -EXPAND_DISTANCE) {
         void expandComposerFromDock();
         return;
     }
     restoreSheetPosition();
-    if (event?.type !== 'touchcancel' && dy >= CLOSE_DISTANCE) void closeComposerFromDock();
+    if (finished && action === 'close' && dy >= CLOSE_DISTANCE) void closeComposerFromDock();
 }
 
 function restoreSheetPosition() {
     if (!nav) return;
-    nav.style.transition = 'transform 0.24s cubic-bezier(0.2, 0.9, 0.2, 1)';
+    clearTimeout(sheetRestoreTimer);
+    nav.style.transition = prefersReducedMotion() ? 'none' : 'transform 0.24s cubic-bezier(0.2, 0.9, 0.2, 1)';
     nav.style.transform = '';
-    window.setTimeout(() => {
+    sheetRestoreTimer = window.setTimeout(() => {
         if (nav?.isConnected) nav.style.transition = '';
-    }, 260);
+    }, prefersReducedMotion() ? 0 : 260);
 }
 
 async function expandComposerFromDock() {
@@ -522,7 +553,7 @@ export function setupDockGestures(overrides = {}) {
     nav.addEventListener('touchcancel', cancelDockGesture);
     nav.addEventListener('click', onDockClickCapture, true);
     nav.addEventListener('contextmenu', (event) => {
-        if (isEnabled()) event.preventDefault();
+        if (isEnabled() && !event.target.closest?.('textarea,input,[contenteditable=true]')) event.preventDefault();
     });
 
     document.addEventListener('touchstart', onSheetTouchStart, { passive: true });

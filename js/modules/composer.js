@@ -7,7 +7,7 @@ import { countEffectiveCharacters } from './nyarkdown.js';
 import { setUserAvatarSource } from '../utils/userAvatar.js';
 import { formatScheduledTimestamp, showAppAlert } from '../utils/helpers.js';
 import { normalizeClientInputRange } from '../utils/inputLimits.js';
-import { positionElementRelativeToAnchor, trackAnchoredElement } from '../utils/anchorPosition.js';
+import { positionElementRelativeToAnchor, trackAnchoredElement, clearAnchoredElementPosition } from '../utils/anchorPosition.js';
 import {
     attachMarkdownContentEditor,
     getMarkdownEditorValue,
@@ -29,7 +29,9 @@ export function getPostingAccountId(container) {
 }
 
 export function positionPostOptionsMenu(menu, button, margin = 8) {
-    positionElementRelativeToAnchor(menu, button.closest('.post-composer-options') || button, {
+    const options = button.closest('.post-composer-options');
+    const anchor = options?.closest('.post-form-tools-row[data-full-toolbar]') || options || button;
+    positionElementRelativeToAnchor(menu, anchor, {
         placement: 'bottom-end',
         margin,
         useFixed: true,
@@ -198,6 +200,30 @@ export function updatePostToolsOverflow(container) {
     const toolsRow = container.querySelector('.post-form-tools-row');
     const submitRow = container.querySelector('.post-form-submit-row');
     if (!actions || !toolsRow || !submitRow) return;
+    const options = actions.querySelector('.post-composer-options');
+    const more = toolsRow.querySelector('.post-options-button');
+    const full = Boolean(options && more && container.closest('#post-modal')
+        && window.matchMedia('(max-width: 544px)').matches);
+    if (options && more && full !== toolsRow.hasAttribute('data-full-toolbar')) {
+        const focusInOptions = options.contains(document.activeElement);
+        const focusOnMore = document.activeElement === more;
+        closePostOptions(container);
+        clearAnchoredElementPosition(options);
+        toolsRow.toggleAttribute('data-full-toolbar', full);
+        more.classList.toggle('hidden', full);
+        options.classList.toggle('hidden', !full);
+        if (full) {
+            toolsRow.append(options);
+            if (focusOnMore) options.querySelector('button:not(.hidden):not([disabled])')?.focus();
+        } else {
+            submitRow.after(options);
+            if (focusInOptions) more.focus();
+        }
+    }
+    if (full) {
+        actions.classList.remove('post-form-stacked');
+        return;
+    }
 
     const visibleToolButtons = Array.from(toolsRow.querySelectorAll('button:not(.hidden)'));
     let toolsRequiredWidth = 0;
@@ -562,8 +588,19 @@ export function revokeFilePreviewUrl(file) {
 
 const closeOptionsByComposer = new WeakMap();
 
+function closePostOptionChildren(container, restoreFocus = false) {
+    const button = container?.querySelector(':is(.post-group-button, .post-reply-control-button, .post-mask-button, .post-schedule-button)[aria-expanded="true"]');
+    closePostGroupMenu(container);
+    closePostReplyControlMenu(container);
+    closePostMaskMenu(container);
+    closePostScheduleMenu(container);
+    if (restoreFocus) button?.focus({ preventScroll: true });
+    return Boolean(button);
+}
+
 export function closePostOptions(container) {
     closeOptionsByComposer.get(container)?.();
+    if (container?.querySelector('.post-form-tools-row[data-full-toolbar]')) closePostOptionChildren(container);
 }
 
 export function setupPostOptions(container) {
@@ -578,13 +615,16 @@ export function setupPostOptions(container) {
         closeOptionsByComposer.delete(container);
         panel.classList.add('hidden');
         button.setAttribute('aria-expanded', 'false');
-        closePostGroupMenu(container);
-        closePostReplyControlMenu(container);
-        closePostMaskMenu(container);
-        closePostScheduleMenu(container);
+        closePostOptionChildren(container);
         if (restoreFocus) button.focus({ preventScroll: true });
     };
+    form.addEventListener('keydown', event => {
+        if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing
+            || !panel.closest('.post-form-tools-row[data-full-toolbar]')) return;
+        if (closePostOptionChildren(container, true)) event.preventDefault();
+    });
     button.addEventListener('click', () => {
+        if (button.classList.contains('hidden')) return;
         if (controller) {
             close();
             return;
@@ -598,6 +638,7 @@ export function setupPostOptions(container) {
         const position = () => positionElementRelativeToAnchor(panel, actions, {
             placement: 'bottom-start',
             useFixed: true,
+            signal,
         });
         trackAnchoredElement(position, signal);
         const observer = new ResizeObserver(position);
@@ -612,11 +653,7 @@ export function setupPostOptions(container) {
             event.preventDefault();
             const child = actions.querySelector('.post-schedule-menu:not(.hidden), .post-mask-menu:not(.hidden), .post-reply-control-menu:not(.hidden), .post-group-menu:not(.hidden)');
             if (child) {
-                actions.querySelector('.post-composer-options [aria-expanded="true"]')?.focus({ preventScroll: true });
-                closePostGroupMenu(container);
-                closePostReplyControlMenu(container);
-                closePostMaskMenu(container);
-                closePostScheduleMenu(container);
+                closePostOptionChildren(container, true);
             } else {
                 close(true);
             }

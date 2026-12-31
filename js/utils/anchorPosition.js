@@ -44,11 +44,12 @@ export function positionElementRelativeToAnchor(
         gap = 6,
         useFixed = false,
         avoidAnchor = false,
+        signal = null,
         // 置き直しの再帰を1回で止めるための印。呼び出し側は指定しない。
         settled = false,
     } = {},
 ) {
-    if (!element || !anchor) return;
+    if (!element || !anchor || signal?.aborted) return;
 
     const inTopLayer = element.showPopover && element.matches(':popover-open');
     const inFullComposer = useFixed && element.closest('#post-modal')
@@ -132,7 +133,7 @@ export function positionElementRelativeToAnchor(
     // 大きさが変わっていたら置き直す。
     if (!settled) {
         requestAnimationFrame(() => {
-            if (!element.isConnected || element.getClientRects().length === 0) return;
+            if (signal?.aborted || !element.isConnected || element.getClientRects().length === 0) return;
             const rect = element.getBoundingClientRect();
             const scale = getElementScale(element);
             if (
@@ -145,6 +146,7 @@ export function positionElementRelativeToAnchor(
                     gap,
                     useFixed,
                     avoidAnchor,
+                    signal,
                     settled: true,
                 });
             }
@@ -158,4 +160,11 @@ export function trackAnchoredElement(position, signal) {
     window.visualViewport?.addEventListener('resize', position, { signal });
     window.visualViewport?.addEventListener('scroll', position, { signal });
     window.addEventListener('scroll', position, { capture: true, signal });
+}
+
+// A surface can move from an anchored popover back to normal document flow.
+export function clearAnchoredElementPosition(element) {
+    for (const name of ['position', 'top', 'right', 'bottom', 'left', 'max-width', 'max-height']) {
+        element.style.removeProperty(name);
+    }
 }

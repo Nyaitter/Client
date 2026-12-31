@@ -202,7 +202,7 @@ for (const theme of ['light', 'dark']) {
     });
 }
 
-test('quick editor promotes the live composer by swiping its grab handle', { skip: !deps }, async t => {
+test('quick editor promotes the live composer by swiping its editor body', { skip: !deps }, async t => {
     const { page, errors } = await openClient(t, 'light');
     assert.equal(await page.locator('#main-screen .post-form').count(), 0);
     await swipeUp(page);
@@ -243,9 +243,35 @@ test('quick editor promotes the live composer by swiping its grab handle', { ski
     await page.waitForTimeout(300);
     assert.equal(await page.locator('#post-modal:not(.hidden)').count(), 0);
     assert.equal(await editor.getAttribute('data-test-identity'), 'same-node');
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    const bounds = await editor.boundingBox();
+    const bodyX=bounds.x+bounds.width*.8, bodyY=bounds.y+bounds.height*.7;
+    assert.ok(bodyY>grab.y+grab.height+30, JSON.stringify({bounds,grab}));
+    const swipe = async (x, y, dx, dy, cancel = false) => {
+        await cdp.send('Input.dispatchTouchEvent', {type:'touchStart',touchPoints:[{x,y}]});
+        for(let i=1;i<=5;i++){
+            await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x+dx*i/5,y:y+dy*i/5}]});
+            await page.waitForTimeout(16);
+        }
+        await cdp.send('Input.dispatchTouchEvent',{type:cancel?'touchCancel':'touchEnd',touchPoints:[]});
+    };
+    for(const [dx,dy,cancel] of [[-80,-10,false],[0,-30,false],[0,-90,true]]){
+        await swipe(bodyX,bodyY,dx,dy,cancel);
+        await page.waitForTimeout(300);
+        assert.equal(await page.locator('#post-modal:not(.hidden)').count(),0);
+        assert.ok(await quick.isVisible());
+    }
+    // Selection and attachment controls are not sheet handles.
+    await editor.evaluate(el=>{ el.focus(); if(el instanceof HTMLTextAreaElement) el.setSelectionRange(0,2);
+        else { const r=document.createRange();r.selectNodeContents(el);const s=getSelection();s.removeAllRanges();s.addRange(r); } });
+    await swipe(bodyX,bodyY,0,-90);
+    assert.equal(await page.locator('#post-modal:not(.hidden)').count(),0);
+    await editor.evaluate(el=>{ if(el instanceof HTMLTextAreaElement) el.setSelectionRange(el.value.length,el.value.length);
+        else getSelection().collapse(el,el.childNodes.length); });
+    // Clear measurement of the rejected gestures before measuring accepted promotion.
+    await page.evaluate(()=>{window.__composerFrames=[];});
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x:bodyX, y:bodyY }] });
     for (let i = 1; i <= 6; i++) {
-        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - i * 15 }] });
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x:bodyX, y: bodyY - i * 15 }] });
         await page.waitForTimeout(16);
     }
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
@@ -270,12 +296,22 @@ test('quick editor promotes the live composer by swiping its grab handle', { ski
     }
     assert.ok(Math.abs(frames.at(-1).height - 844) < 1, JSON.stringify(frames.at(-1)));
     if (process.env.NYAITTER_CAPTURE_EDITOR) await page.screenshot({ path: process.env.NYAITTER_CAPTURE_EDITOR });
-    const bounds = await modal.boundingBox();
-    assert.equal(Math.round(bounds.width), 390);
-    assert.equal(Math.round(bounds.height), 844);
+    const modalBounds = await modal.boundingBox();
+    assert.equal(Math.round(modalBounds.width), 390);
+    assert.equal(Math.round(modalBounds.height), 844);
     const submit = await modal.locator('#post-submit-button').boundingBox();
     const tools = await modal.locator('.post-form-tools-row').boundingBox();
     assert.ok(submit.y < 65 && tools.y > 740, JSON.stringify({ submit, tools }));
+    const row = await modal.locator('.post-form-tools-row[data-full-toolbar]').evaluate(el=>{
+        const panel=el.querySelector('.post-composer-options'), buttons=[...el.querySelectorAll('button')].filter(b=>b.getClientRects().length);
+        const r=el.getBoundingClientRect();
+        return {position:getComputedStyle(panel).position,inlinePosition:panel.style.position,layout:buttons.map(b=>b.getBoundingClientRect().top-r.top),scroll:el.scrollWidth,client:el.clientWidth};
+    });
+    assert.equal(row.position,'static',JSON.stringify(row));
+    assert.equal(row.inlinePosition,'');
+    assert.ok(row.layout.length>=11 && row.layout.every(y=>Math.abs(y-row.layout[0])<1 && y>=0),JSON.stringify(row));
+    assert.ok(row.scroll>row.client);
+
     await modal.locator('.modal-close-btn').click();
     await modal.waitFor({ state: 'hidden' });
     assert.equal(await page.locator('#main-screen .post-form').count(), 0);
