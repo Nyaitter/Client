@@ -1,6 +1,14 @@
 {
   "versions": [
     {
+      "commit": "a42ccdf6217d534aad6754ab8cf4626ff3f56195",
+      "short": "a42ccdf",
+      "date": "2026-12-31T06:26:44Z",
+      "branch": "main",
+      "message": "グループの役職選択肢とランキング履歴の表示文字列を再利用",
+      "dist": "dist/2e69fd2136c8adec"
+    },
+    {
       "commit": "bde5dc40be270646c140419c08f36a2d4dcc4c55",
       "short": "bde5dc4",
       "date": "2026-12-31T05:55:52Z",
@@ -391,14 +399,6 @@
       "branch": "main",
       "message": "ステージ画面UIを徹底レビューに基づき再設計し、ホストカードの中心軸・リスナー空状態・下部バーの統一を整理する",
       "dist": "dist/a1e8a5b6751cf929"
-    },
-    {
-      "commit": "f2755c3220b2b38d725586ab8b7632b909897841",
-      "short": "f2755c3",
-      "date": "2026-12-29T09:47:51+09:00",
-      "branch": "main",
-      "message": "ステージ画面を最小化できるようにしてミニプレイヤーを表示し、UIとコメント・通知の重なりを整理する",
-      "dist": "dist/4bf2556363aeb199"
     }
   ]
 }
