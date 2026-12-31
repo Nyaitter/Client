@@ -535,13 +535,15 @@ function isFullUserProfile(user) {
     );
 }
 
+const pendingPublicProfiles = new WeakMap();
+
 export async function getPublicProfile(userId, { forceRefresh = false } = {}) {
     const normalizedId = Number(userId);
     if (!isUserId(normalizedId)) {
         return { data: null, error: new Error('Invalid user id') };
     }
     const cacheKey = getPublicProfileCacheKey(normalizedId);
-    if (!forceRefresh && getPublicProfileCache().has(cacheKey)) {
+    if (!forceRefresh) {
         const cached = getPublicProfileCache().get(cacheKey);
         if (isFullUserProfile(cached)) {
             return {
@@ -550,19 +552,30 @@ export async function getPublicProfile(userId, { forceRefresh = false } = {}) {
             };
         }
     }
-    const result = await globalThis.NyaitterClientInstance.users.get(normalizedId).then(
-        (data) => ({ data, error: null }),
-        (error) => ({ data: null, error }),
-    );
-    if (!result.error && result.data?.user) {
-        const publicProfileCache = getPublicProfileCache();
-        if (publicProfileCache.size >= 200 && !publicProfileCache.has(cacheKey)) {
-            publicProfileCache.delete(publicProfileCache.keys().next().value);
-        }
-        publicProfileCache.set(cacheKey, result.data.user);
-        cacheUser(result.data.user);
+    const client = globalThis.NyaitterClientInstance;
+    let pending = pendingPublicProfiles.get(client);
+    if (!pending) {
+        pending = new Map();
+        pendingPublicProfiles.set(client, pending);
     }
-    return { data: result.data?.user || null, error: result.error };
+    if (!forceRefresh && pending.has(cacheKey)) return pending.get(cacheKey);
+    const request = client.users.get(normalizedId).then(data => {
+        const user = data?.user;
+        if (user && pending.get(cacheKey) === request && client === globalThis.NyaitterClientInstance
+            && cacheKey === getPublicProfileCacheKey(normalizedId)) {
+            const publicProfileCache = getPublicProfileCache();
+            if (publicProfileCache.size >= 200 && !publicProfileCache.has(cacheKey)) {
+                publicProfileCache.delete(publicProfileCache.keys().next().value);
+            }
+            publicProfileCache.set(cacheKey, user);
+            cacheUser(user);
+        }
+        return { data: user || null, error: null };
+    }, error => ({ data: null, error })).finally(() => {
+        if (pending.get(cacheKey) === request) pending.delete(cacheKey);
+    });
+    pending.set(cacheKey, request);
+    return request;
 }
 
 let currentProfileTab = 'posts';

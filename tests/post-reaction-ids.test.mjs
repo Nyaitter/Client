@@ -20,3 +20,16 @@ test('server corrections and failure rollback preserve neighboring edits', () =>
     assert.equal(confirmReactionId(mixed, [7], 10, true), mixed);
     assert.deepEqual(confirmReactionId(mixed, [7], 10, false), ['7', 11]);
 });
+
+test('追加時の走査は一度だけで、末尾のIDの確定時は先頭から探さない', () => {
+    let reads = 0;
+    const ids = [1, 2, '3'];
+    Object.defineProperty(ids, 0, { get() { reads++; return 1; } });
+    const pending = confirmReactionId(ids, ids, 4, true);
+    assert.equal(reads, 2); // 検索と配列のコピー
+    assert.deepEqual(pending, [1, 2, '3', 4]);
+    reads = 0;
+    assert.equal(confirmReactionId(ids, [1, 2], 3, true), ids);
+    assert.equal(reads, 0);
+    assert.deepEqual(confirmReactionId([], [], 1, true), [1]);
+});
