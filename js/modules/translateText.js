@@ -126,9 +126,17 @@ export function sameLanguage(a, b) {
     return left.split('-')[0] === right.split('-')[0];
 }
 
+let displayNames;
+let displayLocale;
+
 export function languageDisplayName(code) {
     try {
-        const name = new Intl.DisplayNames([getLanguage()], { type: 'language' }).of(code);
+        const locale = getLanguage();
+        if (!displayNames || displayLocale !== locale) {
+            displayNames = new Intl.DisplayNames([locale], { type: 'language' });
+            displayLocale = locale;
+        }
+        const name = displayNames.of(code);
         if (name) return name;
     } catch (_) {
         // Intl が引けない言語はパック側の名前へ寄せる。

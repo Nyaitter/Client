@@ -484,11 +484,7 @@ export function markNotificationItemAsRead(notificationId, notificationItem, { s
                 notification.read = true;
                 notification.clicked = true;
             }
-            if (notificationItem) {
-                notificationItem.classList.remove('notification-new');
-                notificationItem.classList.add('notification-clicked');
-                notificationItem.dataset.notificationClicked = 'true';
-            }
+            markNotificationRowClicked(notificationItem);
             if (user) {
                 user.notification_unread_count = Number(
                     data?.notification_unread_count ??
@@ -511,11 +507,21 @@ export function markNotificationItemAsRead(notificationId, notificationItem, { s
         });
 }
 
-export function markNotificationItemAsReadSilently(notificationId) {
-    const item = document.querySelector(
+function markNotificationRowClicked(item) {
+    if (!item) return;
+    item.classList.remove('notification-new');
+    item.classList.add('notification-clicked');
+    item.dataset.notificationClicked = 'true';
+}
+
+function findNotificationRow(notificationId) {
+    return document.querySelector(
         `.notification-item[data-notification-id="${Number(notificationId)}"]`,
     );
-    return markNotificationItemAsRead(notificationId, item, { silent: true });
+}
+
+export function markNotificationItemAsReadSilently(notificationId) {
+    return markNotificationItemAsRead(notificationId, findNotificationRow(notificationId), { silent: true });
 }
 
 export function markNotificationsReadForPost(postId) {
@@ -536,13 +542,15 @@ export function markNotificationsReadForPost(postId) {
             for (const notification of targets) {
                 notification.read = true;
                 notification.clicked = true;
-                const item = document.querySelector(
-                    `.notification-item[data-notification-id="${Number(notification.id)}"]`,
-                );
-                if (item) {
-                    item.classList.remove('notification-new');
-                    item.classList.add('notification-clicked');
-                    item.dataset.notificationClicked = 'true';
+            }
+            if (targets.length === 1) {
+                markNotificationRowClicked(findNotificationRow(targets[0].id));
+            } else if (targets.length > 1) {
+                const pendingRowIds = new Set(targets.map(notification => String(Number(notification.id))));
+                for (const item of document.querySelectorAll('.notification-item[data-notification-id]')) {
+                    if (!pendingRowIds.delete(item.dataset.notificationId)) continue;
+                    markNotificationRowClicked(item);
+                    if (!pendingRowIds.size) break;
                 }
             }
             if (user && data && Number.isFinite(Number(data.notification_unread_count))) {
