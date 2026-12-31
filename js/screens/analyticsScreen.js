@@ -20,10 +20,8 @@ function formatValue(key, value, number, percent) {
     return key === 'engagement_rate' ? percent.format(value) : number.format(value);
 }
 
-function formatMetrics(data, keys = Object.keys(metrics)) {
+function formatMetrics(data, { number, percent }, keys = Object.keys(metrics)) {
     const list = element('dl', null, 'collection-metrics');
-    const number = new Intl.NumberFormat(getLanguage());
-    const percent = new Intl.NumberFormat(getLanguage(), { style: 'percent', maximumFractionDigits: 2 });
     for (const key of keys) {
         if (data[key] == null) continue;
         list.append(element('dt', t(metrics[key])), element('dd', formatValue(key, data[key], number, percent)));
@@ -31,8 +29,7 @@ function formatMetrics(data, keys = Object.keys(metrics)) {
     return list;
 }
 
-function summaryStrip(totals) {
-    const number = new Intl.NumberFormat(getLanguage());
+function summaryStrip(totals, number) {
     const strip = element('div', null, 'analytics-summary');
     for (const key of ['impressions', 'engagements', 'followers', 'posts']) {
         if (totals[key] == null) continue;
@@ -44,7 +41,7 @@ function summaryStrip(totals) {
     return strip;
 }
 
-function trendChart(daily) {
+function trendChart(daily, number) {
     const chart = element('div', null, 'analytics-chart');
     const frame = element('div', null, 'analytics-chart-frame');
     const scale = element('div', null, 'analytics-chart-scale');
@@ -54,7 +51,6 @@ function trendChart(daily) {
     const normalized = peak / magnitude;
     const nice = normalized <= 1 ? 1 : normalized <= 2 ? 2 : normalized <= 5 ? 5 : 10;
     const max = nice * magnitude;
-    const number = new Intl.NumberFormat(getLanguage());
     const ticks = [max, max / 2, 0];
     for (const tick of ticks) scale.append(element('span', number.format(tick)));
     for (const day of daily) {
@@ -124,12 +120,17 @@ export async function showAnalyticsScreen(_, showScreenFn) {
         try {
             const data = await analytics.overview({ days: Number(period.value) });
             if (!isLatest()) return;
+            const language = getLanguage();
+            const formats = {
+                number: new Intl.NumberFormat(language),
+                percent: new Intl.NumberFormat(language, { style: 'percent', maximumFractionDigits: 2 }),
+            };
             const trend = element('details', null, 'analytics-daily');
             trend.append(element('summary', t('ranking.history_values')));
-            const dates = new Intl.DateTimeFormat(getLanguage(), { dateStyle: 'medium', timeZone: 'UTC' });
+            const dates = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: 'UTC' });
             for (const day of [...data.daily].reverse()) {
                 const entry = element('div', null, 'analytics-daily-item');
-                entry.append(element('h4', dates.format(new Date(day.date))), formatMetrics(day));
+                entry.append(element('h4', dates.format(new Date(day.date))), formatMetrics(day, formats));
                 trend.append(entry);
             }
             if (!data.daily.length) trend.append(element('p', t('analytics.empty'), 'nui-empty-text'));
@@ -138,13 +139,13 @@ export async function showAnalyticsScreen(_, showScreenFn) {
             const ids = data.top_posts.map(post => post.post_id);
             if (!ids.length) top.append(element('p', t('analytics.empty_posts'), 'nui-empty-text'));
             body.append(
-                summaryStrip(data.totals),
+                summaryStrip(data.totals, formats.number),
                 element('h3', t('analytics.daily'), 'collection-section-title'),
-                trendChart(data.daily),
+                trendChart(data.daily, formats.number),
                 trend,
                 element('h3', t('analytics.top_posts'), 'collection-section-title'),
                 top,
-                formatMetrics(data.totals, ['likes', 'reposts', 'replies', 'bookmarks', 'engagement_rate', 'follower_change']),
+                formatMetrics(data.totals, formats, ['likes', 'reposts', 'replies', 'bookmarks', 'engagement_rate', 'follower_change']),
             );
             status.textContent = '';
             if (!ids.length) return;
@@ -153,7 +154,7 @@ export async function showAnalyticsScreen(_, showScreenFn) {
                 const entry = element('div', null, 'collection-row analytics-top-row');
                 const link = element('a', t('settings.trustfactors.view_post'), 'collection-row-title');
                 link.href = '#post/' + post.post_id;
-                entry.append(link, formatMetrics(post, ['impressions', 'likes', 'reposts', 'replies', 'engagements']));
+                entry.append(link, formatMetrics(post, formats, ['impressions', 'likes', 'reposts', 'replies', 'engagements']));
                 top.append(entry);
             }
             const page = await posts.getPage({ mode: 'ids', ids, limit: ids.length });

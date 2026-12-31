@@ -131,7 +131,7 @@ async function openClient(t, hash, width = 390, engine = 'chromium') {
             const days = Number(url.searchParams.get('days'));
             if (periods.has(days)) await periods.get(days);
             json = { totals: { impressions: days * 10, followers: 19 }, daily: [
-                { date: '2026-12-27', impressions: days, engagements: 3, follower_change: 2 },
+                { date: '2026-12-27', impressions: days, engagements: 3, engagement_rate: 0.12345, follower_change: 2 },
             ], top_posts: [{ post_id: 1, impressions: days }] };
         }
         return route.fulfill({ json });
@@ -203,11 +203,15 @@ for (const width of [390, 1440]) {
             else await page.mouse.click(point.x, point.y);
         };
 
+        const readingTab = await tab('Reading').elementHandle();
         await tab('Unfiled').click();
         await post.waitFor();
         assert.deepEqual(await visiblePosts.evaluateAll(nodes => nodes.map(node => node.dataset.postId)), ['1']);
         assert.ok(requests.some(({ api, method }) => api === '/bookmark-folders/unfiled/posts' && method === 'GET'));
+        assert.equal(await readingTab.getAttribute('aria-selected'), 'false');
         await tab('Reading').click();
+        assert.equal(await readingTab.evaluate(node => node.isConnected && node.getAttribute('aria-selected')), 'true');
+        assert.equal(await tab('Unfiled').getAttribute('aria-selected'), 'false');
         await visiblePosts.getByText('Saved post 2', { exact: true }).waitFor();
         assert.deepEqual(await visiblePosts.evaluateAll(nodes => nodes.map(node => node.dataset.postId)), ['2']);
 
@@ -486,6 +490,7 @@ test('Analytics renders daily metrics and ignores an older period response', { s
     await response;
     assert.equal(await screen.getByText('70', { exact: true }).isVisible(), false);
     await screen.locator('summary').click();
+    assert.deepEqual(await screen.locator('.analytics-daily-item dd').allTextContents(), ['28', '3', '12.35%', '2']);
     await screen.getByText('Follower change', { exact: true }).first().waitFor();
     await screen.getByRole('link', { name: 'Saved post 1' }).waitFor();
     assert.deepEqual(errors, []);

@@ -54,6 +54,8 @@ export function mountBookmarkFolders(content, all, isCurrent, signal) {
     let anchor;
     let placement;
     const postFolders = new Map();
+    const folderTabs = new Map();
+    let activeTab;
     const pendingMoves = new Set();
 
     function configureMenuButton(button) {
@@ -136,28 +138,37 @@ export function mountBookmarkFolders(content, all, isCurrent, signal) {
         return [{ id: UNFILED, name: t('bookmarks.unfiled') }, ...folders];
     }
 
+    function selectFolderTab(restoreFocus = tabs.contains(document.activeElement)) {
+        const tab = folderTabs.get(selectedFolder);
+        if (activeTab !== tab) {
+            activeTab?.setAttribute('aria-selected', 'false');
+            tab?.setAttribute('aria-selected', 'true');
+            activeTab = tab;
+        }
+        if (restoreFocus && tab && tab !== document.activeElement) tab.focus({ preventScroll: true });
+        queueMicrotask(() => {
+            if (activeTab !== tab || !tab?.isConnected) return;
+            tab.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+            tabs.classList.toggle('is-overflowing', tabs.scrollWidth > tabs.clientWidth + 1);
+        });
+    }
+
     function renderTabs() {
+        activeTab = undefined;
+        folderTabs.clear();
         const items = [{ id: '', name: t('bookmarks.all') }, ...choices()];
-        const hadFocus = tabs.contains(document.activeElement);
         tabs.replaceChildren(...items.map(folder => {
             const tab = element('button', folder.name, 'bookmark-folder-tab');
             tab.type = 'button';
             tab.setAttribute('role', 'tab');
             tab.dataset.folderId = folder.id;
-            const selected = selectedFolder === folder.id;
-            tab.setAttribute('aria-selected', String(selected));
+            tab.setAttribute('aria-selected', 'false');
             tab.addEventListener('click', () => {
                 if (selectedFolder !== folder.id) void showFolder(folder.id);
             });
-            if (selected) {
-                queueMicrotask(() => tab.scrollIntoView({ inline: 'nearest', block: 'nearest' }));
-                if (hadFocus) tab.focus({ preventScroll: true });
-            }
+            folderTabs.set(folder.id, tab);
             return tab;
         }));
-        queueMicrotask(() => {
-            tabs.classList.toggle('is-overflowing', tabs.scrollWidth > tabs.clientWidth + 1);
-        });
     }
 
     function decoratePost(node, post, folderId = '') {
@@ -209,7 +220,7 @@ export function mountBookmarkFolders(content, all, isCurrent, signal) {
                 return;
             }
             if (source && node.isConnected) {
-                if (node.contains(document.activeElement)) tabs.querySelector('[aria-selected="true"]')?.focus();
+                if (node.contains(document.activeElement)) activeTab?.focus();
                 node.remove();
                 if (!results.querySelector('.post, button:not([hidden])')) {
                     results.replaceChildren(element('p', t('bookmarks.folder_empty'), 'nui-empty-text'));
@@ -224,19 +235,19 @@ export function mountBookmarkFolders(content, all, isCurrent, signal) {
         }
     }
 
-    async function showFolder(id) {
+    async function showFolder(id, restoreTabFocus) {
         const request = ++revision;
         const isSelected = () => isCurrent() && request === revision;
         selectedFolder = id;
         retry.hidden = true;
         const showingAll = id === '';
         all.hidden = !showingAll;
-        manage.hidden = !folders.some(folder => folder.id === id);
+        manage.hidden = showingAll || id === UNFILED;
         closeMenu();
         results.hidden = showingAll;
         results.replaceChildren();
         status.textContent = '';
-        renderTabs();
+        selectFolderTab(restoreTabFocus);
         if (showingAll) return;
         showLoadingStatus(status);
         try {
@@ -283,7 +294,9 @@ export function mountBookmarkFolders(content, all, isCurrent, signal) {
         } while (cursor);
         folders = entries;
         foldersLoaded = true;
-        await showFolder(choices().some(folder => folder.id === id) ? id : '');
+        const restoreTabFocus = tabs.contains(document.activeElement);
+        renderTabs();
+        await showFolder(folderTabs.has(id) ? id : '', restoreTabFocus);
     }
 
     async function mutate(action) {
@@ -334,6 +347,7 @@ export function mountBookmarkFolders(content, all, isCurrent, signal) {
     }));
 
     renderTabs();
+    selectFolderTab();
     void mutate(async () => selectedFolder);
     return decoratePost;
 }
