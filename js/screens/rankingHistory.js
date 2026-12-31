@@ -53,7 +53,7 @@ function svg(tag, attributes) {
     return node;
 }
 
-function chart(days, series, format, date) {
+function chart(days, series, format) {
     const row = html('div', 'ranking-history-chart');
     row.dataset.series = series.key;
     row.append(html('div', 'ranking-history-chart-label', t(series.label)));
@@ -94,7 +94,7 @@ function chart(days, series, format, date) {
     plot.append(...dots);
     const plotWithDates = html('div', 'ranking-history-plot');
     const dates = html('div', 'ranking-history-dates');
-    dates.append(html('span', null, date.format(days[0].date)), html('span', null, date.format(days[6].date)));
+    dates.append(html('span', null, days[0].dateLabel), html('span', null, days[6].dateLabel));
     plotWithDates.append(plot, dates);
     const layout = html('div', 'ranking-history-chart-layout');
     layout.dir = 'ltr';
@@ -104,7 +104,7 @@ function chart(days, series, format, date) {
     return row;
 }
 
-function dailyValues(days, format, date) {
+function dailyValues(days, format) {
     const details = html('details', 'ranking-history-values');
     details.append(html('summary', null, t('ranking.history_values')));
     const table = html('table');
@@ -117,13 +117,39 @@ function dailyValues(days, format, date) {
     const body = table.createTBody();
     for (const day of days) {
         const row = body.insertRow();
-        const th = html('th', null, date.format(day.date));
+        const th = html('th', null, day.dateLabel);
         th.scope = 'row';
         row.append(th);
         for (const { key } of SERIES) row.insertCell().textContent = format(key, day[key]);
     }
     details.append(table);
     return details;
+}
+
+let historyFormatters;
+
+export function formatRankingHistoryDays(days, metric, language) {
+    if (!historyFormatters || historyFormatters.language !== language) {
+        historyFormatters = {
+            language,
+            number: new Intl.NumberFormat(language, { maximumSignificantDigits: 21 }),
+            date: new Intl.DateTimeFormat(language, {
+                timeZone: 'Asia/Tokyo', month: 'numeric', day: 'numeric',
+            }),
+        };
+    }
+    const { number, date } = historyFormatters;
+    const formatted = Object.fromEntries(SERIES.map(({ key }) => [key, new Map()]));
+    const format = (key, value) => {
+        const values = formatted[key];
+        if (!values.has(value)) {
+            values.set(value, key === 'score' && metric === 'aneus_rate'
+                ? formatEngagementRate(value, language) : formatRankingScore(number, value));
+        }
+        return values.get(value);
+    };
+    const labels = days.map(day => ({ ...day, dateLabel: date.format(day.date) }));
+    return { labels, format };
 }
 
 function render(panel, data) {
@@ -136,14 +162,8 @@ function render(panel, data) {
         panel.replaceChildren(title, html('p', 'ranking-history-missing', t('ranking.history_empty')));
         return;
     }
-    const language = getLanguage();
-    const number = new Intl.NumberFormat(language, { maximumSignificantDigits: 21 });
-    const format = (key, value) => key === 'score' && data.metric === 'aneus_rate'
-        ? formatEngagementRate(value, language) : formatRankingScore(number, value);
-    const date = new Intl.DateTimeFormat(language, {
-        timeZone: 'Asia/Tokyo', month: 'numeric', day: 'numeric',
-    });
-    panel.replaceChildren(title, ...SERIES.map(series => chart(days, series, format, date)), dailyValues(days, format, date));
+    const { labels, format } = formatRankingHistoryDays(days, data.metric, getLanguage());
+    panel.replaceChildren(title, ...SERIES.map(series => chart(labels, series, format)), dailyValues(labels, format));
 }
 
 export function bindRankingHistory(trigger, panel, data, signal) {

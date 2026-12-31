@@ -358,7 +358,7 @@ const JOIN_REQUESTS_PAGE_SIZE = 50;
 
 // All group lists use the same request, retry and next-page lifecycle.
 function createGroupList(view, key, {
-    fetchPage, renderItem, pageSize = Infinity, emptyText, onPage, onState,
+    fetchPage, renderItem, renderItems = items => items.map(renderItem).join(''), pageSize = Infinity, emptyText, onPage, onState,
     initialQuery = '', persistent = false, autoPage = key === 'public', manualMore = true,
 }) {
     const list = view.content.querySelector(`#group-${key}-list`);
@@ -377,7 +377,7 @@ function createGroupList(view, key, {
         },
         onPage: items => {
             const previous = feedback.previousElementSibling;
-            feedback.insertAdjacentHTML('beforebegin', items.map(renderItem).join(''));
+            feedback.insertAdjacentHTML('beforebegin', renderItems(items));
             onPage?.(items, list);
             if (document.activeElement === button && items.length) {
                 const first = previous ? previous.nextElementSibling : list.firstElementChild;
@@ -840,10 +840,22 @@ function renderRolesPanel(group) {
 
 const MEMBER_PAGE_SIZE = 50;
 
-function renderGroupMemberRow(entry, group) {
+function renderGroupMemberRows(items, group) {
     const roles = Array.isArray(group.roles) ? group.roles : [];
     const canAdmin = isGroupAdmin(group);
     const canBan = hasGroupPermission(group, 'ban');
+    const options = new Map();
+    const roleOptions = roleId => {
+        const id = String(roleId);
+        if (!options.has(id)) {
+            options.set(id, roles.map((role) => `<option value="${escapeHTML(String(role.id))}" ${String(role.id) === id ? 'selected' : ''}>${escapeHTML(roleDisplayName(role))}</option>`).join(''));
+        }
+        return options.get(id);
+    };
+    return items.map(entry => renderGroupMemberRow(entry, group, canAdmin, canBan, roleOptions)).join('');
+}
+
+function renderGroupMemberRow(entry, group, canAdmin, canBan, roleOptions) {
     const member = entry.membership || {};
     const user = entry.user || {};
     const owner = Number(member.user_id) === Number(group.owner_id);
@@ -861,7 +873,7 @@ function renderGroupMemberRow(entry, group) {
             </div>
         </div>
         <div class="nui-actions group-member-actions">
-            ${canAdmin && !owner ? `<select class="settings-select group-ui-role-select nui-input" data-member-role="${Number(member.user_id)}" aria-label="${t('group.member_role_aria', { name: memberName })}">${roles.map((role) => `<option value="${escapeHTML(String(role.id))}" ${String(role.id) === String(member.role_id) ? 'selected' : ''}>${escapeHTML(roleDisplayName(role))}</option>`).join('')}</select>` : ''}
+            ${canAdmin && !owner ? `<select class="settings-select group-ui-role-select nui-input" data-member-role="${Number(member.user_id)}" aria-label="${t('group.member_role_aria', { name: memberName })}">${roleOptions(member.role_id)}</select>` : ''}
             ${canBan && !owner ? `<button type="button" class="nui-button-danger settings-session-revoke-button" data-nui="button-danger" data-ban-member="${Number(member.user_id)}" aria-label="${t('group.member_ban_aria', { name: memberName })}">${t('group.ban_button')}</button>` : ''}
         </div>
     </article>`;
@@ -1156,7 +1168,7 @@ function bindGroupManageEvents(group, view) {
                 }, { signal });
                 return { items: data.members, hasMore: data.has_more, nextOffset: data.next_offset };
             },
-            renderItem: entry => renderGroupMemberRow(entry, group),
+            renderItems: items => renderGroupMemberRows(items, group),
             emptyText: query => t(query ? 'group.members_no_match' : 'group.members_none'),
             onState: ({ phase, loaded, query }) => {
                 const total = Number(group.member_count);

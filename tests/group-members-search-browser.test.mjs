@@ -4,7 +4,7 @@ import { openClient } from './support/client-harness.mjs';
 
 const entries = Array.from({ length: 220 }, (_, index) => {
     const id = index + 1;
-    return { membership: { user_id: id, role_id: 'member', status: 'active' },
+    return { membership: { user_id: id, role_id: id === 2 ? 'owner' : 'member', status: 'active' },
         user: { id, name: id === 211 ? 'Late Target' : id >= 101 && id <= 165 ? 'Match ' + id : 'User ' + id } };
 });
 const group = id => ({ id, name: 'Fixture ' + id, owner_id: 17, visibility: 'open',
@@ -53,6 +53,10 @@ for (const engine of ['chromium', 'webkit']) test(`group member server search an
     const expectRows = async n => page.waitForFunction(n => document.querySelectorAll('#group-members-list .group-member-item').length === n, n);
     await search.waitFor();
     await expectRows(50);
+    assert.equal(await page.locator('[data-member-role="1"]').inputValue(), 'member');
+    assert.equal(await page.locator('[data-member-role="2"]').inputValue(), 'owner');
+    assert.equal(await page.locator('[data-member-role="3"]').inputValue(), 'member');
+    assert.equal(await page.locator('[data-member-role="17"]').count(), 0);
     assert.deepEqual(requests[0], { id: 'fixture', status: 'active', limit: 50, offset: 0, q: '' });
     await search.fill('Late Target');
     await expectRows(1);

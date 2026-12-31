@@ -53,3 +53,22 @@ test('reach-based rate excludes reach from the engagement numerator and formats 
     assert.equal(formatEngagementRate(12.34, 'ja'), '12.34%');
     assert.equal(formatEngagementRate(null, 'ja'), '—');
 });
+
+test('chart axes and daily rows share localized labels for the same values', async () => {
+    const { formatRankingHistoryDays } = await import('../js/screens/rankingHistory.js');
+    const asOf = '2026-12-20T19:00:00Z';
+    const days = getRankingHistoryDays({
+        asOf,
+        history: [{ asOf, rank: 1234, score: 12.34 }],
+    });
+    const { labels, format } = formatRankingHistoryDays(days, 'aneus_rate', 'de-DE');
+    assert.equal(labels[0].dateLabel, '15.12.');
+    assert.equal(labels.at(-1).dateLabel, '21.12.');
+    assert.equal(format('rank', labels.at(-1).rank), '1.234');
+    assert.equal(format('score', labels.at(-1).score), '12,34 %');
+    assert.equal(format('score', labels[0].score), '—');
+    assert.equal(format('score', labels.at(-1).score), '12,34 %');
+    const english = formatRankingHistoryDays(days, "aneus_rate", "en-US");
+    assert.equal(english.format("rank", 1234), "1,234");
+    assert.equal(english.labels.at(-1).dateLabel, "12/21");
+});
