@@ -622,7 +622,7 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             const nodes = branch.nodes || [];
             directEl?.classList.toggle('thread-line-down', nodes.length > 0);
             nodes.forEach((node, index) => {
-                const postEl = node.querySelector(':scope > .post') || node;
+                const postEl = node.firstElementChild || node;
                 postEl.classList.toggle('thread-line-down', index < nodes.length - 1 || Boolean(branch.showMoreBtn));
             });
             branch.showMoreBtn?.classList.toggle('thread-line-through', nodes.length > 0);
@@ -908,7 +908,7 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             if (!Array.isArray(branch.nodes)) branch.nodes = branch.firstNode ? [branch.firstNode] : [];
             const prevNode = branch.nodes[branch.nodes.length - 1];
             const prevDisplayedId = prevNode
-                ? Number(prevNode.querySelector('[data-post-id]')?.dataset.postId)
+                ? Number(prevNode.firstElementChild?.dataset.postId)
                 : directId;
             const node = await renderThreadReplyNode({ ...reply, thread_depth: path.length - 1 }, prevDisplayedId);
             if (!node || generation !== listGeneration) return;

@@ -44,7 +44,7 @@ export {
 export const pendingRealtimeTimelineUpdates = new Map();
 // 保留中のポストの投稿者。ストリーム別はポストIDから引き、おすすめは到着順に積む。
 const pendingRealtimeTimelineAuthors = new Map();
-const foryouInsertedPosts = new Map();
+let foryouInsertedPosts = new Map();
 
 export function timelineStreamForTab(tab) {
     if (tab === 'following') return 'following';
@@ -58,17 +58,17 @@ export function timelineSubscribeStreamForTab(tab) {
 }
 
 export function markRealtimeForyouInserted(posts) {
-    const previous = [...foryouInsertedPosts];
-    foryouInsertedPosts.clear();
+    const next = new Map();
     for (const post of posts) {
         const id = Number(post.id);
         if (Number.isSafeInteger(id) && id > 0) {
-            foryouInsertedPosts.set(id, Number(post.author?.id ?? post.userid ?? post.user_id));
+            next.set(id, Number(post.author?.id ?? post.userid ?? post.user_id));
         }
     }
-    for (const [id, authorId] of previous) {
-        if (!foryouInsertedPosts.has(id)) foryouInsertedPosts.set(id, authorId);
+    for (const [id, authorId] of foryouInsertedPosts) {
+        if (!next.has(id)) next.set(id, authorId);
     }
+    foryouInsertedPosts = next;
     updateRealtimeTimelineIndicator(getCurrentTimelineTab());
 }
 
@@ -729,7 +729,15 @@ export function updateRealtimeTimelineIndicator(tab = getCurrentTimelineTab()) {
 
 // 保留中の新しいポストの投稿者を、新しい順に最大3人まで返す。
 function getPendingRealtimeAuthorIds(tab) {
-    if (tab === 'foryou') return [...new Set([...foryouInsertedPosts.values()].filter(isUserId))].slice(0, 3);
+    if (tab === 'foryou') {
+        const ids = [];
+        for (const authorId of foryouInsertedPosts.values()) {
+            if (!isUserId(authorId) || ids.includes(authorId)) continue;
+            ids.push(authorId);
+            if (ids.length === 3) break;
+        }
+        return ids;
+    }
     const stream = timelineStreamForTab(tab);
     if (!stream) return [];
     const authors = pendingRealtimeTimelineAuthors.get(stream);
