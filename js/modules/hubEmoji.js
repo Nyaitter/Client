@@ -2,9 +2,8 @@
 // 開いていなくても本文の表示で必要な分だけをここに置く。
 import { getCurrentUser } from '../state.js';
 
-let emojiSetsCache = null;
-
-const imageByToken = new Map();
+const emojiSetsCache = new Map();
+const imagesBySet = new Map();
 
 export function hubEmojiFileUrl(setId, emojiId) {
     return globalThis.NyaitterClientConfig.apiUrl(
@@ -14,22 +13,23 @@ export function hubEmojiFileUrl(setId, emojiId) {
 
 const EMOJI_ID_PATTERN = /^[A-Za-z0-9_-]{1,40}$/;
 
-function rebuildEmojiRegistry() {
-    imageByToken.clear();
-    for (const set of emojiSetsCache || []) {
-        for (const emoji of set.emojis || []) {
-            if (!EMOJI_ID_PATTERN.test(String(emoji.id || ''))) continue;
-            imageByToken.set(`${set.id}:${emoji.id}`, {
-                url: hubEmojiFileUrl(set.id, emoji.id),
-                name: emoji.name || emoji.id,
-                format: String(emoji.format || '').toLowerCase(),
-            });
-        }
+function registerEmojiImages(set) {
+    const images = new Map();
+    for (const emoji of set.emojis || []) {
+        if (!EMOJI_ID_PATTERN.test(String(emoji.id || ''))) continue;
+        images.set(String(emoji.id), {
+            url: hubEmojiFileUrl(set.id, emoji.id),
+            name: emoji.name || emoji.id,
+            format: String(emoji.format || '').toLowerCase(),
+        });
     }
+    imagesBySet.set(String(set.id), images);
 }
 
 export function getHubEmojiImage(token) {
-    return imageByToken.get(token) || null;
+    const separator = token.indexOf(':');
+    if (separator === -1) return null;
+    return imagesBySet.get(token.slice(0, separator))?.get(token.slice(separator + 1)) || null;
 }
 
 function client() {
@@ -63,7 +63,7 @@ export function requestHubEmojiSets(ids) {
     for (const id of ids || []) {
         if (typeof id !== 'string' || !HUB_SET_ID_PATTERN.test(id)) continue;
         if (requestedEmojiSetIds.has(id) || missingEmojiSetIds.has(id)) continue;
-        if ((emojiSetsCache || []).some((set) => set.id === id)) continue;
+        if (emojiSetsCache.has(id)) continue;
         requestedEmojiSetIds.add(id);
         pendingEmojiSetIds.add(id);
         queued = true;
@@ -109,20 +109,24 @@ export async function lookupHubEmojiSets(ids) {
     return sets;
 }
 
+export function getCachedHubEmojiSet(id) {
+    return emojiSetsCache.get(id);
+}
+
 export function getCachedHubEmojiSets() {
-    return emojiSetsCache || [];
+    return [...emojiSetsCache.values()];
 }
 
 export function clearCachedHubEmojiSets() {
-    emojiSetsCache = null;
-    imageByToken.clear();
+    emojiSetsCache.clear();
+    imagesBySet.clear();
     requestedEmojiSetIds.clear();
     pendingEmojiSetIds.clear();
 }
 
 function trimEmojiSetsCache() {
-    if (emojiSetsCache && emojiSetsCache.length > MAX_EMOJI_SETS_CACHE) {
-        emojiSetsCache.splice(0, emojiSetsCache.length - MAX_EMOJI_SETS_CACHE);
+    while (emojiSetsCache.size > MAX_EMOJI_SETS_CACHE) {
+        removeCachedHubEmojiSet(emojiSetsCache.keys().next().value);
     }
 }
 
@@ -131,35 +135,26 @@ export function mergeHubEmojiSets(sets, expectedViewerId = undefined) {
     // 取得の開始後に利用者が変わっていたら、前の利用者の分は入れない。
     if (expectedViewerId !== undefined
         && Number(expectedViewerId ?? null) !== Number(getCurrentUser()?.id ?? null)) return;
-    if (!emojiSetsCache) emojiSetsCache = [];
     for (const set of sets) {
         missingEmojiSetIds.delete(set.id);
-        const index = emojiSetsCache.findIndex((entry) => entry.id === set.id);
-        if (index >= 0) emojiSetsCache[index] = set;
-        else emojiSetsCache.push(set);
+        emojiSetsCache.set(set.id, set);
+        registerEmojiImages(set);
     }
-    // 落ちたセットは、本文の再表示やピッカーを開くときに取り直される。
     trimEmojiSetsCache();
-    rebuildEmojiRegistry();
 }
 
 // Hub 画面での作成・更新・削除を控えへ反映する。
 export function appendCachedHubEmojiSet(set) {
-    missingEmojiSetIds.delete(set.id);
-    emojiSetsCache = [...(emojiSetsCache || []), set];
-    trimEmojiSetsCache();
-    rebuildEmojiRegistry();
+    mergeHubEmojiSets([set]);
 }
 
 export function replaceCachedHubEmojiSet(setId, set, { rebuild = false } = {}) {
-    if (!emojiSetsCache) return;
-    const index = emojiSetsCache.findIndex((entry) => entry.id === setId);
-    if (index >= 0) emojiSetsCache[index] = set;
-    if (rebuild) rebuildEmojiRegistry();
+    if (!emojiSetsCache.has(setId)) return;
+    emojiSetsCache.set(setId, set);
+    if (rebuild) registerEmojiImages(set);
 }
 
 export function removeCachedHubEmojiSet(setId) {
-    if (!emojiSetsCache) return;
-    emojiSetsCache = emojiSetsCache.filter((set) => set.id !== setId);
-    rebuildEmojiRegistry();
+    emojiSetsCache.delete(setId);
+    imagesBySet.delete(String(setId));
 }

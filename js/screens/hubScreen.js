@@ -51,7 +51,7 @@ import {
 } from '../modules/hub.js';
 import {
     lookupHubEmojiSets,
-    getCachedHubEmojiSets,
+    getCachedHubEmojiSet,
     mergeHubEmojiSets,
     hubEmojiFileUrl,
 } from '../modules/hubEmoji.js';
@@ -467,7 +467,7 @@ function themePublishHtml() {
 
 function detailHtml() {
     if (hubDetail?.type === 'emoji') {
-        const set = getCachedHubEmojiSets().find((entry) => entry.id === hubDetail.id);
+        const set = getCachedHubEmojiSet(hubDetail.id);
         if (!set) { hubDetail = null; return shellHtml(); }
         const cells = [0, 1, 2].map((index) => {
             const emoji = set.emojis?.[index];
@@ -630,7 +630,7 @@ function attachHubListeners(content) {
         }
     });
     content.querySelector('#hub-add-picker')?.addEventListener('click', (event) => {
-        const set = getCachedHubEmojiSets().find((entry) => entry.id === hubDetail?.id);
+        const set = getCachedHubEmojiSet(hubDetail?.id);
         if (!set) return;
         if (!getCurrentUser()) return void showLoginGuidance();
         const button = event.currentTarget;
@@ -646,7 +646,7 @@ function attachHubListeners(content) {
         const isTheme = hubDetail?.type === 'theme';
         const item = isTheme
             ? getCachedHubThemes().find((entry) => entry.id === hubDetail?.id)
-            : getCachedHubEmojiSets().find((entry) => entry.id === hubDetail?.id);
+            : getCachedHubEmojiSet(hubDetail?.id);
         if (!item) return;
         const url = `${window.location.origin}${window.location.pathname}#hub/${isTheme ? 'themes' : 'emojis'}/${item.id}`;
         await copyTextToClipboard(url);
@@ -656,7 +656,7 @@ function attachHubListeners(content) {
         const isTheme = hubDetail?.type === 'theme';
         const item = isTheme
             ? getCachedHubThemes().find((entry) => entry.id === hubDetail?.id)
-            : getCachedHubEmojiSets().find((entry) => entry.id === hubDetail?.id);
+            : getCachedHubEmojiSet(hubDetail?.id);
         if (!item) return;
         void openReportModal({
             targetKind: isTheme ? 'hub_theme' : 'hub_emoji_set',
@@ -665,7 +665,7 @@ function attachHubListeners(content) {
         });
     });
     content.querySelector('#hub-edit-set')?.addEventListener('click', () => {
-        const set = getCachedHubEmojiSets().find((entry) => entry.id === hubDetail?.id);
+        const set = getCachedHubEmojiSet(hubDetail?.id);
         if (!set) return;
         openEmojiEdit(set);
     });
@@ -675,7 +675,7 @@ function attachHubListeners(content) {
         openThemeEdit(theme);
     });
     content.querySelector('#hub-download-package')?.addEventListener('click', async (event) => {
-        const set = getCachedHubEmojiSets().find((entry) => entry.id === hubDetail?.id);
+        const set = getCachedHubEmojiSet(hubDetail?.id);
         if (!set) return;
         const button = event.currentTarget;
         const original = button.innerHTML;
@@ -1313,14 +1313,14 @@ export async function showHubScreen(params = {}, showScreenFn = null) {
         if (content) content.innerHTML = '<div class="spinner"></div>';
         showLoading(false);
         if (requested.type === 'emoji') {
-            if (!getCachedHubEmojiSets().some((set) => set.id === requested.id)) {
+            if (!getCachedHubEmojiSet(requested.id)) {
                 await lookupHubEmojiSets([requested.id]).catch(() => []);
             }
         } else if (!getCachedHubThemes().some((theme) => theme.id === requested.id)) {
             await loadHubTheme(requested.id).catch(() => null);
         }
         const exists = requested.type === 'emoji'
-            ? getCachedHubEmojiSets().some((set) => set.id === requested.id)
+            ? getCachedHubEmojiSet(requested.id)
             : getCachedHubThemes().some((theme) => theme.id === requested.id);
         hubDetail = exists ? requested : null;
     }

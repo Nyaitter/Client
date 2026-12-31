@@ -6,7 +6,7 @@ import { getAllUsersCache, getCurrentUser } from '../state.js';
 import { ICONS } from '../icons.js';
 import { getCachedUser, getCachedUserByHandleId } from './cache.js';
 import { t } from './i18n.js';
-import { getCachedHubEmojiSets, getHubEmojiImage, requestHubEmojiSets, addHubEmojiResolvedListener } from './hubEmoji.js';
+import { getCachedHubEmojiSet, getHubEmojiImage, requestHubEmojiSets, addHubEmojiResolvedListener } from './hubEmoji.js';
 import { escapeHTML, svgEmojiAttr } from '../utils/helpers.js';
 import { normalizeCodeLanguage } from './codeLanguage.js';
 import { needsEmojiRenderer, UNICODE_EMOJI_PATTERN, EMOJI_SHORTCODE_PATTERN } from '../utils/emojiRendering.js';
@@ -147,7 +147,7 @@ function hubEmojiCandidates(set) {
 function matchHubEmojiToken(text, index) {
     const head = HUB_EMOJI_SET_PATTERN.exec(text.slice(index, index + 42));
     if (!head) return null;
-    const set = getCachedHubEmojiSets().find((entry) => entry.id === head[1]);
+    const set = getCachedHubEmojiSet(head[1]);
     if (!set) return null;
     const rest = text.slice(index + head[0].length);
     const candidates = hubEmojiCandidates(set);
@@ -187,7 +187,7 @@ function replaceHubEmojiInTextNode(node, { editorSyntax = false } = {}) {
             const head = HUB_EMOJI_SET_PATTERN.exec(text.slice(open, open + 42));
             if (head) {
                 requestHubEmojiSets([head[1]]);
-                if (!getCachedHubEmojiSets().some((set) => set.id === head[1])) {
+                if (!getCachedHubEmojiSet(head[1])) {
                     markHubEmojiPending(node);
                 }
             }
@@ -245,7 +245,7 @@ function hasUnresolvedHubEmojiTokenText(text) {
     let found;
     while ((found = HUB_EMOJI_HEAD_GLOBAL_PATTERN.exec(text)) !== null) {
         const setId = found[0].slice(1, -1);
-        if (!getCachedHubEmojiSets().some((set) => set.id === setId)) return true;
+        if (!getCachedHubEmojiSet(setId)) return true;
     }
     return false;
 }

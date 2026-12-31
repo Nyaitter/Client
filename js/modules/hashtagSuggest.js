@@ -22,10 +22,10 @@ export function findHashtagQuery(value, caret) {
     if (!Number.isInteger(caret) || caret < 0 || caret > text.length) return null;
     if (caret < text.length && TAG_CHAR.test(text[caret])) return null;
     let index = caret - 1;
-    while (index >= 0 && TAG_CHAR.test(text[index])) index -= 1;
+    const earliest = Math.max(0, caret - QUERY_MAX - 1);
+    while (index > earliest && TAG_CHAR.test(text[index])) index -= 1;
     if (index < 0 || (text[index] !== '#' && text[index] !== '＃')) return null;
     const query = text.slice(index + 1, caret);
-    if (query.length > QUERY_MAX) return null;
     if (index > 0 && !/[\s([{「『（【〈《、。，；：！？・…]/.test(text[index - 1])) return null;
     return { query, start: index, end: caret };
 }
@@ -190,6 +190,10 @@ export function setupHashtagSuggest(container) {
             return;
         }
         const value = getMarkdownEditorValue(editor);
+        if (!value.includes('#') && !value.includes('＃')) {
+            if (state.query !== null) close();
+            return;
+        }
         const snapshot = getMarkdownEditorSelectionSnapshot(editor);
         if (snapshot.start !== snapshot.end) {
             close();

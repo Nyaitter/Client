@@ -18,6 +18,7 @@ import {
 } from './hub.js';
 import {
     lookupHubEmojiSets,
+    getCachedHubEmojiSet,
     getCachedHubEmojiSets,
     hubEmojiFileUrl,
 } from './hubEmoji.js';
@@ -90,7 +91,7 @@ function resolveEmojiImage(value) {
     }
     const hub = /^_([A-Za-z0-9_-]{1,40}):([A-Za-z0-9_-]{1,40})_$/.exec(value);
     if (hub) {
-        const set = getCachedHubEmojiSets().find((entry) => entry.id === hub[1]);
+        const set = getCachedHubEmojiSet(hub[1]);
         const emoji = set?.emojis?.find((entry) => entry.id === hub[2]);
         if (set && emoji) {
             return {
