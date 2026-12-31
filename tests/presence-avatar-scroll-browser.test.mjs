@@ -123,6 +123,10 @@ for (const engine of ['Chromium', 'WPE WebKit']) test(engine + ' refreshes only 
             await waitDot(302);
             await wait(() => Boolean(document.querySelector('#pinned .presence-dot')));
             assert.deepEqual((await getRequests()).flatMap(r=>r.ids).sort(),[301,302]);
+            await page.evaluate(() => document.querySelector('#pinned img').setAttribute('data-rank-trust', 'T'));
+            await wait(() => document.querySelector('#pinned .presence-ring-hit')?.getAttribute('aria-label').includes('Trusted'));
+            await page.evaluate(() => document.querySelector('#pinned img').removeAttribute('data-rank-trust'));
+            await wait(() => !document.querySelector('#pinned .presence-ring-hit'));
             await page.evaluate(()=>window.fixture.open('#pinned'));
             await wait(() => Boolean(document.querySelector('#pinned .presence-indicator.expanded')));
 

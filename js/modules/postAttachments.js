@@ -6,10 +6,9 @@ import {
     getSafeHttpUrl,
     downloadUserFile,
 } from '../utils/helpers.js';
-import { configureAttachmentImage } from '../utils/deferredHelpers.js';
 
 export function buildPostAttachmentItem(attachment, context) {
-    const { post, readOnly, imageIndexById, allImageUrls, renderPostPoll } = context;
+    const { post, readOnly, imageIndexById, allImageUrls, attachmentImageUrls, renderPostPoll } = context;
     if (attachment.type === 'poll') {
         if (!attachment.poll) return null;
         const itemDiv = document.createElement('div');
@@ -20,7 +19,9 @@ export function buildPostAttachmentItem(attachment, context) {
         }
         return itemDiv;
     }
-    const fileUrl = getSafeHttpUrl(globalThis.NyaitterClientConfig.attachmentFileUrl(attachment.key));
+    const fileUrl = attachment.type === 'image'
+        ? attachmentImageUrls.get(attachment)
+        : getSafeHttpUrl(globalThis.NyaitterClientConfig.attachmentFileUrl(attachment.key));
     if (!fileUrl) return null;
     const attachmentName = String(attachment.name || t('post.attachment_fallback')).slice(0, 255);
     const itemDiv = document.createElement('div');
@@ -30,7 +31,9 @@ export function buildPostAttachmentItem(attachment, context) {
     let enlargeButton = null;
     if (attachment.type === 'image') {
         const img = document.createElement('img');
-        configureAttachmentImage(img, fileUrl);
+        img.loading = 'lazy';
+        img.decoding = 'async';
+        img.src = fileUrl;
         img.alt = attachment.alt ?? attachmentName;
         img.className = 'attachment-image';
         if (!attachment.mask) img.tabIndex = 0;

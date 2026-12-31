@@ -821,11 +821,13 @@ export async function renderPost(post, author, options = {}) {
     const postAttachments = Array.isArray(post.attachments) ? post.attachments : [];
     const attachmentsById = postAttachments.length > 0 ? new Map() : null;
     const allImageUrls = [];
+    const attachmentImageUrls = postAttachments.length > 0 ? new Map() : null;
     const imageIndexById = postAttachments.length > 0 ? new Map() : null;
     for (const attachment of postAttachments) {
         attachmentsById.set(String(attachment.id), attachment);
         if (attachment.type !== 'image') continue;
         const imageUrl = getSafeHttpUrl(globalThis.NyaitterClientConfig.attachmentFileUrl(attachment.key));
+        attachmentImageUrls.set(attachment, imageUrl);
         if (!imageUrl) continue;
         imageIndexById.set(String(attachment.id), allImageUrls.length);
         allImageUrls.push(imageUrl);
@@ -844,7 +846,7 @@ export async function renderPost(post, author, options = {}) {
         if (attachmentsModule) {
             buildPostAttachmentItem = (attachment) => attachmentsModule.buildPostAttachmentItem(
                 attachment,
-                { post, readOnly, imageIndexById, allImageUrls, renderPostPoll },
+                { post, readOnly, imageIndexById, allImageUrls, attachmentImageUrls, renderPostPoll },
             );
         }
     }

@@ -58,9 +58,11 @@ function loadRankAvatar() {
     return rankAvatarPromise;
 }
 
-function ranksFromImage(image) {
-    return Object.fromEntries(RANK_TYPES.flatMap(type => {
-        const value = image.getAttribute(`data-rank-${type}`);
+const rankAttributes = RANK_TYPES.map(type => `data-rank-${type}`);
+
+function ranksFromValues(values) {
+    return Object.fromEntries(RANK_TYPES.flatMap((type, index) => {
+        const value = values[index];
         const id = type === 'trust' ? value : (/^[0-5]$/.test(value ?? '') ? Number(value) : null);
         return getRankAppearance(type, id) ? [[type, id]] : [];
     }));
@@ -128,17 +130,19 @@ function syncImage(image, record) {
         record.presenceFor = id;
         record.unsubscribe = subscribePresence(id, presence => applyPresence(record, presence));
     }
-    const ranks = ranksEnabled ? ranksFromImage(image) : {};
     // プロフィール画面のヒーローアイコンは常時拡張にする。
     const alwaysExpanded = image.classList.contains('profile-hero-avatar');
-    const signature = JSON.stringify([id, ranks, ranksEnabled, alwaysExpanded]);
-    if (!record.handle || record.signature !== signature) {
+    const previous = record.signature;
+    if (!record.handle || previous.id !== id || previous.ranksEnabled !== ranksEnabled
+        || previous.alwaysExpanded !== alwaysExpanded
+        || (ranksEnabled && rankAttributes.some((name, i) => image.getAttribute(name) !== previous.values[i]))) {
+        const values = ranksEnabled ? rankAttributes.map(name => image.getAttribute(name)) : null;
         const container = image.closest('.dm-message-container, .call-person, .call-message, .mcs-person, .mcs-message');
         const candidate = image.closest('a[href], button');
         const focusTarget = candidate && !candidate.closest('[aria-hidden="true"]')
             ? candidate : container?.querySelector('.dm-user-name[href]') || container;
         const options = {
-            enabled: ranksEnabled, ranks, focusTarget, alwaysExpanded,
+            enabled: ranksEnabled, ranks: values ? ranksFromValues(values) : {}, focusTarget, alwaysExpanded,
             label: t('rankavatarintegration.user_rank_label', { id }),
             presence: getPresenceSnapshot(id),
         };
@@ -154,7 +158,7 @@ function syncImage(image, record) {
         if (record.handle) record.handle.update(options);
         else record.handle = rankAvatarModule.attachRankAvatar(image, options);
         record.presence = options.presence;
-        record.signature = signature;
+        record.signature = { id, ranksEnabled, alwaysExpanded, values };
     } else record.handle.refresh();
 }
 

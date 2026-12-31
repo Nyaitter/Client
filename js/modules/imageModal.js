@@ -46,7 +46,7 @@ function findOriginElement(url) {
         'img.attachment-image, img[data-action="open-image"]',
     );
     for (const candidate of candidates) {
-        if (candidate.getClientRects().length && (showsUrl(candidate, url) || candidate.dataset?.url === url)) {
+        if ((showsUrl(candidate, url) || candidate.dataset?.url === url) && candidate.getClientRects().length) {
             return candidate;
         }
     }
