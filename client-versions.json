@@ -1,6 +1,14 @@
 {
   "versions": [
     {
+      "commit": "8e7213c5ab154fae98721e18e9902b718555f1b1",
+      "short": "8e7213c",
+      "date": "2026-12-31T16:08:42Z",
+      "branch": "main",
+      "message": "通話とステージの参加者表示を再利用し、DMリアクションの重複処理を削減",
+      "dist": "dist/ec98aced8ca75df6"
+    },
+    {
       "commit": "67a47225b4ce1c6768d8f27e03832b1c656106cc",
       "short": "67a4722",
       "date": "2026-12-31T15:56:27Z",
@@ -391,14 +399,6 @@
       "branch": "main",
       "message": "NyaX Styleを廃止し、DMの画像拡大をメインUIへ統合、JSアニメをCSSへ移行し、モーダルの拡大と角丸を同時に動かす",
       "dist": "dist/0451bd760408b22a"
-    },
-    {
-      "commit": "01d563e71d1314a3117cbcc58cb19f3645d683d8",
-      "short": "01d563e",
-      "date": "2026-12-29T22:14:17+09:00",
-      "branch": "main",
-      "message": "デバッグ書き出しの版情報をGitのコミット表記に合わせる",
-      "dist": "dist/7efd562a5e6c65a4"
     }
   ]
 }
