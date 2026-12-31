@@ -692,6 +692,12 @@ html:root .group-ui-page-heading {
     box-shadow: inset 0 0.8px 0 var(--nui-rim-top);
 }
 
+html:root[data-nyaitter-ui="nui"] body[data-detail-handoff] #page-header {
+    background-color: var(--nui-bg);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+
 /* The profile header is not a header yet at the top of the profile:
    the name still sits in the card below. Its glass follows the reveal,
    so the banner stays clear until the header has formed. */

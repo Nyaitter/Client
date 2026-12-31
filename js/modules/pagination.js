@@ -313,6 +313,12 @@ function insertRenderedPosts(trigger, posts, state) {
 // A retained timeline may rebind its observer without rebuilding the rows or
 // losing their measured intrinsic heights. Only reuse fully committed pages.
 const retainedPages = new WeakMap();
+export function canResumePostRows(container, pageCache) {
+    const previous = retainedPages.get(container);
+    return Boolean(previous && previous.ids === container._renderedPostIds
+        && previous.cache === pageCache && previous.first?.parentNode === container
+        && previous.pages.every((page, i) => page === pageCache.pages.get(i)));
+}
 export async function loadPostsWithPagination(container, type, options = {}) {
     options = bindPaginationOptionsToRoute(options);
     if (!container.isConnected || !options.isCurrent()) return;
@@ -329,9 +335,7 @@ export async function loadPostsWithPagination(container, type, options = {}) {
     await globalThis.NyaitterClientConfig?.ready;
     if (getCurrentPagination() !== pagination || !container.isConnected || !options.isCurrent()) return;
     const previous = retainedPages.get(container);
-    const resume = options.resumeRows && previous && previous.ids === container._renderedPostIds
-        && previous.cache === options.pageCache && previous.first?.parentNode === container
-        && previous.pages.every((page, i) => page === options.pageCache.pages.get(i));
+    const resume = options.resumeRows && canResumePostRows(container, options.pageCache);
     retainedPages.delete(container);
     const { trigger, isActive, loadMore, showLoadError, disconnect } =
         createPaginationControls(container, pagination, loadPage);
@@ -348,7 +352,6 @@ export async function loadPostsWithPagination(container, type, options = {}) {
     async function loadPage(cachedOnly) {
         let fetching = false;
         try {
-            retainedPages.delete(container);
             const pageNumber = pagination.page;
             let optimizedPage = postPageCache.pages.get(pageNumber);
             if (!optimizedPage && cachedOnly) return false;
@@ -374,6 +377,7 @@ export async function loadPostsWithPagination(container, type, options = {}) {
             }
 
             if (pageNumber === 0) {
+                retainedPages.delete(container);
                 // 描画の直前に古い投稿と入れ替える。読み込み中は古い投稿を表示したままにする。
                 for (const child of [...container.childNodes]) {
                     if (child !== trigger) child.remove();
@@ -411,6 +415,7 @@ export async function loadPostsWithPagination(container, type, options = {}) {
                     }
                 }
 
+                retainedPages.delete(container);
                 const regularPosts = posts
                     .filter((post) => !(showPinPost && isPinnedPost(post.id, options.pinId)))
                     // スコア順の窓送りで重複することがあるため、描画済みIDは除外する。
@@ -501,7 +506,7 @@ export async function loadPostsWithPagination(container, type, options = {}) {
         pagination.hasMore = previous.hasMore;
         if (!previous.hasMore) { trigger.textContent = previous.tailLabel; disconnect(); }
         retainedPages.set(container, previous);
-        return { loadMore, isActive, disconnect };
+        return { loadMore, isActive, disconnect, resumed: true };
     }
     const loadedFirstPage = await loadMore({ cachedOnly: Boolean(options.cachedOnly) });
 

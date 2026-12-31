@@ -12,7 +12,7 @@ export function interruptDetailHandoff() {
 export function prepareDetailHandoff({ from, to, rect, tabsTop, origin, opening, interrupted, reduced }) {
     const detail = opening ? to : from;
     const underlay = opening ? from : to;
-    let animation, deadline, frame, presented = false, finished = false;
+    let animation, deadline, presented = false, finished = false;
     const initialOpacity = interrupted?.detail === detail ? interrupted.opacity : (opening ? 0 : 1);
     const targetOpacity = opening ? 1 : 0;
     const scale = origin ? Math.min(.95, Math.max(.6, origin.width / (rect.width || 1))) : .9;
@@ -21,7 +21,6 @@ export function prepareDetailHandoff({ from, to, rect, tabsTop, origin, opening,
         if (finished) return;
         finished = true;
         clearTimeout(deadline);
-        cancelAnimationFrame(frame);
         animation?.cancel();
         from.classList.add('hidden');
         from.inert = false;
@@ -29,8 +28,10 @@ export function prepareDetailHandoff({ from, to, rect, tabsTop, origin, opening,
             delete el.dataset.detailLayer;
             for (const prop of ['top','left','width','tabs','opacity','origin','scale']) el.style.removeProperty('--detail-scene-'+prop);
         }
+        delete document.body.dataset.detailHandoff;
         active = null;
     };
+    document.body.dataset.detailHandoff = "";
     from.inert = true;
     from.style.setProperty('--detail-scene-top', rect.top+'px');
     from.style.setProperty('--detail-scene-left', rect.left+'px');
@@ -67,17 +68,10 @@ export function prepareDetailHandoff({ from, to, rect, tabsTop, origin, opening,
         underlay.dataset.detailLayer='underlay-pending';
     }
     function ready() {
-        if (finished || presented || frame) return;
-        // Let intrinsic row measurements and scroll anchoring settle invisibly.
-        const show = () => {
-            if (finished) return;
-            if (!opening) underlay.dataset.detailLayer='underlay-flow';
-            present();
-        };
-        if (opening) show();
-        else frame=requestAnimationFrame(()=>{frame=requestAnimationFrame(show);});
+        if (finished || presented) return;
+        if (!opening) underlay.dataset.detailLayer='underlay-flow';
+        present();
     }
-    // On a cache miss never freeze navigation behind an unresponsive request.
-    deadline=setTimeout(ready,opening?350:450);
+    deadline=setTimeout(ready,opening?350:120);
     return ready;
 }

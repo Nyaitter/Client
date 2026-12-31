@@ -28,6 +28,9 @@ for (const engine of ['chromium','webkit']) for (const reducedMotion of ['no-pre
                     window.detailMotions.push({at:performance.now(),from:keyframes[0].opacity,to:keyframes.at(-1).opacity,duration:options.duration});
                 return animate.call(this,keyframes,options);
             };
+            const pixel=document.createElement('canvas'); pixel.width=pixel.height=1;
+            const ctx=pixel.getContext('2d');
+            function headerAlpha(){ctx.clearRect(0,0,1,1);ctx.fillStyle=getComputedStyle(document.querySelector('#page-header')).backgroundColor;ctx.fillRect(0,0,1,1);return ctx.getImageData(0,0,1,1).data[3];}
             function sample(){
                 const target=main.querySelector('.post[data-post-id="'+id+'"]');
                 const s=getComputedStyle(detail);
@@ -39,7 +42,8 @@ for (const engine of ['chromium','webkit']) for (const reducedMotion of ['no-pre
                     mainShown:getComputedStyle(main).display!=='none'&&getComputedStyle(main).visibility!=='hidden',detailShown:s.display!=='none',
                     detailTop:Math.round(detail.getBoundingClientRect().top),detailOpacity:Number(s.opacity),
                     content:!!content,post:!!p,detailAnim:s.animationName,animate:detail.getAnimations().some(a=>a.effect?.target===detail),
-                    mainLayer:main.dataset.detailLayer,detailLayer:detail.dataset.detailLayer, animations:detail.getAnimations().map(a=>[a.constructor.name,a.transitionProperty,a.animationName]), mainVisibility:getComputedStyle(main).visibility, mainTransitions:main.getAnimations().map(a=>[a.constructor.name,a.transitionProperty,a.animationName]),underTop:main.getBoundingClientRect().top
+                    mainLayer:main.dataset.detailLayer,detailLayer:detail.dataset.detailLayer,
+                    headerAlpha:detail.dataset.detailLayer ? headerAlpha() : null, animations:detail.getAnimations().map(a=>[a.constructor.name,a.transitionProperty,a.animationName]), mainVisibility:getComputedStyle(main).visibility, mainTransitions:main.getAnimations().map(a=>[a.constructor.name,a.transitionProperty,a.animationName]),underTop:main.getBoundingClientRect().top
                 });
                 if(window.sampling) requestAnimationFrame(sample);
             }
@@ -78,6 +82,8 @@ for (const engine of ['chromium','webkit']) for (const reducedMotion of ['no-pre
         if(process.env.MOTION_TRACE) {const {writeFile}=await import('node:fs/promises');await writeFile(process.env.MOTION_TRACE+'-'+engine+'-'+reducedMotion+'.json',JSON.stringify({before,...result}));}
         assert.ok(a>=0 && forward.length>0 && back.length>0);
         assert.equal(stats.blankFrames,0,'do not paint a blank surface while the focused post enters');
+        assert.ok(back[0]?.mainShown,'retained timeline must be visible on first frame of Back');
+        assert.ok(result.frames.filter(f=>f.headerAlpha!==null).every(f=>f.headerAlpha===255),'header must be opaque throughout detail handoff');
         assert.ok(stats.maxBackAnchorDelta<=2,'restore the retained timeline on its first visible frame: '+stats.maxBackAnchorDelta);
         assert.ok(stats.rapidBackAnchorDelta<=2,'rapid reversal must not expose a different row: '+stats.rapidBackAnchorDelta);
         if(reducedMotion==='reduce'){assert.equal(stats.zoomFrames,0);assert.equal(stats.overlaidBackFrames,0);assert.deepEqual(result.motions,[]);}
@@ -118,4 +124,22 @@ test('return reuses the exact timeline rows and resumes pagination at the next o
     assert.ok(offsets.some(at=>at>0));
     assert.equal(offsets.filter(at=>at===0).length,1);
     assert.deepEqual(client.errors,[]);
+});
+
+for (const engine of ['chromium','webkit']) for(const embedded of [true,false]) test(`${engine}: related and initial reply load independently (${embedded?'thread page':'legacy thread'})`,{skip:engine==='webkit'&&!process.env.NYAITTER_WEBKIT_PATH,timeout:45000},async t=>{
+ const posts=makePosts(30),main=posts[5],reply={...makePosts(1,{startId:9001})[0],reply_id:main.id},related=makePosts(1,{startId:9002})[0];
+ let releaseThread,markThread,markRelated; const threadGate=new Promise(r=>releaseThread=r), threadSeen=new Promise(r=>markThread=r),relatedSeen=new Promise(r=>markRelated=r);let relatedCalls=0,repliesCalls=0;
+ const common=postRoutes(new Map(posts.map(p=>[String(p.id),p])));
+ const client=await openClient({engine,posts,reducedMotion:'no-preference',onApi:async args=>{
+  if(args.api===`/posts/${main.id}/thread`){markThread();await threadGate;await args.json({post:main,ancestors:[],replies:[reply],...(embedded?{list_page:{order:'related',posts:[reply],has_more:false,next_cursor:null}}:{})});return true;}
+  if(args.api===`/posts/${main.id}/related`){relatedCalls++;markRelated();await args.json({posts:[related],has_more:false,next_cursor:null});return true;}
+  if(args.api===`/posts/${main.id}/replies`){repliesCalls++;await args.json({replies:[reply],has_more:false,next_cursor:null});return true;}
+  return common(args);
+ }});t.after(()=>{releaseThread();return client.close();});const {page}=client;
+ const target=page.locator(`#timeline > .post[data-post-id="${main.id}"] .post-content`);await target.waitFor();await target.click();
+ await threadSeen;
+ try{await Promise.race([relatedSeen,new Promise((_,reject)=>setTimeout(()=>reject(new Error('Related waited for thread release')),1500))]);}finally{releaseThread();}
+ await page.locator('#post-detail-screen .post-list .post[data-post-id="9002"]').waitFor();
+ assert.deepEqual(await page.locator('#post-detail-screen .post-list > .post').evaluateAll(rows=>rows.map(el=>Number(el.dataset.postId))),[9001,9002]);
+ assert.equal(relatedCalls,1);assert.equal(repliesCalls,embedded?0:1);assert.deepEqual(client.errors,[]);
 });

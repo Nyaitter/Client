@@ -269,7 +269,9 @@ async function navigateRoute(generation) {
         // 決まるため、遷移開始時点のキーでは別のタブの位置を復元しうる）。
         // ハンドルから ID に正規化されたプロフィールも描画済み URL で復元する。
         const scrollKey = getScrollRouteKey((location.hash || '#').startsWith('#profile/') ? location.hash : hash);
-        restoreScrollPosition(scrollKey, getActiveScreenContext()?.present);
+        const context = getActiveScreenContext();
+        if (context?.earlyTimelineScrollKey === scrollKey) return;
+        restoreScrollPosition(scrollKey, context?.present);
         // 戻る・進むでは、画面の切替の後片付け（絶対配置や変形の解除）で
         // 高さが変わった瞬間にブラウザがスクロール位置を丸めることがある。
         // 動きが終わったころに一度だけ合わせ直す。

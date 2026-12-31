@@ -79,8 +79,15 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
     const context = showScreenCompat('post-detail-screen', showScreenFn);
 
     const generation = ++detailGeneration;
-    const isCurrent = () => generation === detailGeneration
-        && document.body.dataset.activeScreen === 'post-detail-screen';
+    const viewerId = getCurrentUser()?.id;
+    const client = globalThis.NyaitterClientInstance;
+    const detailHash = window.location.hash;
+    const signal = context?.signal;
+    const isCurrent = () => generation === detailGeneration && !signal?.aborted
+        && getCurrentUser()?.id === viewerId && globalThis.NyaitterClientInstance === client
+        && window.location.hash === detailHash && document.body.dataset.activeScreen === 'post-detail-screen';
+    const detailGet = (kind, query, requestSignal = signal) =>
+        client.request('GET', `/posts/${normalizedPostId}/${kind}`, { query, signal: requestSignal });
     // 注目ポストを入れる容器。親ツリーと返信はこの中へ後から差し込む。
     const staging = document.createElement('div');
     staging.dataset.detailStaging = '';
@@ -141,18 +148,17 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
         const cachedActivitySummary = forceRefresh ? null : getScreenDataCache(activitySummaryCacheKey);
         const activitySummaryPromise = cachedActivitySummary
             ? Promise.resolve(cachedActivitySummary)
-            : globalThis.NyaitterClientInstance.posts.getActivity(normalizedPostId).catch(() => null);
+            : detailGet('activity').catch(() => null);
 
         let threadPayload = forceRefresh ? null : getScreenDataCache(postDetailCacheKey);
         let threadError = null;
         let threadPromise = null;
         if (!threadPayload) {
-            threadPromise = globalThis.NyaitterClientInstance.posts.getThread(normalizedPostId, {
-                order: INITIAL_REPLY_ORDER,
-                list_limit: LIST_PER_PAGE,
+            threadPromise = detailGet('thread', {
+                limit: 50, offset: 0, order: INITIAL_REPLY_ORDER, list_limit: LIST_PER_PAGE,
             })
                 .then((payload) => {
-                    if (payload) setScreenDataCache(postDetailCacheKey, payload);
+                    if (payload && isCurrent()) setScreenDataCache(postDetailCacheKey, payload);
                     return payload;
                 })
                 .catch((error) => {
@@ -162,6 +168,41 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             // 詳細閲覧の記録は、本文を返さないトラッキングリクエストで送る。
             void globalThis.NyaitterClientInstance.posts.trackDetailView?.(normalizedPostId)?.catch(() => {});
         }
+
+        let listCacheEpoch = 0;
+        const replyHeadKey = `${postDetailCacheKey}:list:replies:${INITIAL_REPLY_ORDER}:start`;
+        const relatedHeadKey = `${postDetailCacheKey}:list:related:start`;
+        const normalizePage = (payload, field) => ({
+            posts: Array.isArray(payload?.[field]) ? payload[field] : [],
+            hasMore: Boolean(payload?.has_more),
+            nextCursor: typeof payload?.next_cursor === 'string' && payload.next_cursor ? payload.next_cursor : null,
+        });
+        const cachePage = (key, page, epoch) => {
+            if (isCurrent() && epoch === listCacheEpoch) setScreenDataCache(key, page);
+            return page;
+        };
+        const startHead = (key, fetch) => {
+            const epoch = listCacheEpoch;
+            const cached = !forceRefresh && getScreenDataCache(key);
+            return (cached ? Promise.resolve(cached) : Promise.resolve().then(fetch)
+                .then(page => cachePage(key, page, epoch)))
+                .then(page => ({ ok: true, page }), error => ({ ok: false, error }));
+        };
+        let firstRepliesPromise = startHead(replyHeadKey, async () => {
+            const payload = threadPayload || await threadPromise;
+            if (!isCurrent() || threadError || !payload?.post) throw threadError || new DOMException('Aborted', 'AbortError');
+            if (payload.list_page?.order === INITIAL_REPLY_ORDER && Array.isArray(payload.list_page.posts)) {
+                return normalizePage(payload.list_page, 'posts');
+            }
+            return normalizePage(await detailGet('replies', { limit: LIST_PER_PAGE, offset: 0, order: INITIAL_REPLY_ORDER }), 'replies');
+        });
+        let firstRelatedPromise = startHead(relatedHeadKey, async () => normalizePage(
+            await detailGet('related', { limit: LIST_PER_PAGE, offset: 0 }), 'posts'));
+        const readHead = async (promise) => {
+            const outcome = await promise;
+            if (!outcome.ok) throw outcome.error;
+            return outcome.page;
+        };
 
         // 一覧で保持しているポストがあれば、スレッド取得を待たずに本体を出す。
         let mainPost = threadPayload?.post || null;
@@ -258,25 +299,27 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             threadPayload = realPayload;
             ancestorsList = Array.isArray(realPayload.ancestors) ? [...realPayload.ancestors] : [];
         }
-        if (ancestorsList.length > 0 && mainPostEl) {
-            const ancestorsContainerEl = await renderAncestors(ancestorsList);
-            if (!isCurrent()) return;
-            if (ancestorsContainerEl) {
-                // 親を差し込んでも注目ポストの画面位置が跳ねないよう、
-                // 増えた高さの分だけスクロールを進める。
-                const mainTopBefore = getLayoutTop(mainPostEl);
-                staging.insertBefore(ancestorsContainerEl, mainPostEl);
-                finalizePostSizes(ancestorsContainerEl);
-                mainPostEl.classList.add('thread-line-up');
-                mainPostEl.querySelector(':scope > .post-main > .replying-to')?.remove();
-                const mainTopAfter = getLayoutTop(mainPostEl);
-                const delta = mainTopAfter - mainTopBefore;
-                if (Math.abs(delta) > 0.5) {
-                    scrollWindowTo(Math.max(0, window.scrollY + delta));
+        void (async () => {
+            if (ancestorsList.length > 0 && mainPostEl) {
+                const ancestorsContainerEl = await renderAncestors(ancestorsList);
+                if (!isCurrent()) return;
+                if (ancestorsContainerEl) {
+                    // 親を差し込んでも注目ポストの画面位置が跳ねないよう、
+                    // 増えた高さの分だけスクロールを進める。
+                    const mainTopBefore = getLayoutTop(mainPostEl);
+                    staging.insertBefore(ancestorsContainerEl, mainPostEl);
+                    finalizePostSizes(ancestorsContainerEl);
+                    mainPostEl.classList.add('thread-line-up');
+                    mainPostEl.querySelector(':scope > .post-main > .replying-to')?.remove();
+                    const mainTopAfter = getLayoutTop(mainPostEl);
+                    const delta = mainTopAfter - mainTopBefore;
+                    if (Math.abs(delta) > 0.5) {
+                        scrollWindowTo(Math.max(0, window.scrollY + delta));
+                    }
+                    if (!hasSavedScroll) claimInitialScrollPosition(detailRouteKey);
                 }
-                if (!hasSavedScroll) claimInitialScrollPosition(detailRouteKey);
             }
-        }
+        })().catch(error => { if (isCurrent()) console.warn(error); });
 
         // ── 返信の並び替えメニュー（関連／最新／好評） ─────────────────────
         const tabBar = document.createElement('div');
@@ -369,6 +412,7 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             updateTabBarVisibility();
         };
         activitySummaryPromise.then((summary) => {
+            if (!isCurrent()) return;
             if (summary) {
                 setScreenDataCache(activitySummaryCacheKey, summary);
                 applyActivitySummary(summary);
@@ -462,6 +506,8 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
         let listState = freshListState();
         let isLoadingList = false;
         let listGeneration = 0;
+        let listJob = null;
+        let listController = new AbortController();
 
         // 取得済みのページはキャッシュに残し、画面を開き直しても読み直さない。
         const listPageCacheKey = (kind, position) =>
@@ -469,6 +515,8 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
                 ? `${postDetailCacheKey}:list:replies:${activeMode}:${position ?? 'start'}`
                 : `${postDetailCacheKey}:list:related:${position}`;
         const clearListPageCaches = () => {
+            listCacheEpoch += 1;
+            firstRepliesPromise = firstRelatedPromise = null;
             const prefix = `${postDetailCacheKey}:list:`;
             for (const key of [...screenDataCaches.keys()]) {
                 if (key.startsWith(prefix)) deleteScreenDataCache(key);
@@ -477,27 +525,25 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
 
         async function fetchRepliesPage(cursor) {
             const cacheKey = listPageCacheKey('replies', cursor);
+            if (!cursor && activeMode === INITIAL_REPLY_ORDER && firstRepliesPromise) {
+                const head = firstRepliesPromise;
+                try { return await readHead(head); }
+                catch (error) { if (firstRepliesPromise === head) firstRepliesPromise = null; throw error; }
+            }
+            const epoch = listCacheEpoch;
             if (!forceRefresh) {
                 const cachedPage = getScreenDataCache(cacheKey);
                 if (cachedPage) return cachedPage;
             }
-            const payload = await globalThis.NyaitterClientInstance.posts.getReplies(normalizedPostId, {
-                limit: LIST_PER_PAGE,
-                ...(cursor ? { cursor } : {}),
-                order: activeMode,
-            });
-            const page = {
-                posts: Array.isArray(payload?.replies) ? payload.replies : [],
-                hasMore: Boolean(payload?.has_more),
-                nextCursor: typeof payload?.next_cursor === 'string' && payload.next_cursor
-                    ? payload.next_cursor
-                    : null,
-            };
-            setScreenDataCache(cacheKey, page);
-            return page;
+            const payload = await detailGet('replies', {
+                limit: LIST_PER_PAGE, offset: 0, ...(cursor ? { cursor } : {}), order: activeMode,
+            }, listController.signal);
+            return cachePage(cacheKey, normalizePage(payload, 'replies'), epoch);
         }
 
         function restartRelatedPages() {
+            firstRelatedPromise = null;
+            listCacheEpoch += 1;
             // Preserve displayed rows and their IDs; discard the incompatible chain of cached pages.
             const prefix = listPageCacheKey('related', '');
             for (const key of [...screenDataCaches.keys()]) {
@@ -516,48 +562,27 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
                 ? listState.relatedOffset
                 : (listState.relatedCursor ?? 'start');
             const cacheKey = listPageCacheKey('related', position);
+            if (position === 'start' && firstRelatedPromise) return readHead(firstRelatedPromise);
+            const epoch = listCacheEpoch;
             if (!forceRefresh) {
                 const cachedPage = getScreenDataCache(cacheKey);
                 if (cachedPage) return cachedPage;
             }
             let payload;
             try {
-                payload = await globalThis.NyaitterClientInstance.posts.getRelated(normalizedPostId, {
+                payload = await detailGet('related', {
                     limit: LIST_PER_PAGE,
-                    ...(useOffset
-                        ? { offset: state.relatedOffset }
-                        : (state.relatedCursor ? { cursor: state.relatedCursor } : {})),
-                });
+                    ...(useOffset ? { offset: state.relatedOffset }
+                        : (state.relatedCursor ? { cursor: state.relatedCursor } : { offset: 0 })),
+                }, listController.signal);
             } catch (error) {
-                if (generation !== listGeneration || state !== listState || useOffset || !state.relatedCursor
+                if (!isCurrent() || generation !== listGeneration || state !== listState || useOffset || !state.relatedCursor
                     || state.relatedRestarted || error?.status !== 400 || error?.data?.code !== 'INVALID_RELATED_CURSOR') throw error;
                 state.relatedRestarted = true;
                 restartRelatedPages();
                 return fetchRelatedPage();
             }
-            const page = {
-                posts: Array.isArray(payload?.posts) ? payload.posts : [],
-                hasMore: Boolean(payload?.has_more),
-                nextCursor: typeof payload?.next_cursor === 'string' && payload.next_cursor
-                    ? payload.next_cursor
-                    : null,
-            };
-            setScreenDataCache(cacheKey, page);
-            return page;
-        }
-
-        // スレッド取得に一覧の先頭ページが付いていれば、返信一覧の先頭として使う。
-        // 付いていないときは従来どおり返信一覧を取りに行く。
-        if (threadPayload?.list_page?.order === INITIAL_REPLY_ORDER
-            && Array.isArray(threadPayload.list_page.posts)) {
-            setScreenDataCache(listPageCacheKey('replies', null), {
-                posts: threadPayload.list_page.posts,
-                hasMore: Boolean(threadPayload.list_page.has_more),
-                nextCursor: typeof threadPayload.list_page.next_cursor === 'string'
-                    && threadPayload.list_page.next_cursor
-                    ? threadPayload.list_page.next_cursor
-                    : null,
-            });
+            return cachePage(cacheKey, normalizePage(payload, 'posts'), epoch);
         }
 
         async function renderListPost(post, isReply, mentionsCached = false) {
@@ -692,15 +717,24 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             }
         }
 
-        async function loadMoreList() {
-            if (isLoadingList || (!listState.repliesHasMore && !listState.relatedHasMore)) return;
+        function loadMoreList() {
+            if (listJob?.generation === listGeneration) return listJob.promise;
+            if (!isCurrent() || (!listState.repliesHasMore && !listState.relatedHasMore)) return Promise.resolve();
+            const job = { generation: listGeneration };
+            listJob = job;
+            job.promise = loadMoreListOnce().finally(() => { if (listJob === job) listJob = null; });
+            return job.promise;
+        }
+
+        async function loadMoreListOnce() {
+            if (!isCurrent() || isLoadingList || (!listState.repliesHasMore && !listState.relatedHasMore)) return;
             const generation = listGeneration;
             isLoadingList = true;
             trigger.innerHTML = '<div class="spinner"></div>';
             try {
                 if (listState.repliesHasMore) {
                     const { posts, hasMore, nextCursor } = await fetchRepliesPage(listState.repliesCursor);
-                    if (generation !== listGeneration) return;
+                    if (!isCurrent() || generation !== listGeneration) return;
                     const freshPosts = [];
                     for (const post of posts) {
                         const id = Number(post?.id);
@@ -717,7 +751,7 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
                         el: await renderListPost(post, true, true),
                         built: await buildReplyBranch(post, generation),
                     })));
-                    if (generation !== listGeneration) return;
+                    if (!isCurrent() || generation !== listGeneration) return;
                     const fragment = document.createDocumentFragment();
                     const inserted = [];
                     for (const { el, built } of rendered) {
@@ -738,7 +772,7 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
                     listState.repliesHasMore = hasMore && posts.length > 0;
                 } else {
                     const { posts, hasMore, nextCursor } = await fetchRelatedPage();
-                    if (generation !== listGeneration) return;
+                    if (!isCurrent() || generation !== listGeneration) return;
                     const freshPosts = [];
                     for (const post of posts) {
                         const id = Number(post?.id);
@@ -759,7 +793,7 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
                     const elements = (await Promise.all(
                         freshPosts.map((post) => renderListPost(post, false, true)),
                     )).filter(Boolean);
-                    if (generation !== listGeneration) return;
+                    if (!isCurrent() || generation !== listGeneration) return;
                     const fragment = document.createDocumentFragment();
                     if (elements.length > 0 && !listState.relatedHeadingShown) {
                         const heading = document.createElement('h3');
@@ -774,7 +808,7 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
                     listState.relatedHasMore = hasMore && posts.length > 0;
                 }
             } catch (_) {
-                if (generation !== listGeneration) return;
+                if (!isCurrent() || generation !== listGeneration) return;
                 if (listState.repliesHasMore) listState.repliesHasMore = false;
                 else {
                     listState.relatedHasMore = false;
@@ -783,11 +817,12 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             } finally {
                 if (generation === listGeneration) isLoadingList = false;
             }
+            if (!isCurrent() || generation !== listGeneration) return;
             updateTriggerText();
             syncTabBarReplyCount();
             if (swapped && (listState.repliesHasMore || listState.relatedHasMore)) {
                 requestAnimationFrame(() => {
-                    if (generation !== listGeneration || isLoadingList) return;
+                    if (!isCurrent() || generation !== listGeneration || isLoadingList) return;
                     const rect = trigger.getBoundingClientRect();
                     const vh = window.innerHeight || document.documentElement.clientHeight || 0;
                     if (rect.top <= vh + 300 && rect.bottom >= -300) {
@@ -801,6 +836,8 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             activeMode = nextMode;
             modeButtonLabel.textContent = MODE_DEFS.find((def) => def.key === nextMode)?.label || '';
             listGeneration += 1;
+            listController.abort();
+            listController = new AbortController();
             isLoadingList = false;
             listState = freshListState();
             branchDomByDirectId.clear();
@@ -820,8 +857,23 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
         listObserver.observe(trigger);
         onScreenCleanup(() => {
             listGeneration += 1;
+            listController.abort();
             listObserver.disconnect();
         });
+
+        // 返信と関連ポストは表示を止めずに後から読み込む。
+        // 復元位置がある場合は、届く分まで続けて読み込む。
+        void (async () => {
+            await loadMoreList();
+            while (
+                isCurrent()
+                && hasSavedScroll
+                && (listState.repliesHasMore || listState.relatedHasMore)
+                && document.documentElement.scrollHeight < restoreTargetY + window.innerHeight
+            ) {
+                await loadMoreList();
+            }
+        })();
 
         // ── 返信のライブ反映 ─────────────────────────
         // 親ポストを見ている接続にだけ届く post_reply を受けて、返信を一覧へ差し込む。
@@ -1258,19 +1310,7 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
         }
         if (!hasSavedScroll) claimInitialScrollPosition(detailRouteKey);
 
-        // 返信と関連ポストは表示を止めずに後から読み込む。
-        // 復元位置がある場合は、届く分まで続けて読み込む。
-        void (async () => {
-            await loadMoreList();
-            while (
-                isCurrent()
-                && hasSavedScroll
-                && (listState.repliesHasMore || listState.relatedHasMore)
-                && document.documentElement.scrollHeight < restoreTargetY + window.innerHeight
-            ) {
-                await loadMoreList();
-            }
-        })();
+
     } catch (e) {
         if (!isCurrent()) return;
         console.error('ポスト詳細表示エラー:', e);
@@ -1281,6 +1321,6 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
         }
     } finally {
         clearSpinnerTimer();
-        showLoading(false);
+        if (isCurrent()) showLoading(false);
     }
 }

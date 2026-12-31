@@ -31,7 +31,7 @@ import {
     filterBlockedPosts,
 } from '../modules/posts.js';
 import { setupTimelinePullToRefresh, getPostsPerPage, applyDataSaverButtonState } from '../modules/theme.js';
-import { loadPostsWithPagination, fetchOptimizedPostPage } from '../modules/pagination.js';
+import { loadPostsWithPagination, fetchOptimizedPostPage, canResumePostRows } from '../modules/pagination.js';
 import { showLoading } from '../utils/helpers.js';
 
 import {
@@ -39,7 +39,6 @@ import {
     beginScrollRouteTransition,
     restoreScrollPosition,
     getScrollRouteKey,
-    getSavedScrollTargetY,
     isHistoryTraversalNavigation,
     scrollWindowTo,
     clearSavedScrollPosition,
@@ -314,7 +313,8 @@ export async function switchTimelineTab(
 ) {
     if (!isHomeTimelineTab(tab)) tab = getFirstAvailableTimelineTab();
     if (tab === 'following' && !getCurrentUser()) return;
-    const signal = getActiveScreenContext()?.signal;
+    const context = getActiveScreenContext();
+    const signal = context?.signal;
     const viewerId = getCurrentUser()?.id;
     const request = ++timelineRequest;
     timelinePrependJob?.controller.abort();
@@ -371,12 +371,11 @@ export async function switchTimelineTab(
         { forceRefresh },
     );
     const renderKey = JSON.stringify([viewerId, targetRouteKey, cacheKey]);
-    const savedY = returningToTimeline && !forceRefresh && !resetScroll
-        ? getSavedScrollTargetY(targetRouteKey)
-        : 0;
-    // 同じ一覧が残っていれば、戻る位置を再取得の完了まで待たず反映する。
     const hasCachedHead = pageCache.pages.has(0);
-    const keepPreviousView = savedY > 0 && renderKey === renderedTimelineKey && hasCachedHead && DOM.timeline.querySelector('.post');
+    const keepPreviousView = returningToTimeline && !forceRefresh && !resetScroll
+        && renderKey === renderedTimelineKey && hasCachedHead && canResumePostRows(DOM.timeline, pageCache);
+    const restoredEarly = keepPreviousView && context?.earlyTimelineScrollKey === targetRouteKey;
+    if (!restoredEarly && context) delete context.earlyTimelineScrollKey;
     // 同じタブへ戻る場合、キャッシュがあれば古い投稿を残したまま読み直す。
     // 先に空にすると描画完了までタイムラインが空に見える。
     const keepCachedPosts = !forceRefresh && previousTab === tab && hasCachedHead;
@@ -386,7 +385,7 @@ export async function switchTimelineTab(
         rememberTimelineSnapshot(previousTab, DOM.timeline.innerHTML);
     }
     if (keepPreviousView) {
-        scrollWindowTo(savedY);
+        if (!restoredEarly) restoreScrollPosition(targetRouteKey);
     } else if (!keepCachedPosts) {
         renderedTimelineKey = null;
         // このタブを前に開いていれば、そのときの一覧を先に置いておく。
@@ -400,12 +399,8 @@ export async function switchTimelineTab(
             }).catch(error => console.error(error));
         }
     }
-    if (!getCurrentUser() && !DOM.timeline.childElementCount) {
-        const skeleton = document.createElement('div');
-        skeleton.className = 'timeline-skeleton';
-        skeleton.setAttribute('role', 'status');
-        skeleton.setAttribute('aria-label', t('common.loading'));
-        DOM.timeline.append(skeleton);
+    if ((!getCurrentUser() || (returningToTimeline && context?.present)) && !DOM.timeline.childElementCount) {
+        DOM.timeline.append(createTimelineSkeleton());
     }
     const loader = await loadPostsWithPagination(DOM.timeline, listId ? 'list_posts' : groupId ? 'group_posts' : 'timeline', {
         tab,
@@ -454,17 +449,51 @@ export async function switchTimelineTab(
     }
     setTimelineOffline(false);
     renderedTimelineKey = renderKey;
-    if (!resetScroll) {
-        restoreScrollPosition(targetRouteKey);
+    if (restoredEarly && !loader.resumed && context) delete context.earlyTimelineScrollKey;
+    if (!resetScroll && !(restoredEarly && loader.resumed)) restoreScrollPosition(targetRouteKey);
+}
+
+function createTimelineSkeleton() {
+    const skeleton = document.createElement('div');
+    skeleton.className = 'timeline-skeleton';
+    skeleton.setAttribute('role', 'status');
+    skeleton.setAttribute('aria-label', t('common.loading'));
+    return skeleton;
+}
+
+function presentDetailBack(context) {
+    if (!context?.present) return;
+    const tab = getCurrentTimelineTab();
+    const viewerId = getCurrentUser()?.id;
+    const targetRouteKey = getScrollRouteKey('#', tab);
+    // Group/list access is revalidated by their usual route loader before rows are reused.
+    if (getSavedHomeTabs().includes(tab) && ['foryou', 'following', 'announce'].includes(tab)
+        && (tab !== 'following' || viewerId != null)
+        && !isOffline() && document.documentElement.dataset.offlineSession !== 'true') {
+        const followingMode = tab === 'following' ? getFollowingTimelineMode() : undefined;
+        const cacheKey = JSON.stringify([tab, followingMode, undefined]);
+        const renderKey = JSON.stringify([viewerId, targetRouteKey, cacheKey]);
+        const pageCache = getTimelinePageCache(followingMode ? `following:${followingMode}` : tab);
+        if (renderKey === renderedTimelineKey && pageCache.pages.has(0) && canResumePostRows(DOM.timeline, pageCache)) {
+            restoreScrollPosition(targetRouteKey);
+            context.earlyTimelineScrollKey = targetRouteKey;
+            context.present();
+            return;
+        }
     }
+    renderedTimelineKey = null;
+    DOM.timeline.replaceChildren(createTimelineSkeleton());
+    scrollWindowTo(0);
+    context.present();
 }
 
 export async function showMainScreen(showScreenFn) {
     renderHeader();
-    showScreenCompat('main-screen', showScreenFn);
+    const context = showScreenCompat('main-screen', showScreenFn);
     const returningToTimeline = isHistoryTraversalNavigation() || document.getElementById('main-screen')?.classList.contains('screen-enter-peer-push');
+    presentDetailBack(context);
 
-    const screenSignal = getActiveScreenContext()?.signal;
+    const screenSignal = context?.signal;
 
     window.addEventListener('offline', () => {
         void switchTimelineTab(getCurrentTimelineTab());
