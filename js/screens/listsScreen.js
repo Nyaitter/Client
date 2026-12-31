@@ -41,6 +41,7 @@ function setListsHeader(title, { back, mark, tools } = {}) {
     if (mark) wrap.append(mark);
     if (tools) wrap.append(tools);
     DOM.pageHeaderMain.replaceChildren(wrap);
+    return heading;
 }
 
 function iconButton(label, icon, action) {
@@ -85,7 +86,13 @@ function nameEditor({ name = '', onSave, onCancel, isCurrent, status, submitLabe
         save.disabled = true;
         input.disabled = true;
         status.textContent = '';
-        try { await onSave(value); }
+        try {
+            const savedName = await onSave(value);
+            if (isCurrent() && savedName !== undefined) {
+                name = savedName;
+                input.value = savedName;
+            }
+        }
         catch (error) {
             console.error(error);
             if (isCurrent()) status.textContent = t('common.action_failed');
@@ -188,15 +195,22 @@ function managementSection(title) {
     return { section, head };
 }
 
-async function renderManagement(view, list, lists, users, page, reload) {
+async function renderManagement(view, list, lists, users, page, reload, back) {
     const { body, button, signal, isCurrent, status } = view;
     const id = list.id;
+    let mark = privateMark(list);
+    const heading = setListsHeader(t('lists.manage_title', { name: list.name }), { back, mark });
     const management = element('div', null, 'lists-management');
     const settings = managementSection(t('nav.settings'));
     const rows = element('div', null, 'lists-setting-rows');
     const { form: nameRow } = nameEditor({
         name: list.name, isCurrent, status,
-        async onSave(name) { await lists.update(id, { name }); await reload(); },
+        async onSave(name) {
+            const updated = await lists.update(id, { name });
+            if (!isCurrent()) return;
+            heading.textContent = t('lists.manage_title', { name: updated.name });
+            return updated.name;
+        },
     });
 
     const privacyRow = element('label', null, 'nui-toggle lists-setting-row lists-setting-toggle');
@@ -215,8 +229,13 @@ async function renderManagement(view, list, lists, users, page, reload) {
         privacyInput.disabled = true;
         status.textContent = '';
         try {
-            await lists.update(id, { isPrivate: privacyInput.checked });
-            await reload();
+            const updated = await lists.update(id, { isPrivate: privacyInput.checked });
+            if (!isCurrent()) return;
+            privacyInput.checked = Boolean(updated.is_private);
+            const nextMark = privateMark(updated);
+            mark?.remove();
+            if (nextMark) heading.after(nextMark);
+            mark = nextMark;
         } catch (error) {
             console.error(error);
             if (isCurrent()) {
@@ -475,8 +494,7 @@ export async function showListsScreen({ id, ownerId, section }, showScreenFn) {
                 return;
             }
             if (manage) {
-                setListsHeader(t('lists.manage_title', { name: list.name }), { back, mark: privateMark(list) });
-                await renderManagement(view, list, lists, users, page, reload);
+                await renderManagement(view, list, lists, users, page, reload, back);
             } else if (members) {
                 const panel = element('div', null, 'lists-readonly-members');
                 body.append(panel);

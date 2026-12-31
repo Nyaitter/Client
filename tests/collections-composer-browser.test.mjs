@@ -118,6 +118,7 @@ async function openClient(t, hash, width = 390, engine = 'chromium') {
             if (method === 'PATCH') Object.assign(lists[1], data);
             json = { ...lists[1], member_count: members.size };
         }
+        if (api === '/lists/added/members/match') json = { member_ids: [...members] };
         if (api === '/lists/added/members') json = { member_ids: [...members] };
         if (api === '/lists/added/members/18') {
             if (method === 'PUT' || method === 'POST') members.add(18);
@@ -326,9 +327,11 @@ test('More contains Lists and Analytics with distinct icons, and Lists supports 
     await page.keyboard.press('Escape');
     await page.locator('#mobile-sidebar-overlay').waitFor({ state: 'detached' });
 
-    await screen.getByRole('button', { name: 'Create list' }).click();
-    await answerDialog(page, 'Weekend');
     const header = page.locator('#page-header');
+    await header.getByRole('button', { name: 'Create list' }).click();
+    await screen.locator('.lists-name-editor input').fill('Weekend');
+    await screen.getByRole('button', { name: 'Create list' }).click();
+    await screen.getByRole('link', { name: 'Weekend' }).waitFor();
     const account = header.locator('#account-button');
     await account.waitFor();
     async function checkBackHeader() {
@@ -356,7 +359,7 @@ test('More contains Lists and Analytics with distinct icons, and Lists supports 
     }
 
     await pullToRefresh('/lists');
-    await screen.getByRole('button', { name: 'Find lists by user' }).click();
+    await header.getByRole('button', { name: 'Find lists by user' }).click();
     await page.getByRole('searchbox', { name: 'Search users' }).fill('author');
     await page.getByRole('dialog').getByRole('link', { name: /Author/ }).click();
     await page.waitForURL('**/#lists/user/18');
@@ -371,8 +374,8 @@ test('More contains Lists and Analytics with distinct icons, and Lists supports 
     await screen.getByRole('button', { name: 'More', exact: true }).click();
     await screen.getByText('Saved post 2', { exact: true }).waitFor();
 
-    await screen.getByRole('heading', { name: 'Weekend Private' }).waitFor();
-    assert.equal(await header.getByText('Weekend').count(), 0);
+    await header.getByText('Weekend', { exact: true }).waitFor();
+    await header.locator('.lists-private-mark').waitFor();
     await screen.getByRole('link', { name: 'Viewer @viewer#0017' }).waitFor();
     await screen.getByRole('link', { name: '0 Members' }).click();
     await page.waitForURL('**/#lists/added/members');
@@ -382,13 +385,13 @@ test('More contains Lists and Analytics with distinct icons, and Lists supports 
     await screen.getByRole('link', { name: 'Edit list' }).click();
     await page.waitForURL('**/#lists/added/manage');
     await checkBackHeader();
-    await screen.getByRole('button', { name: 'Rename' }).waitFor();
+    const nameInput = screen.locator('.lists-name-editor input');
     assert.equal(await screen.locator('.post').count(), 0);
-    await screen.getByText('Weekend', { exact: true }).waitFor();
+    assert.equal(await nameInput.inputValue(), 'Weekend');
     const privacy = screen.getByRole('switch', { name: 'Private' });
     assert.equal(await privacy.isChecked(), true);
     await screen.locator('.lists-setting-toggle').click();
-    await header.locator('.lists-privacy-badge').filter({ hasText: /^Public$/ }).waitFor();
+    await header.locator('.lists-private-mark').waitFor({ state: 'detached' });
     assert.equal(await screen.getByRole('switch', { name: 'Private' }).isChecked(), false);
     await screen.getByRole('button', { name: 'Delete list' }).waitFor();
     await screen.getByRole('button', { name: 'Add member' }).click();

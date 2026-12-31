@@ -11,9 +11,11 @@ function fixture() {
     const users = [{ id: 18, name: 'ふうか', handle_id: 'fuuka' }, { id: 19, name: 'ねこ', handle_id: 'neko' }, { id: 20, name: '追加候補', handle_id: 'added' }];
     let memberIds = [18, 19];
     const writes = [];
+    const managementReads = [];
     const posts = makePosts(5);
     const onApi = async ({ api, json, route, url }) => {
         const method = route.request().method();
+        if (method === 'GET' && (api === '/lists/a' || api === '/lists/a/members')) managementReads.push(api);
         if (api === '/lists' && method === 'POST') {
             const data = route.request().postDataJSON();
             writes.push({ api, method, data });
@@ -54,7 +56,7 @@ function fixture() {
         if (api === '/users/18') return json({ user: users[0] }), true;
         return false;
     };
-    return { onApi, posts, writes, owned, shared, members: () => memberIds };
+    return { onApi, posts, writes, managementReads, owned, shared, members: () => memberIds };
 }
 
 for (const [label, options] of [['mobile', { mobile: true }], ['narrow', { mobile: true, width: 320, height: 700 }], ['desktop dark', { mobile: false, theme: 'dark' }]]) {
@@ -91,6 +93,10 @@ for (const [label, options] of [['mobile', { mobile: true }], ['narrow', { mobil
         await page.locator('a[href="#lists/a/manage"]').click();
         const manage = page.locator('.lists-management');
         await manage.waitFor();
+        const member = manage.locator('.lists-member-row').first();
+        await member.waitFor();
+        const memberNode = await member.elementHandle();
+        const readCount = data.managementReads.length;
         const input = manage.getByRole('textbox', { name: 'リスト名' });
         assert.equal(await input.inputValue(), 'よく読むユーザー');
         await input.fill('新しい名前');
@@ -98,8 +104,12 @@ for (const [label, options] of [['mobile', { mobile: true }], ['narrow', { mobil
         await page.waitForFunction(() => document.getElementById('page-title')?.textContent?.includes('新しい名前'));
         assert.equal(data.owned[0].name, '新しい名前');
         await manage.locator('.lists-setting-toggle').click();
-        await page.waitForFunction(() => document.querySelector('.lists-setting-toggle input') && !document.querySelector('.lists-setting-toggle input').checked);
+        await page.locator('#page-header .lists-private-mark').waitFor({ state: 'detached' });
+        assert.equal(await manage.getByRole('switch').isChecked(), false);
         assert.equal(data.owned[0].is_private, false);
+        assert.deepEqual(data.managementReads.slice(readCount), []);
+        assert.equal(await member.evaluate((node, original) => node === original, memberNode), true);
+        assert.ok(await manage.getByRole('button', { name: '保存する' }).isDisabled());
         await noOverflow();
 
         // Member management remains functional, including shared user picker.
