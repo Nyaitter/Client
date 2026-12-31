@@ -1,6 +1,14 @@
 {
   "versions": [
     {
+      "commit": "0e3e0808304a3bc9d79a5f30f7c4d15bfcca5d3d",
+      "short": "0e3e080",
+      "date": "2026-12-31T04:57:40Z",
+      "branch": "main",
+      "message": "添付画像URLを再利用し、アイコン位置の更新時にランクの再変換を省略",
+      "dist": "dist/ff1f6554150035be"
+    },
+    {
       "commit": "ee97790cf938422d702694bd579236aaa0862748",
       "short": "ee97790",
       "date": "2026-12-31T13:19:47+09:00",
@@ -391,14 +399,6 @@
       "branch": "main",
       "message": "連携アプリの権限一覧にインポスターの管理を追加した",
       "dist": "dist/197226cf56be5fb3"
-    },
-    {
-      "commit": "b78ab6903fa3a8ba960e47b289fff86719376302",
-      "short": "b78ab69",
-      "date": "2026-12-29T04:20:11+09:00",
-      "branch": "main",
-      "message": "ストレージ画面の使用箇所チップを小型化し、ファイル行のレイアウトを引き締める",
-      "dist": "dist/f2dc1347a0019d06"
     }
   ]
 }
