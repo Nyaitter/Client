@@ -473,7 +473,7 @@ function clonePostSkeleton() {
             '<div class="post-main">' +
             '<div class="post-header has-post-menu">' +
             '<div class="post-author-block">' +
-            '<a class="post-author"><span class="post-author-name"></span></a>' +
+            '<span class="post-author-identity"><a class="post-author"><span class="post-author-name"></span></a></span>' +
             '<span class="post-author-extra"><span class="post-author-id nui-list-meta"></span></span>' +
             '</div>' +
             '<a class="post-time nui-list-meta"></a>' +
@@ -675,7 +675,8 @@ export async function renderPost(post, author, options = {}) {
     }
 
     const authorBlock = postHeader.children[0];
-    const authorLink = authorBlock.children[0];
+    const authorIdentity = authorBlock.children[0];
+    const authorLink = authorIdentity.children[0];
     authorLink.setAttribute('href', `#profile/${displayAuthor.id}`);
     const authorName = authorLink.children[0];
     const authorNameHtml = getEmoji(escapeHTML(displayAuthor.name || t('dm.unknown_name')));
@@ -688,7 +689,7 @@ export async function renderPost(post, author, options = {}) {
     const authorExtra = authorBlock.children[1];
     const authorId = authorExtra.children[0];
     const badges = renderUserBadges(displayAuthor);
-    if (badges) authorExtra.prepend(badges);
+    if (badges) authorIdentity.append(badges);
     authorId.textContent = getUserDisplayId(displayAuthor);
 
     const postTime = postHeader.children[1];

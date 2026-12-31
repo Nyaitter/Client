@@ -170,7 +170,7 @@ export function bindSettingsDiscovery(root, selectGroup, signal) {
         event.preventDefault();
         navigate(link.dataset.settingsGroup || link.dataset.settingsDestination, link.dataset.settingsTarget, link.getBoundingClientRect());
     }, signal ? { signal } : undefined);
-    search.addEventListener('input', () => {
+    const renderResults = () => {
         const query = search.value.trim().normalize('NFKC').toLowerCase();
         results.replaceChildren();
         results.hidden = !query;
@@ -201,7 +201,13 @@ export function bindSettingsDiscovery(root, selectGroup, signal) {
             }
         }
         if (!count) results.textContent = t('usage.no_matching_settings');
-    });
+    };
+    const listenerOptions = signal ? { signal } : undefined;
+    search.addEventListener('input', renderResults, listenerOptions);
+    search.addEventListener('focus', renderResults, listenerOptions);
+    search.addEventListener('click', () => {
+        if (results.hidden && search.value.trim()) renderResults();
+    }, listenerOptions);
 }
 
 export function bindSettingsNetworkUsage(root) {

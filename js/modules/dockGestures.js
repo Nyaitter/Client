@@ -7,6 +7,8 @@
 // ドックの上では、ページのスクロールも引っ張り更新も起こさない。
 // 指の動きは touchmove で受け、キャンセルできる形で登録する。
 
+import { beginDockGlassMorph, finishDockGlassMorph } from './modernGlass.js';
+
 const MOBILE_QUERY = '(max-width: 544px)';
 // これ以上引いたら動作を決める距離（px）。
 const SWIPE_DISTANCE = 34;
@@ -175,6 +177,7 @@ function cancelDockHeightAnimation() {
         nav.style.clipPath = '';
         nav.style.height = '';
         nav.style.borderRadius = '';
+        nav.style.backgroundColor = '';
         nav.style.removeProperty('--dock-items-from');
         nav.querySelector(':scope > .modern-dock-composer')?.style.removeProperty('--dock-composer-from');
     }
@@ -202,7 +205,7 @@ function readRadiusPx(element) {
 // 途中で止めた開閉から続けられるよう、いま見えている高さと角丸を読む。
 function readVisibleShape() {
     const rect = nav.getBoundingClientRect();
-    return { height: rect.height, radius: readRadiusPx(nav) };
+    return { height: rect.height, radius: readRadiusPx(nav), background: getComputedStyle(nav).backgroundColor };
 }
 
 // ドックとエディタの間を、高さ・角丸を一緒に動かす。
@@ -213,6 +216,8 @@ function animateDockMorph({
     toHeight,
     fromRadius,
     toRadius,
+    fromBackground,
+    toBackground,
     duration,
     fromShiftPx = 0,
 }) {
@@ -222,12 +227,13 @@ function animateDockMorph({
     const animations = [];
     nav.style.height = `${fromHeight}px`;
     nav.style.borderRadius = `${fromRadius}px`;
+    nav.style.backgroundColor = fromBackground;
     const fromShift = fromShiftPx;
     try {
         animations.push(nav.animate(
             [
-                { height: `${fromHeight}px`, borderRadius: `${fromRadius}px`, transform: `translateY(${fromShift}px)` },
-                { height: `${toHeight}px`, borderRadius: `${toRadius}px`, transform: 'translateY(0px)' },
+                { height: `${fromHeight}px`, borderRadius: `${fromRadius}px`, backgroundColor: fromBackground, transform: `translateY(${fromShift}px)` },
+                { height: `${toHeight}px`, borderRadius: `${toRadius}px`, backgroundColor: toBackground, transform: 'translateY(0px)' },
             ],
             { duration, easing: MORPH_EASING, fill: 'forwards' },
         ));
@@ -240,6 +246,7 @@ function animateDockMorph({
             // 終点の見た目を、後片付けまでの間そのまま保つ。
             nav.style.height = `${toHeight}px`;
             nav.style.borderRadius = `${toRadius}px`;
+            nav.style.backgroundColor = toBackground;
         }
     });
 }
@@ -254,6 +261,7 @@ function clearDockMorphStyles() {
     if (!nav) return;
     nav.style.height = '';
     nav.style.borderRadius = '';
+    nav.style.backgroundColor = '';
     nav.style.clipPath = '';
     nav.style.removeProperty('--dock-items-from');
     nav.querySelector(':scope > .modern-dock-composer')?.style.removeProperty('--dock-composer-from');
@@ -296,23 +304,28 @@ async function openComposerFromDock() {
     nav.querySelector(':scope > .modern-dock-composer')
         ?.style.setProperty('--dock-composer-from', String(resuming ? currentComposerOpacity() : 0));
     nav.style.setProperty('--dock-items-from', String(resuming ? currentItemsOpacity() : 1));
+    beginDockGlassMorph(nav, dockRestHeight || fromHeight);
     root.classList.add('modern-dock-composer-animating');
     root.classList.add('modern-dock-composer-open');
     nav.style.height = '';
     nav.style.borderRadius = '';
     const toHeight = nav.offsetHeight;
     const toRadius = readRadiusPx(nav);
+    const toBackground = getComputedStyle(nav).backgroundColor;
     await animateDockMorph({
         fromHeight,
         toHeight,
         fromRadius,
         toRadius,
+        fromBackground: visible.background,
+        toBackground,
         fromShiftPx,
         duration: 300,
     });
     if (token !== dockTransitionToken) return;
     clearDockMorphStyles();
     root.classList.remove('modern-dock-composer-animating');
+    finishDockGlassMorph(nav, true);
 }
 
 async function closeComposerFromDock() {
@@ -344,14 +357,18 @@ async function closeComposerFromDock() {
     const itemsFrom = currentItemsOpacity();
     host?.style.setProperty('--dock-composer-from', String(composerFrom));
     nav.style.setProperty('--dock-items-from', String(itemsFrom));
+    beginDockGlassMorph(nav, collapsed || fromHeight);
     root.classList.add('modern-dock-composer-open');
     root.classList.add('modern-dock-composer-animating');
+    const toBackground = getComputedStyle(nav).backgroundColor;
     if (collapsed > 0 && Math.abs(fromHeight - collapsed) > 0.5) {
         await animateDockMorph({
             fromHeight,
             toHeight: collapsed,
             fromRadius,
             toRadius: collapsed / 2,
+            fromBackground: visible.background,
+            toBackground,
             duration: 280,
         });
         if (token !== dockTransitionToken) return;
@@ -361,6 +378,7 @@ async function closeComposerFromDock() {
     nav.style.height = `${collapsed || fromHeight}px`;
     root.classList.remove('modern-dock-composer-animating', 'modern-dock-composer-open');
     clearDockMorphStyles();
+    finishDockGlassMorph(nav);
     try {
         await hooks.closeComposer();
     } catch (_) {}
@@ -488,6 +506,7 @@ async function expandComposerFromDock() {
     nav.style.transition = '';
     document.documentElement.classList.remove('modern-dock-composer-open',
         'modern-dock-composer-animating', 'modern-dock-composer-closing', 'modern-dock-composer-restoring');
+    finishDockGlassMorph(nav);
 }
 
 // ---------------------------------------------------------------------------

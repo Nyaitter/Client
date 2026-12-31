@@ -148,7 +148,7 @@ test('Settings places each message and display control in one panel', { skip: !d
     await avatar.waitFor();
     await page.locator('[data-settings-panel="overview"] a[href="#settings/cat-display"]').click();
     await back.waitFor();
-    await avatar.waitFor({ state: 'hidden' });
+    await avatar.waitFor({ state: 'visible' });
     await page.locator('[data-settings-panel="cat-display"] a[href="#settings/home"]').click();
     assert.equal(new URL(page.url()).hash, '#settings/home');
     await back.click();
@@ -158,7 +158,7 @@ test('Settings places each message and display control in one panel', { skip: !d
     assert.ok(await back.isHidden());
 });
 
-test('Settings search box appears only on the settings top page', { skip: !deps }, async t => {
+test('Settings search box remains visible on the top and nested settings pages', { skip: !deps }, async t => {
     for (const mobile of [true, false]) {
         const { page } = await openClient(t, '#settings', mobile);
         const search = page.locator('#settings-search-input');
@@ -167,7 +167,7 @@ test('Settings search box appears only on the settings top page', { skip: !deps 
             await page.evaluate(next => { location.hash = next; }, hash);
             await page.waitForTimeout(250);
             assert.equal(await page.locator('#settings-screen').getAttribute('data-settings-group'), hash.slice('#settings/'.length));
-            assert.equal(await search.isVisible(), false, `${hash} hidden (${mobile})`);
+            assert.equal(await search.isVisible(), true, `${hash} visible (${mobile})`);
         }
         await page.evaluate(() => { location.hash = '#settings'; });
         await page.waitForTimeout(250);

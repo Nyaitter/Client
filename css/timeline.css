@@ -807,19 +807,17 @@ html:root :is(.post-composer-actions, .post-composer-header) :is(.post-form-tool
     min-height: 38.4px;
 }
 
-/* 注目ポストは1行目にユーザー名とバッジ、2行目に ID を出す */
+/* 注目ポストは1行目にユーザー名とバッジ、2行目に ID を出す。
+   名前とバッジは一つの identity 行なので、名前だけを先に省略する。 */
 #post-detail-content .post-detail-main .post-author-block {
     flex: 1 1 auto;
-    flex-wrap: wrap;
+    flex-direction: column;
+    align-items: stretch;
     row-gap: 0;
 }
 
 #post-detail-content .post-detail-main .post-author-extra {
-    display: contents;
-}
-
-#post-detail-content .post-detail-main .post-author-id {
-    flex-basis: 100%;
+    flex: 0 1 auto;
 }
 
 #post-detail-content .post-detail-main .post-main > :not(.post-header) {
@@ -976,8 +974,42 @@ html:root .post-header.has-post-menu {
     overflow: hidden;
 }
 
-.post-author-extra .user-badges {
+/* A profile link and badge buttons are siblings, never nested interactive
+   controls. They form one visual row in every post (including its preview).
+   Text shrinks before the badge strip. Only an unusually wide strip scrolls
+   horizontally, keeping all badge triggers keyboard- and touch-accessible. */
+.post-author-identity {
+    display: flex;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    align-items: center;
+    gap: 0.25rem;
+    white-space: nowrap;
+}
+
+.post-author-identity:has(> .user-badges) > .post-author {
+    min-width: min(1em, 100%);
+}
+
+.post-author-identity > .user-badges {
+    flex: none;
+    min-width: 0;
+    max-width: calc(100% - 1em - 0.25rem);
+    flex-wrap: nowrap;
     margin-left: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-inline: contain;
+    scrollbar-width: none;
+}
+
+.post-author-identity > .user-badges::-webkit-scrollbar {
+    display: none;
+}
+
+.post-author-identity > .user-badges > :focus-visible {
+    outline-offset: -2px;
 }
 
 .post-author-id {

@@ -113,9 +113,9 @@ async function switchToVersion(entry) {
     list?.querySelectorAll('button').forEach((button) => { button.disabled = true; });
     try {
         setStatus('');
-        await resolveGitVersion(entry);
+        const resolved = await resolveGitVersion(entry);
         await requestPersistentStorage();
-        await selectManualVersion(entry.commit);
+        await selectManualVersion(entry.commit, resolved.source);
         syncAlwaysLatestToggle();
         try {
             const registration = await navigator.serviceWorker?.getRegistration();
@@ -362,7 +362,7 @@ export function bindClientSettings() {
                         const [head] = await fetchGitVersions('main', {fresh:true});
                         const current = await resolveGitVersion(head);
                         if (current.dist !== runningDist()) throw new Error('Current version unavailable');
-                        await selectManualVersion(current.commit);
+                        await selectManualVersion(current.commit, current.source);
                     }
                 }
             } catch {

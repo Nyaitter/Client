@@ -3,6 +3,7 @@ const ALWAYS_LATEST_BRANCH_KEY = 'nyaitter-always-latest-branch';
 const CURRENT_VERSION_KEY = 'nyaitter-current-version';
 const VERSION_RECORD_CACHE = 'nyaitter-version-record';
 const VERSION_RECORD_KEY = 'https://version.record/selected';
+const VERSION_SOURCE_HEADER = 'X-Nyaitter-Client-Source';
 const CLIENT_CDN_BASE = 'https://cdn.nyaitter.jp';
 const COMMIT = /^[0-9a-f]{40}$/;
 const DIST = /^dist\/[0-9a-f]{16}$/;
@@ -14,10 +15,15 @@ const state = globalThis[Symbol.for('nyaitter.client-version-policy')] ||= { che
 
 const histories = state.histories ||= new Map();
 const snapshots = state.snapshots ||= new Map();
+const bootstrapSnapshots = state.bootstrapSnapshots ||= new Map();
+
+function normalizeVersionSource(value) {
+    const source = String(value || '').trim().toLowerCase();
+    return /^[a-z0-9_.-]+\/[a-z0-9_.-]+$/.test(source) && source.split('/').every(part => part !== '.' && part !== '..') ? source : '';
+}
 
 export function getClientSource() {
-    const source = String(globalThis.NyaitterClientConfig?.clientNap || '').trim();
-    return /^[a-z0-9_.-]+\/[a-z0-9_.-]+$/i.test(source) ? source.toLowerCase() : '';
+    return normalizeVersionSource(globalThis.NyaitterClientConfig?.clientNap);
 }
 
 export function normalizeGitHistory(data, branch) {
@@ -68,31 +74,61 @@ export async function fetchGitVersions(branch, { fresh = false } = {}) {
     }
 }
 
+async function cacheVersionBootstrap(source, commit, snapshot) {
+    if (!globalThis.caches) return;
+    const registration = await globalThis.navigator?.serviceWorker?.getRegistration?.(document.baseURI);
+    const base = registration?.scope || document.baseURI;
+    const cache = await caches.open(`client-version:${source}:${commit}`);
+    await Promise.all([
+        cache.put(new URL('index.html', base).href, new Response(snapshot.html, {
+            headers: { 'Content-Type': 'text/html; charset=utf-8' },
+        })),
+        cache.put(new URL('manifest.json', base).href, new Response(snapshot.manifestText, {
+            headers: { 'Content-Type': 'application/json; charset=utf-8' },
+        })),
+    ]);
+}
+
 export async function resolveGitVersion(entry) {
     if (!COMMIT.test(entry?.commit || '')) throw new Error('Invalid version');
     await globalThis.NyaitterClientConfig?.ready;
     const source = getClientSource();
     if (!source) throw new Error('Invalid Git source');
     const key = source + ':' + entry.commit;
-    if (snapshots.has(key)) return { ...entry, dist: await snapshots.get(key) };
-    const task = (async () => {
-        const prefix = CLIENT_CDN_BASE + '/' + source + '/' + entry.commit + '/';
-        const options = { credentials: 'omit', signal: AbortSignal.timeout(10_000) };
-        const [index, config] = await Promise.all([fetch(prefix + 'index.html', options), fetch(prefix + 'manifest.json', options)]);
-        if (!index.ok || !config.ok) throw new Error('Version unavailable');
-        const dist = (await index.text()).match(/id="boot-module"\s+src="\.\/(dist\/[0-9a-f]{16})\/startup\.js"/)?.[1];
-        const manifest = await config.json();
-        if (!DIST.test(dist || '') || String(manifest.client_nap || '').toLowerCase() !== source)
-            throw new Error('Incompatible version source');
-        const currentApi = globalThis.NyaitterClientConfig?.apiEndpoint;
-        if (currentApi && new URL(manifest.api_url, document.baseURI).href.replace(/\/$/, '') !==
-            new URL(currentApi, document.baseURI).href.replace(/\/$/, ''))
-            throw new Error('Incompatible version endpoint');
-        return dist;
-    })();
-    snapshots.set(key, task);
-    try { return { ...entry, dist: await task }; }
-    catch (error) { snapshots.delete(key); throw error; }
+    let task = bootstrapSnapshots.get(key);
+    if (!task) {
+        task = (async () => {
+            const prefix = CLIENT_CDN_BASE + '/' + source + '/' + entry.commit + '/';
+            const options = { credentials: 'omit', signal: AbortSignal.timeout(10_000) };
+            const [index, config] = await Promise.all([fetch(prefix + 'index.html', options), fetch(prefix + 'manifest.json', options)]);
+            if (!index.ok || !config.ok) throw new Error('Version unavailable');
+            const [html, manifestText] = await Promise.all([index.text(), config.text()]);
+            const dist = html.match(/id="boot-module"\s+src="\.\/(dist\/[0-9a-f]{16})\/startup\.js"/)?.[1];
+            const manifest = JSON.parse(manifestText);
+            if (!DIST.test(dist || '') || normalizeVersionSource(manifest.client_nap) !== source)
+                throw new Error('Incompatible version source');
+            const currentApi = globalThis.NyaitterClientConfig?.apiEndpoint;
+            if (currentApi && new URL(manifest.api_url, document.baseURI).href.replace(/\/$/, '') !==
+                new URL(currentApi, document.baseURI).href.replace(/\/$/, ''))
+                throw new Error('Incompatible version endpoint');
+            return { dist, html, manifestText };
+        })();
+        bootstrapSnapshots.set(key, task);
+        const distTask = task.then(snapshot => snapshot.dist);
+        distTask.catch(() => {});
+        snapshots.set(key, distTask);
+    }
+    try {
+        const snapshot = await task;
+        await cacheVersionBootstrap(source, entry.commit, snapshot);
+        return { ...entry, dist: snapshot.dist, source };
+    } catch (error) {
+        if (bootstrapSnapshots.get(key) === task) {
+            bootstrapSnapshots.delete(key);
+            snapshots.delete(key);
+        }
+        throw error;
+    }
 }
 
 function normalizeVersionBranch(branch) {
@@ -126,13 +162,22 @@ export async function readVersionRecord() {
     return (await (await cache.match(VERSION_RECORD_KEY))?.text())?.trim() || '';
 }
 
-export async function selectManualVersion(commit) {
+export async function selectManualVersion(commit, validatedSource = '') {
     if (!COMMIT.test(commit)) throw new Error('Invalid version');
     const previous = readAlwaysLatest();
     writeAlwaysLatest(false);
     try {
         const cache = await caches.open(VERSION_RECORD_CACHE);
-        await cache.put(VERSION_RECORD_KEY, new Response(commit, {headers:{'Content-Type':'text/plain; charset=utf-8'}}));
+        const previousRecord = await cache.match(VERSION_RECORD_KEY);
+        const previousCommit = (await previousRecord?.text())?.trim();
+        const source = normalizeVersionSource(validatedSource)
+            || (previousCommit === commit && normalizeVersionSource(previousRecord.headers.get(VERSION_SOURCE_HEADER)))
+            || getClientSource();
+        if (!source) throw new Error('Invalid Git source');
+        await cache.put(VERSION_RECORD_KEY, new Response(commit, { headers: {
+            'Content-Type': 'text/plain; charset=utf-8',
+            [VERSION_SOURCE_HEADER]: source,
+        }}));
         localStorage.setItem(CURRENT_VERSION_KEY, commit);
     } catch (error) {
         writeAlwaysLatest(previous);
@@ -243,7 +288,7 @@ export async function checkForLatest(entries, { explicit = false } = {}) {
             if (branch === 'main') {
                 if (selected) await clearSelectedVersion();
             } else {
-                await selectManualVersion(latest.commit);
+                await selectManualVersion(latest.commit, latest.source);
                 writeAlwaysLatest(true);
                 writeAlwaysLatestBranch(branch);
             }

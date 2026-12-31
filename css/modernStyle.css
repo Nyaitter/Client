@@ -83,8 +83,7 @@ html:root .modal-content {
 /* SVG で背面を曲げられないときは、アイコンの下にだけ面の色を残す。
    縁は背後の色を通し、同じぼかしの上に光と陰を重ねる。 */
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-    html:root:not(.modern-dock-composer-open, .modern-dock-composer-animating, .modern-dock-composer-closing)
-    #left-nav:not([data-modern-glass]) {
+    html:root #left-nav:not([data-modern-glass]) {
         background-clip: var(--nui-dock-glass-clip, padding-box);
         box-shadow:
             inset 1px 1px 1px var(--nui-glass-specular),
@@ -951,10 +950,9 @@ html:root .nui-toggle-input:focus-visible + .nui-toggle-track {
         padding-bottom: 0;
     }
 
-    html:root {
-        --nui-dock-glass-clip: content-box;
-    }
-
+    /* The dock and its composer have different content padding. Clipping
+       the fallback tint to content-box made the rim jump when those
+       layouts exchanged. Keep the glass surface tied to the same border. */
     html:root #left-nav {
         border-radius: var(--nui-radius-pill);
         bottom: calc(6.4px + env(safe-area-inset-bottom, 0px) + var(--dock-keyboard-inset, 0px));
@@ -968,6 +966,8 @@ html:root .nui-toggle-input:focus-visible + .nui-toggle-track {
         touch-action: none;
         overscroll-behavior: contain;
         transform: translateY(var(--dock-drag, 0px));
+        /* Keep the same compositing policy at both ends of the morph. */
+        will-change: auto;
         transition:
             transform 0.24s cubic-bezier(0.05, 0.7, 0.1, 1),
             opacity 0.2s ease;
@@ -982,6 +982,22 @@ html:root .nui-toggle-input:focus-visible + .nui-toggle-track {
        縦も横もジェスチャは JS が受け取る。 */
     html:root #nav-menu-top {
         touch-action: none;
+    }
+
+    /* The entire mobile dock shares a single glass surface. A touch can
+       retain :hover after release; never let that paint the opaque sidebar
+       hover background over an unselected icon. Only a fine hovering pointer
+       gets separate, translucent feedback shaped like the glass pill. */
+    html:root #nav-menu-top > a.nav-item:not(.nav-item-post) {
+        background-color: transparent;
+        border-color: transparent;
+        border-radius: var(--nui-radius-pill);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+        html:root #nav-menu-top > a.nav-item:not(.nav-item-post, .active, [aria-disabled="true"]):is(:hover, :active) {
+            background-color: color-mix(in srgb, var(--nui-text) 8%, transparent);
+        }
     }
 
     /* 長押ししても、リンクのメニューや文字の選択を出さない。
@@ -1104,7 +1120,7 @@ html:root .post-account-selector:active {
         overflow: hidden;
         touch-action: auto;
         z-index: 300;
-        background: color-mix(in srgb, var(--nui-surface) 96%, transparent);
+        background-color: color-mix(in srgb, var(--nui-surface) 96%, transparent);
     }
 
     /* 開閉の途中は、エディタを下揃えのまま縮めずに切り取る。下にある
@@ -1129,19 +1145,12 @@ html:root .post-account-selector:active {
         overflow: visible;
     }
 
-    /* エディタを開いている間は、ドックの層を固定しない。ガラスの面が
-       重なった状態で高さを動かすと、端末によって古い描画が別の場所に
-       残ることがある。開閉の途中はガラスも外す（面は不透明なので見えない）。 */
-    html:root.modern-dock-composer-open #left-nav,
-    html:root.modern-dock-composer-animating #left-nav,
+    /* The surface colour follows the same stored geometry animation. Rest
+       colour is the destination as soon as closing begins, not a different
+       opaque surface that disappears when the closing class is removed.
+       Keep backdrop blur throughout; modernGlass owns refraction strength. */
     html:root.modern-dock-composer-closing #left-nav {
-        will-change: auto;
-    }
-
-    html:root.modern-dock-composer-animating #left-nav,
-    html:root.modern-dock-composer-closing #left-nav {
-        -webkit-backdrop-filter: none !important;
-        backdrop-filter: none !important;
+        background-color: var(--nui-glass);
     }
 
     html:root .modern-dock-composer {
@@ -1317,6 +1326,10 @@ html:root .post-account-selector:active {
         --nui-glass-overlay-filter: none;
         --nui-glass-bar-filter: none;
         --nui-glass-profile-filter: none;
+    }
+
+    html:root.modern-dock-composer-open #left-nav {
+        background-color: var(--nui-surface);
     }
 }
 

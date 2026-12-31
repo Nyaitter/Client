@@ -3210,12 +3210,8 @@ export async function showSettingsScreen(hash, showScreenFn) {
         document.querySelectorAll('.settings-group-panel').forEach((panel) => {
             panel.hidden = panel.dataset.settingsPanel !== viewGroup;
         });
-        const searchBox = settingsRootEl?.querySelector('.settings-search');
-        if (searchBox) searchBox.hidden = activeGroup !== 'overview';
-        if (activeGroup !== 'overview') {
-            const searchResults = settingsRootEl?.querySelector('#settings-search-results');
-            if (searchResults) searchResults.hidden = true;
-        }
+        const searchResults = settingsRootEl?.querySelector('#settings-search-results');
+        if (searchResults) searchResults.hidden = true;
         signupInvites.select(viewGroup);
         if (viewGroup === 'profile') void loadProfileBadges?.(requestedBadge);
         if (viewGroup === 'home') setupHomeTabsCustomizer();

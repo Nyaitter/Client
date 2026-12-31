@@ -56,7 +56,6 @@
     border: 0;
     box-shadow: none;
 }
-.settings-redesigned:not([data-settings-group="overview"]) .settings-search { display: none; }
 .settings-search label { display: block; font-size: .8rem; margin: 0 0 8px; font-weight: 700; }
 .settings-search input {
     width: 100%;
@@ -678,7 +677,6 @@ body[data-active-screen="settings-screen"] #content-area { flex: 1; min-height: 
         border-bottom: 0;
     }
     .settings-redesigned .settings-menu-section { display: none; }
-    .settings-redesigned:not([data-settings-group="overview"]) .settings-group-list { display: none; }
     .settings-search { grid-column: 1 / -1; margin: 0; padding: 0 0 4px; }
     .settings-redesigned #settings-form.settings-detail { padding: 0 16px 24px; }
     .settings-redesigned .settings-detail-heading {
