@@ -636,8 +636,20 @@ for (const width of [390, 1440]) {
         await page.keyboard.press('Escape');
         await draft.waitFor({ state: 'hidden' });
         assert.ok(await submit.evaluate(button => button === document.activeElement));
+        await page.evaluate(() => {
+            const key = 'nyaitter-composer-drafts:17';
+            const drafts = JSON.parse(localStorage.getItem(key));
+            drafts.unshift(
+                { id: 'first', content: '\n[attach=abc /]\n  Preview  \nHidden line' },
+                { id: 'second', content: '[attach=def /]', files: [{ name: 'image.png' }] },
+            );
+            localStorage.setItem(key, JSON.stringify(drafts));
+        });
         await submit.press('Shift+F10');
-        await draft.click();
+        const summaries = draft.locator('.post-drafts-menu-summary');
+        await summaries.first().waitFor();
+        assert.deepEqual(await summaries.allTextContents(), ['Preview', 'image.png', 'Draft to restore']);
+        await summaries.last().click();
         await page.waitForFunction(() => {
             const el = document.querySelector('#main-screen #post-content');
             return (el?.value ?? el?.textContent ?? '').includes('Draft to restore');

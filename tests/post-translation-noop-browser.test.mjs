@@ -69,3 +69,45 @@ test('no-op hints skip only matching text and disappear after saving an edit', a
     assert.equal(calls.filter(text => text === edited).length, 1);
     assert.deepEqual(c.errors, []);
 });
+
+test('translation toggles reuse markup and keep URL cards in the right place', { timeout: 60000 }, async t => {
+    const c = await openClient({
+        onApi: async ({ api, json }) => {
+            if (api !== '/translate') return false;
+            await json({ translated_text: '**Translated**', source_language: 'en', target_language: 'ja' });
+            return true;
+        },
+    });
+    t.after(c.close);
+    await c.page.evaluate(async () => {
+        const { setupPostTranslationNow } = await import('/js/modules/postTranslation.js');
+        const body = document.createElement('div');
+        body.id = 'fixture-translation-body';
+        body.innerHTML = '<div class="post-content"><span>Before</span><div class="post-url-attachment"></div><span>After</span></div>';
+        document.body.append(body);
+        setupPostTranslationNow({ content: 'Original fixture text' }, body, new Map());
+    });
+    const body = c.page.locator('#fixture-translation-body');
+    await body.locator('.post-translation-toggle').waitFor({ state: 'attached' });
+    const outcome = await body.evaluate(node => {
+        const content = node.querySelector('.post-content');
+        const translated = content.querySelector('strong');
+        const card = content.querySelector('.post-url-attachment');
+        const toggle = node.querySelector('button');
+        toggle.click();
+        const original = {
+            before: card.previousSibling.previousSibling.textContent,
+            after: card.nextSibling.textContent,
+            text: content.textContent,
+        };
+        toggle.click();
+        return {
+            original, sameTranslation: content.querySelector('strong') === translated,
+            sameCard: content.lastElementChild === card, translation: content.textContent,
+        };
+    });
+    assert.deepEqual(outcome, {
+        original: { before: 'Before', after: 'After', text: 'BeforeAfter' },
+        sameTranslation: true, sameCard: true, translation: 'Translated',
+    });
+});

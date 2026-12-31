@@ -20,8 +20,9 @@ export function setupPostTranslationNow(post, postBody, userCache) {
     }
 
     const contentEl = postBody.querySelector('.post-content');
+    if (!contentEl) return;
     const text = postTextWithoutUrlAttachments(post.content);
-    if (!contentEl || !text) return;
+    if (!text) return;
     if (text === post.content && sameLanguage(post.translation_noop_language, targetLanguage)) return;
     translateText(text).then((result) => {
         if (!result || !contentEl.isConnected) return;
@@ -42,16 +43,23 @@ export function setupPostTranslationNow(post, postBody, userCache) {
             return { anchor, card };
         });
         const originalNodes = [...contentEl.childNodes];
+        const cardNodes = cards.map(({ card }) => card);
         const translatedHtml = renderNyarkDown(
             result.translatedText,
             userCache,
             { allowMarkdown: true, allowContentDecorations: true, allowAnimations: true },
         );
+        let translatedNodes;
         const apply = () => {
             disconnectPostAnimation(contentEl);
             if (showingTranslation) {
-                contentEl.innerHTML = translatedHtml;
-                contentEl.append(...cards.map(({ card }) => card));
+                if (translatedNodes) {
+                    contentEl.replaceChildren(...translatedNodes, ...cardNodes);
+                } else {
+                    contentEl.innerHTML = translatedHtml;
+                    translatedNodes = [...contentEl.childNodes];
+                    if (cardNodes.length) contentEl.append(...cardNodes);
+                }
             } else {
                 contentEl.replaceChildren(...originalNodes);
                 for (const { anchor, card } of cards) anchor.after(card);

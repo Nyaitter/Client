@@ -295,9 +295,13 @@ function formatPostDraftDate(savedAt) {
     return `${date.getFullYear()}/${pad(date.getMonth() + 1)}/${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-function postDraftSummary(draft) {
-    for (const line of String(draft.content || '').split('\n')) {
-        const text = line.replace(createAttachElementRegex(), '').trim();
+function postDraftSummary(draft, attachPattern) {
+    const content = String(draft.content || '');
+    const lines = /[^\n]+/g;
+    let match;
+    while ((match = lines.exec(content))) {
+        const line = match[0];
+        const text = (line.includes('[') ? line.replace(attachPattern, '') : line).trim();
         if (text) return text;
     }
     return draft.files?.[0]?.name || '';
@@ -316,25 +320,19 @@ export function closePostDraftsMenu(container, { restoreFocus = false } = {}) {
     return true;
 }
 
-function renderPostDraftsMenu(container, drafts) {
-    const menu = container?.querySelector('.post-drafts-menu');
-    if (!menu) return;
+function renderPostDraftsMenu(menu, drafts) {
     if (!drafts.length) {
         menu.innerHTML = `<p class="post-drafts-menu-empty">${t('composer.drafts_empty')}</p>`;
         return;
     }
+    const attachPattern = createAttachElementRegex();
     menu.innerHTML = drafts.map((draft) => {
-        const summary = postDraftSummary(draft);
+        const summary = postDraftSummary(draft, attachPattern);
         return `<button type="button" class="post-drafts-menu-item" data-draft-id="${escapeHTML(draft.id)}">
             <span class="post-drafts-menu-date">${escapeHTML(formatPostDraftDate(draft.savedAt))}</span>
             ${summary ? `<span class="post-drafts-menu-summary">${escapeHTML(summary)}</span>` : ''}
         </button>`;
     }).join('');
-    menu.querySelectorAll('[data-draft-id]').forEach((item) => {
-        item.addEventListener('click', () => {
-            void restorePostDraft(container, item.dataset.draftId).catch((error) => console.error(error));
-        });
-    });
 }
 
 export function openPostDraftsMenu(container, { keyboard = false } = {}) {
@@ -352,7 +350,7 @@ export function openPostDraftsMenu(container, { keyboard = false } = {}) {
     D.closePostAccountMenu(container);
     D.closePostScheduleMenu(container);
     const accountId = D.getPostingAccountId(container);
-    renderPostDraftsMenu(container, accountId ? D.readPostDrafts(accountId) : []);
+    renderPostDraftsMenu(menu, accountId ? D.readPostDrafts(accountId) : []);
 
     const controller = new AbortController();
     const { signal } = controller;
@@ -364,6 +362,10 @@ export function openPostDraftsMenu(container, { keyboard = false } = {}) {
         useFixed: true,
         gap: 10,
     }), signal);
+    menu.addEventListener('click', (event) => {
+        const item = event.target.closest('[data-draft-id]');
+        if (item) void restorePostDraft(container, item.dataset.draftId).catch((error) => console.error(error));
+    }, { signal });
     const dismiss = () => closePostDraftsMenu(container);
     document.addEventListener('pointerdown', (event) => {
         if (event.target === container.closest('.modal-overlay')) return;
