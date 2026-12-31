@@ -1,6 +1,14 @@
 {
   "versions": [
     {
+      "commit": "1d4739438c045b8870b8e31119b9332a765c0dec",
+      "short": "1d47394",
+      "date": "2026-12-31T17:56:31Z",
+      "branch": "main",
+      "message": "プロフィールのメディア一覧の全件検索を省き、アクセスログをページ単位で描画",
+      "dist": "dist/eae1f94a712d67c0"
+    },
+    {
       "commit": "b25bac431596f5b722a2d8edd246c1a7f35cb4b5",
       "short": "b25bac4",
       "date": "2026-12-31T17:27:19Z",
@@ -391,14 +399,6 @@
       "branch": "main",
       "message": "タイムライン再タップとPTRの差分更新を直し、低評価ポストの非表示・メニュー閉じ・NyaitterHub導線を修正",
       "dist": "dist/6c7ad933781d6171"
-    },
-    {
-      "commit": "d3c66656f50892fa408ba2105a246322451b207b",
-      "short": "d3c6665",
-      "date": "2026-12-30T00:28:38+09:00",
-      "branch": "main",
-      "message": "DMのメッセージメニューが開いた直後に消える不具合を修正",
-      "dist": "dist/c0771de224679ac4"
     }
   ]
 }
