@@ -3,6 +3,7 @@
 // can be unit tested under Node.
 
 import { normalizeReactions } from './reactions.js';
+import { formatNyaitterId } from '../../../utils/userIds.js';
 
 export const GROUP_INTERVAL_MS = 5 * 60 * 1000;
 export const MESSAGE_PAGE_SIZE = 30;
@@ -140,10 +141,10 @@ export function threadIdentity(dm, { currentUserId = null, getUser = () => null 
     let kind = 'unknown';
     if (otherIds.length === 1) {
         kind = 'single';
-        if (!title) title = otherUsers[0]?.name || `#${otherIds[0]}`;
+        if (!title) title = otherUsers[0]?.name || formatNyaitterId({ id: otherIds[0] });
     } else if (otherIds.length > 1) {
         kind = 'group';
-        if (!title) title = otherIds.map((id) => getUser(id)?.name || `#${id}`).join(', ');
+        if (!title) title = otherIds.map((id) => getUser(id)?.name || formatNyaitterId({ id })).join(', ');
     } else if (memberIds.length === 1 && Number(memberIds[0]) === Number(currentUserId)) {
         kind = 'self';
     }

@@ -4,6 +4,8 @@ import { randomUUID } from '../../../utils/requestId.js';
 // server reactions, inline edit, privacy sheet and read-receipt gating.
 
 import { t } from '../../i18n.js';
+import { getCurrentUser, getRealtimeChannel } from '../../../state.js';
+import { bindDmTypingInput, createDmTypingSender, createDmTypingReceiver, normalizeDmRealtimeSend } from '../../dmTyping.js';
 import { openImageModal, openVideoModal } from '../../../dom.js';
 import { unlockAudio } from '../sound/engine.js';
 import { ICONS } from '../../../icons.js';
@@ -56,6 +58,7 @@ import {
 import { mountPrivacyPanel } from './privacyView.js';
 import {
     createMessageRow,
+    createTypingMessageRow,
     updateMessageRow,
     rowSignature,
     attachmentPreviewItem,
@@ -65,6 +68,7 @@ import {
 import {
     loadMarkdownEditor,
     getMarkdownEditorValue,
+    getMarkdownEditorSelectionSnapshot,
     setMarkdownEditorValue,
     attachMarkdownContentEditor,
     setupMarkdownEditorPreviewButton,
@@ -162,8 +166,6 @@ export function mountThread(host, {
     let readTimer = null;
     let markingRead = false;
     let unreadCount = Number(dmMeta.unread_count) || 0;
-    let typingName = '';
-    let typingTimer = null;
     let callController = null;
     let callRefresh = null;
     let callState = null;
@@ -180,7 +182,6 @@ export function mountThread(host, {
     let lastWindowSignature = '';
     let pendingFiles = [];
     let dragDepth = 0;
-    let lastTypingEventAt = 0;
     let searchState = { open: false, query: '', matches: [], current: -1 };
     const objectUrls = new Set();
 
@@ -218,6 +219,7 @@ export function mountThread(host, {
                 <div class="mcs-msg-list" data-role="list"></div>
                 <div class="mcs-msg-spacer" data-role="bottom-spacer" aria-hidden="true"></div>
                 <div class="mcs-msg-read-marker" data-role="read-marker" aria-hidden="true"></div>
+                <div class="mcs-msg-list mcs-msg-typing-preview" data-role="typing-preview" data-debug-private hidden></div>
             </div>
             <button type="button" class="mcs-msg-newpill" data-msg-action="new-pill" data-role="newpill" hidden>${ICONS.arrowUp}<span>${escapeHTML(t('mcsmsg.new_messages'))}</span></button>
             <div class="mcs-msg-request" data-role="request-banner" hidden>
@@ -266,6 +268,7 @@ export function mountThread(host, {
     const bottomSpacer = root.querySelector('[data-role="bottom-spacer"]');
     const topStatus = root.querySelector('[data-role="topstatus"]');
     const readMarker = root.querySelector('[data-role="read-marker"]');
+    const typingPreview = root.querySelector('[data-role="typing-preview"]');
     const newPill = root.querySelector('[data-role="newpill"]');
     const requestBanner = root.querySelector('[data-role="request-banner"]');
     const requestText = root.querySelector('[data-role="request-text"]');
@@ -390,10 +393,7 @@ export function mountThread(host, {
 
     function updateHeaderSubtitle() {
         if (!headerSubtitleEl) return;
-        headerSubtitleEl.textContent = typingName
-            ? t('mcsmsg.typing', { name: typingName })
-            : embeddedInCall ? '' : headerCopy().subtitle;
-        headerSubtitleEl.classList.toggle('is-typing', Boolean(typingName));
+        headerSubtitleEl.textContent = embeddedInCall ? '' : headerCopy().subtitle;
     }
 
     function callAllowed() {
@@ -488,7 +488,7 @@ export function mountThread(host, {
         return {
             id: user.id ?? userId,
             name: user.name || t('dm.unknown_name'),
-            handle: user.handle_id ? `@${user.handle_id}` : (user.id != null ? `#${user.id}` : ''),
+            handle: userDisplayId(user),
             avatarUrl: userIconUrl(user),
             initial: getInitial(user.name || '?'),
         };
@@ -654,6 +654,32 @@ export function mountThread(host, {
         };
         vm.sig = rowSignature(vm);
         return vm;
+    }
+
+    function renderTypingRows(rows) {
+        const follow = surfaceVisible && isFollowingBottom();
+        const memberIds = identity().memberIds.map(Number);
+        const visible = typingCanReceive()
+            ? rows.filter(row => row.userId !== meId && memberIds.includes(row.userId)).slice(0, 5)
+            : [];
+        patchKeyed(typingPreview, visible, {
+            keyOf: row => row.userId,
+            create: row => {
+                const author = authorOf(row.userId);
+                return createTypingMessageRow({
+                    authorId: row.userId, authorName: author.name, authorInitial: author.initial,
+                    avatarUrl: author.avatarUrl, showAvatar: true,
+                    isGroupStart: true, isGroupEnd: true, typingPreview: true,
+                    text: row.text, reactions: [], attachments: [],
+                }, ctx);
+            },
+            update: (node, row) => {
+                const text = node.querySelector('[data-role="typing-text"]');
+                if (text.textContent !== row.text) text.textContent = row.text;
+            },
+        });
+        typingPreview.hidden = !visible.length;
+        if (follow) scrollToBottomNow();
     }
 
     const heightOf = (index) => {
@@ -1361,45 +1387,69 @@ export function mountThread(host, {
         draftTimer = setTimeout(saveDraft, 250);
     };
 
-    let typingActive = false;
-    let typingStreamId = randomUUID();
-    let typingSeq = 0;
-    let typingIdleTimer = null;
-
-    function emitTyping(active) {
-        if (active && !shouldEmitTyping(prefs)) return;
-        if (typeof api?.sendTyping !== 'function') return;
-        typingSeq += 1;
-        Promise.resolve(api.sendTyping(threadDmId, active, typingStreamId, typingSeq)).catch(() => {});
+    const typingClient = globalThis.NyaitterClientInstance;
+    let typingCleanupAllowed = true;
+    let typingInputBinding = null;
+    let typingKey = null;
+    let typingKeyCheckedAt = -Infinity;
+    const typingOwner = () => Number(getCurrentUser()?.id) === meId && globalThis.NyaitterClientInstance === typingClient;
+    const typingCapability = () => ['plaintext', 'encrypted'].includes(dmMeta.typing_preview)
+        && dmMeta.maximum_protection_enabled !== true && !isPendingDm(dmMeta, meId);
+    const typingCanReceive = () => !destroyed && surfaceVisible && state.loaded && isCurrent() && typingOwner()
+        && !refreshingHistory && document.visibilityState !== 'hidden' && typingCapability();
+    const typingMode = () => shouldEmitTyping(prefs)
+        ? normalizeDmRealtimeSend(getCurrentUser()?.settings?.dm_realtime_send) : 'none';
+    const typingCanSend = () => typingCanReceive() && !composer.hidden && document.activeElement === input
+        && getRealtimeChannel()?.readyState === 1;
+    const typingSender = createDmTypingSender({
+        streamId: randomUUID(),
+        mode: typingMode,
+        canSend: typingCanSend,
+        async encodePreview(text) {
+            if (!typingCanSend() || typingMode() !== 'content') return null;
+            if (dmMeta.typing_preview === 'plaintext') return { preview: text };
+            if (dmMeta.typing_preview !== 'encrypted') return null;
+            if (Date.now() - typingKeyCheckedAt >= 30000) {
+                typingKeyCheckedAt = Date.now();
+                try { typingKey = await api?.prepareTypingEncryption?.(threadDmId); }
+                catch (_) { typingKey = null; }
+            }
+            if (!typingCanSend() || !typingKey || dmMeta.typing_preview !== 'encrypted') return null;
+            const e2e = await api?.encryptTypingPreview?.(threadDmId, text, typingKey);
+            return e2e ? { e2e } : null;
+        },
+        publish({ active, stream_id, seq, e2e, preview }) {
+            if (!typingCleanupAllowed || !typingOwner() || !api?.sendTyping) return;
+            if (active && (!typingCanSend() || typingMode() === 'none')) return;
+            const body = { active, stream_id, seq };
+            if (active && typingMode() === 'content') {
+                if (dmMeta.typing_preview === 'encrypted' && e2e) body.e2e = e2e;
+                if (dmMeta.typing_preview === 'plaintext' && typeof preview === 'string') body.preview = preview;
+            }
+            return api.sendTyping(threadDmId, body);
+        },
+    });
+    const typingReceiver = createDmTypingReceiver(threadDmId, {
+        signal: lifetime.signal,
+        allowPlainPreview: () => typingCanReceive() && dmMeta.typing_preview === 'plaintext',
+        decrypt: e2e => typingCanReceive() && dmMeta.typing_preview === 'encrypted'
+            ? api?.decryptTypingPreview?.(threadDmId, e2e, meId) : null,
+        render: renderTypingRows,
+    });
+    function stopTyping() { typingSender.stop(); }
+    function clearTyping() {
+        stopTyping();
+        typingReceiver.clearAll();
+        typingKey = null;
+        typingKeyCheckedAt = -Infinity;
     }
-
-    function stopTyping() {
-        clearTimeout(typingIdleTimer);
-        if (typingActive) {
-            typingActive = false;
-            emitTyping(false);
-        }
-    }
-
-    function notifyTyping() {
-        if (!surfaceVisible || !isCurrent() || !shouldEmitTyping(prefs)) return;
-        const hasText = Boolean(inputValue().trim());
-        if (!hasText) {
-            stopTyping();
-            return;
-        }
-        const nowMs = Date.now();
-        if (!typingActive) {
-            typingActive = true;
-            emitTyping(true);
-            lastTypingEventAt = nowMs;
-        } else if (nowMs - lastTypingEventAt > 2500) {
-            emitTyping(true);
-            lastTypingEventAt = nowMs;
-        }
-        clearTimeout(typingIdleTimer);
-        typingIdleTimer = setTimeout(stopTyping, 4000);
-    }
+    let priorTypingMode = typingMode();
+    document.addEventListener('current-user-change', () => {
+        const next = typingMode();
+        if (!typingOwner()) clearTyping();
+        else if (next !== priorTypingMode) stopTyping();
+        priorTypingMode = next;
+    }, { signal: lifetime.signal });
 
     function renderReplyStrip() {
         if (!replyStrip) return;
@@ -1610,7 +1660,9 @@ export function mountThread(host, {
 
     function scheduleMarkRead() {
         const canMark = () => surfaceVisible && isCurrent() && !destroyed && state.loaded && readMarkerVisible
-            && !isPendingDm(dmMeta, meId) && unreadCount > 0 && bottomGap() <= STICK_BOTTOM_PX
+            && !isPendingDm(dmMeta, meId) && unreadCount > 0
+            // An ephemeral draft below the persisted read marker is not unread history.
+            && Math.max(0, bottomGap() - (typingPreview.hidden ? 0 : typingPreview.getBoundingClientRect().height)) <= STICK_BOTTOM_PX
             && shouldMarkRead(prefs, { pageVisible: document.visibilityState !== 'hidden' });
         if (markingRead || readTimer || !canMark()) return;
         const latest = latestReadKey();
@@ -1694,6 +1746,13 @@ export function mountThread(host, {
         try {
             const eventDmId = event.dm_id != null ? String(event.dm_id) : '';
             if (eventDmId !== threadDmId) return;
+            // Ephemeral events are never queued/replayed with persisted history.
+            if (event.type === 'dm_typing') {
+                if (typingCanReceive() && event.user_id !== meId && identity().memberIds.map(Number).includes(event.user_id)) {
+                    typingReceiver.receive(event);
+                }
+                return;
+            }
             if (refreshingHistory) refreshEvents.push(event);
             if (!state.loaded) {
                 initialEvents.push(event);
@@ -1721,6 +1780,7 @@ export function mountThread(host, {
                 if (event.type === 'dm_message_edited') decryptFailed.delete(key);
                 state = result.state;
                 if (event.type === 'dm_message' && result.action === 'added') {
+                    typingReceiver.clear(message.userid);
                     // 下端付近にいるだけでは追従しない。最下部に張り付いたままの
                     // ときだけ自動で最下部へ送り、上へ動かして読んでいる最中は
                     // 新しいメッセージの印だけ出す。
@@ -1758,25 +1818,7 @@ export function mountThread(host, {
                 }
                 return;
             }
-            if (event.type === 'dm_typing') {
-                const uid = Number(event.user_id);
-                if (!Number.isFinite(uid) || uid === meId) return;
-                if (event.active) {
-                    const user = getUser(uid);
-                    typingName = user?.name || t('dm.unknown_name');
-                    updateHeaderSubtitle();
-                    clearTimeout(typingTimer);
-                    const expires = Number(event.expires_at) || (Date.now() + 4000);
-                    typingTimer = setTimeout(() => {
-                        typingName = '';
-                        updateHeaderSubtitle();
-                    }, Math.max(500, Math.min(6000, expires - Date.now())));
-                } else {
-                    typingName = '';
-                    clearTimeout(typingTimer);
-                    updateHeaderSubtitle();
-                }
-            }
+
         } catch (error) {
             console.warn('[mcs-message] realtime event ignored', error);
         }
@@ -2159,7 +2201,6 @@ export function mountThread(host, {
         autosize();
         updateSendState();
         scheduleDraftSave();
-        notifyTyping();
     };
     const onInputKeydown = (event) => {
         if (event.isComposing || event.keyCode === 229) return;
@@ -2246,6 +2287,20 @@ export function mountThread(host, {
         target.addEventListener('input', onInput);
         target.addEventListener('keydown', onInputKeydown);
         target.addEventListener('paste', onInputPaste);
+        typingInputBinding?.abort();
+        typingInputBinding = new AbortController();
+        bindDmTypingInput(target, {
+            sender: {
+                input(text, options) {
+                    // Restoring a saved draft is not a user typing event.
+                    if (document.activeElement === target && !composer.hidden) typingSender.input(text, options);
+                },
+                stop: stopTyping,
+            },
+            read: getMarkdownEditorValue,
+            selection: getMarkdownEditorSelectionSnapshot,
+            signal: typingInputBinding.signal,
+        });
     };
     bindInputEvents(input);
 
@@ -2349,12 +2404,13 @@ export function mountThread(host, {
             void refreshCallState();
         } else {
             clearTimeout(callRefresh);
-            stopTyping();
+            clearTyping();
             saveDraft();
         }
     };
     document.addEventListener('visibilitychange', onVisibility);
-    window.addEventListener('pagehide', saveDraft);
+    const onPageHide = () => { clearTyping(); saveDraft(); };
+    window.addEventListener('pagehide', onPageHide);
 
     // ---- boot -------------------------------------------------------------
     updateSendState();
@@ -2384,7 +2440,7 @@ export function mountThread(host, {
             if (destroyed || !isCurrent()) return;
             const loadedDm = Array.isArray(payload?.dm) ? payload.dm[0] : null;
             if (!loadedDm) throw new Error('DM not found');
-            dmMeta = { ...dmMeta, ...loadedDm };
+            dmMeta = { ...dmMeta, ...loadedDm, typing_preview: loadedDm.typing_preview };
             unreadCount = Math.max(0, Number(loadedDm.unread_count) || 0);
             heights.clear();
             state = mergeWindow(createConversationState(), loadedDm.post || [], {
@@ -2433,7 +2489,9 @@ export function mountThread(host, {
         applyRealtime,
         updateRoomIdentity(room) {
             if (!room || String(room.id) !== threadDmId || destroyed) return;
+            const priorMembers = identity().memberIds.join(',');
             dmMeta = { ...dmMeta, ...dmRoomIdentityPatch(room) };
+            if (priorMembers !== identity().memberIds.join(',')) clearTyping();
             if (!state.loaded || embeddedInCall) return;
             const ident = identity();
             const { title, subtitle } = headerCopy();
@@ -2448,7 +2506,7 @@ export function mountThread(host, {
             if (!next) {
                 clearTimeout(readTimer);
                 readTimer = null;
-                stopTyping();
+                clearTyping();
                 saveDraft();
                 closeMenu();
                 closePrivacySheet();
@@ -2470,13 +2528,14 @@ export function mountThread(host, {
         async reconnect() {
             if (!state.loaded || refreshingHistory || destroyed || !isCurrent()) return;
             refreshingHistory = true;
+            clearTyping();
             try {
                 const data = await withAbort(api.getConversation(threadDmId, { limit: MESSAGE_PAGE_SIZE }), lifetime.signal);
                 const room = data?.dm?.[0];
                 if (!room || destroyed || !isCurrent()) return;
                 const follow = isFollowingBottom();
                 state = mergeWindow(state, room.post || [], { hasMore: room.has_more_messages });
-                dmMeta = { ...dmMeta, ...room };
+                dmMeta = { ...dmMeta, ...room, typing_preview: room.typing_preview };
                 renderHeader();
                 unreadCount = Math.max(0, Number(room.unread_count) || 0);
                 refreshingHistory = false;
@@ -2494,7 +2553,10 @@ export function mountThread(host, {
         destroy({ allowNetworkCleanup = true } = {}) {
             if (destroyed) return;
             saveDraft();
+            typingCleanupAllowed = allowNetworkCleanup;
+            clearTyping();
             destroyed = true;
+            typingInputBinding?.abort();
             lifetime.abort();
             callController?.abort();
             clearTimeout(callRefresh);
@@ -2505,13 +2567,10 @@ export function mountThread(host, {
             clearTimeout(readTimer);
             clearTimeout(highlightTimer);
             clearTimeout(searchTimer);
-            clearTimeout(typingTimer);
-            clearTimeout(typingIdleTimer);
-            if (allowNetworkCleanup) stopTyping();
             readObserver?.disconnect();
             resizeObserver?.disconnect();
             document.removeEventListener('visibilitychange', onVisibility);
-            window.removeEventListener('pagehide', saveDraft);
+            window.removeEventListener('pagehide', onPageHide);
             headerEl?.removeEventListener('click', onHeaderClick);
             scroller.removeEventListener('scroll', onScroll);
             listEl.removeEventListener('pointerdown', onSwipeStart);
@@ -2547,6 +2606,7 @@ export function mountThread(host, {
         },
         refreshPrefs() {
             prefs = loadPrivacy(store);
+            if (!shouldEmitTyping(prefs)) stopTyping();
             scheduleRender();
         },
         getState() {

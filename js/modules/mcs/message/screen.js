@@ -132,7 +132,7 @@ export async function showMessageScreen(dmId = null, showScreenFn = null) {
     activeUnsubscribe = subscribeDmEvents((event) => {
         if (!isCurrent()) return;
         if (mounted && activeApp) handleRealtimeEvent(event);
-        else bootEvents.push(event);
+        else if (event.type !== 'dm_typing') bootEvents.push(event);
     });
 
     let keyState = 'ok';

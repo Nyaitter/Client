@@ -120,9 +120,8 @@ export function clearDmTypingSender(dmId, userId) {
     activeRoomListeners.get(String(dmId))?.clear(userId);
 }
 
-export function subscribeDmTyping(dmId, { render, decrypt, signal, allowPlainPreview = false, now = () => globalThis.performance.now() }) {
+export function createDmTypingReceiver(dmId, { render, decrypt, signal, allowPlainPreview = false, now = () => globalThis.performance.now() }) {
     const room = String(dmId);
-    activeRoomListeners.get(room)?.dispose();
     const streams = new Map();
     let expiryTimer;
     let stopped = false;
@@ -159,13 +158,14 @@ export function subscribeDmTyping(dmId, { render, decrypt, signal, allowPlainPre
             if ((streams.get(key)?.seq ?? 0) >= event.seq) return;
             if (streams.size >= MAX_STREAMS && !streams.has(key)) streams.delete(streams.keys().next().value);
             const previous = streams.get(key);
+            const plainAllowed = typeof allowPlainPreview === 'function' ? allowPlainPreview() : allowPlainPreview;
             const state = { userId: event.user_id, seq: event.seq, active: event.active,
                 // This stream is live-only. A server wall-clock timestamp cannot measure
                 // a four-second timeout on a phone with a different clock.
                 at: time, expires: time + DM_TYPING_LEASE_MS, forget: time + KEEP_SEQUENCE_MS,
                 text: !event.active ? ''
                     : event.e2e && previous?.active && previous.expires > time ? previous.text
-                    : allowPlainPreview && typeof event.preview === 'string' ? event.preview.slice(0, 480) : '' };
+                    : plainAllowed && typeof event.preview === 'string' ? event.preview.slice(0, 480) : '' };
             streams.set(key, state);
             update();
             if (event.active && event.e2e) {
@@ -184,16 +184,40 @@ export function subscribeDmTyping(dmId, { render, decrypt, signal, allowPlainPre
             }
             update();
         },
+        clearAll() {
+            for (const state of streams.values()) {
+                state.active = false;
+                state.text = '';
+            }
+            update();
+        },
         dispose() {
             stopped = true;
             clearTimeout(expiryTimer);
             streams.clear();
-            if (activeRoomListeners.get(room) === entry) activeRoomListeners.delete(room);
             signal?.removeEventListener('abort', entry.dispose);
         },
     };
-    activeRoomListeners.set(room, entry);
     signal?.addEventListener('abort', entry.dispose, { once: true });
     if (signal?.aborted) entry.dispose();
+    return entry;
+}
+
+// Legacy subscription API uses the same receiver. Mounted threads own local
+// receivers so one surface cannot replace another surface's listener.
+export function subscribeDmTyping(dmId, options) {
+    const room = String(dmId);
+    const { signal } = options;
+    activeRoomListeners.get(room)?.dispose();
+    const receiver = createDmTypingReceiver(room, options);
+    const entry = { ...receiver, dispose() {
+        receiver.dispose();
+        if (activeRoomListeners.get(room) === entry) activeRoomListeners.delete(room);
+        signal?.removeEventListener('abort', entry.dispose);
+    } };
+    if (!signal?.aborted) {
+        activeRoomListeners.set(room, entry);
+        signal?.addEventListener('abort', entry.dispose, { once: true });
+    }
     return entry.dispose;
 }

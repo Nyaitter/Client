@@ -160,3 +160,16 @@ test('DM reactions merge duplicate users in order and allow updates at the emoji
     assert.deepEqual(result.slice(1), entries.slice(1));
     assert.match(reactionSignature(result), /^0:0,3,2\|1:1\|/);
 });
+
+test('DM display uses the common four digit ID without changing handle-only labels or raw routing IDs', async () => {
+    const { formatNyaitterId } = await import('../js/utils/userIds.js');
+    const { userDisplayId } = await import('../js/modules/mcs/message/util.js');
+    const { threadIdentity } = await import('../js/modules/mcs/message/model.js');
+    assert.equal(formatNyaitterId({id:534}),'#0534');
+    assert.equal(userDisplayId({id:534}),'#0534');
+    assert.equal(userDisplayId({id:534,handle_id:'friend'}),'@friend');
+    assert.equal(userDisplayId({id:333,nyaitter_id:'#0534'}),'#0534');
+    assert.equal(threadIdentity({member:[17,534]},{currentUserId:17}).title,'#0534');
+    assert.equal(threadIdentity({member:[17,534,55]},{currentUserId:17}).title,'#0534, #0055');
+    assert.deepEqual(threadIdentity({member:[17,534]},{currentUserId:17}).memberIds,[17,534]);
+});

@@ -213,3 +213,19 @@ test('incoming typing lifetime is not cut short by a fast receiver clock', t => 
     });
     assert.deepEqual(show, [{ userId: 3, text: '現時点の入力' }]);
 });
+
+test('local receivers maintain independent same-room sequence/visibility lifetimes', async t => {
+    const { createDmTypingReceiver } = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
+    let rowsA, rowsB, plain = true;
+    const a = createDmTypingReceiver('local', {allowPlainPreview:()=>plain,render:rows=>rowsA=rows});
+    const b = createDmTypingReceiver('local', {render:rows=>rowsB=rows});
+    t.after(()=>{a.dispose();b.dispose();});
+    const event = {dm_id:'local',user_id:4,stream_id:'fixture',seq:1,active:true,expires_at:Date.now()+4000,preview:'draft'};
+    a.receive(event); b.receive(event);
+    assert.deepEqual(rowsA,[{userId:4,text:'draft'}]);
+    assert.deepEqual(rowsB,[{userId:4,text:''}]);
+    a.clearAll(); a.receive(event);
+    assert.deepEqual(rowsA,[]); assert.deepEqual(rowsB,[{userId:4,text:''}]);
+    plain=false; a.receive({...event,seq:2});
+    assert.deepEqual(rowsA,[{userId:4,text:''}]);
+});

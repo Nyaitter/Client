@@ -1,4 +1,4 @@
-import { isUserId, isSystemUserId } from './userIds.js';
+import { formatNyaitterId } from './userIds.js';
 import { lazyModule } from './lazyModule.js';
 import { createUrlCardSkeletonElement } from './urlAttachment.js';
 import { preserveViewportAround } from '../modules/scrollAnchor.js';
@@ -142,17 +142,7 @@ export async function showLoginGuidance() {
     openLoginModal();
 }
 
-export function formatNyaitterId(user) {
-    const sourceId = String(user?.nyaitter_id ?? user?.id ?? '')
-        .trim()
-        .replace(/^#/, '')
-        .split('@', 1)[0];
-    const rawId = Number(sourceId);
-    if (!isUserId(rawId)) return '#?';
-    if (isSystemUserId(rawId)) return `#${rawId}`;
-    return `#${String(rawId).padStart(4, '0')}`;
-}
-
+export { formatNyaitterId };
 export function getNyaitterId(user) {
     return formatNyaitterId(user);
 }

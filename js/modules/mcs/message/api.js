@@ -11,6 +11,7 @@ import {
 import {
     dmE2EDecryptMessage,
     dmE2EEncryptContent,
+    prepareDmTypingEncryption,
     decryptDmAttachmentMeta,
     decryptDmAttachment,
     downloadDmEncryptedAttachment,
@@ -146,10 +147,22 @@ export function createMessageApi({ onUsersCached = null } = {}) {
             return sdk().dm.markAsRead(String(dmId), { messageId });
         },
 
-        async sendTyping(dmId, active, streamId, seq) {
+        prepareTypingEncryption(dmId) {
+            return prepareDmTypingEncryption(dmId);
+        },
+
+        async encryptTypingPreview(dmId, text, key) {
+            return key ? dmE2EEncryptContent(dmId, text, [], key) : null;
+        },
+
+        decryptTypingPreview(dmId, e2e, ownerId) {
+            // Never resolve mentions in unpublished text.
+            return dmE2EDecryptMessage(dmId, { e2e }, ownerId);
+        },
+
+        async sendTyping(dmId, body) {
             const instance = sdk();
             const path = `/dm/${encodeURIComponent(String(dmId))}/typing`;
-            const body = { active: Boolean(active), stream_id: streamId, seq: Number(seq) || 1 };
             if (typeof instance?.request === 'function') {
                 return instance.request('POST', path, { body });
             }
