@@ -1838,6 +1838,12 @@ html:root #right-sidebar .widget-item:hover {
     padding: 0.7rem 0.2rem;
     border-bottom: 0.8px solid var(--border-color);
     transition: background 0.2s;
+    min-width: 0;
+    box-sizing: border-box;
+}
+
+.account-switcher-item.is-imposter-child {
+    padding-inline-start: calc(0.2rem + 1rem);
 }
 
 .account-switcher-item .switcher-user-info {
@@ -1848,11 +1854,38 @@ html:root #right-sidebar .widget-item:hover {
     min-width: 0;
 }
 
-.account-switcher-item .switcher-user-info > span {
+.account-switcher-item :is(.switcher-user-name, .switcher-user-handle) {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+.account-switcher-item .switcher-user-handle {
+    color: var(--secondary-text-color);
+    font-size: 0.95em;
+}
+
+.account-switcher-item .switcher-imposter-badge {
+    flex: 0 0 auto;
+    min-width: 0;
+    max-width: 40%;
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 544px) {
+    .account-switcher-item .switcher-user-info {
+        display: grid;
+        grid-template-columns: 25.6px minmax(0, 1fr);
+        row-gap: 0.15rem;
+    }
+    .account-switcher-item[data-imposter="true"] .switcher-user-info {
+        grid-template-columns: 25.6px minmax(0, 1fr) fit-content(40%);
+    }
+    .account-switcher-item .switcher-user-icon { grid-column: 1; grid-row: 1 / 3; }
+    .account-switcher-item .switcher-user-name { grid-column: 2; grid-row: 1; }
+    .account-switcher-item .switcher-user-handle { grid-column: 2; grid-row: 2; }
+    .account-switcher-item .switcher-imposter-badge { grid-column: 3; grid-row: 1 / 3; max-width: 100%; }
 }
 
 .account-switcher-item .switcher-user-icon {

@@ -1,4 +1,5 @@
 import { reloadAfterChunkFailure } from './staleChunkReload.js';
+import { accountParentId, isImposterAccount } from '../utils/accountHierarchy.js';
 import { renderLoginProviders, showLoginProviders } from './loginProviders.js';
 import { i18nReady } from './i18n.js';
 import { DOM } from '../dom.js';
@@ -203,16 +204,13 @@ export async function refreshAccountList() {
 
 export function addAccountToList(user) {
     if (!user || !Number.isInteger(Number(user.id))) return;
-    const isImposter = Boolean(
-        user.is_imposter ||
-        user.auth_provider === 'imposter' ||
-        user.account_provider === 'imposter' ||
-        user.settings?.imposter?.parent_id
-    );
-    const list = getAccountList().filter(
-        (acc) => Number(acc.id) !== Number(user.id),
-    );
+    const isImposter = isImposterAccount(user);
+    const parentId = accountParentId(user);
+    const existing = getAccountList();
+    const previous = existing.find(acc => Number(acc.id) === Number(user.id));
+    const list = existing.filter(acc => Number(acc.id) !== Number(user.id));
     list.unshift({
+        ...previous,
         id: Number(user.id),
         name: String(user.name || ''),
         icon_data: user.icon_data || null,
@@ -220,6 +218,9 @@ export function addAccountToList(user) {
         handle_id: user.handle_id || null,
         is_imposter: isImposter,
         auth_provider: user.auth_provider || null,
+        ...(parentId !== undefined ? { imposter_parent_id: parentId }
+            : isImposter ? {} : { imposter_parent_id: null }),
+        ...(!isImposter ? { automatic_imposter: false } : {}),
     });
     setAccountList(list);
 }

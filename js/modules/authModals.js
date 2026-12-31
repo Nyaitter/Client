@@ -1,4 +1,5 @@
 import { t } from './i18n.js';
+import { accountHierarchyRows, accountParentId, isImposterAccount } from '../utils/accountHierarchy.js';
 import {
     getCurrentUser,
     setCurrentUser,
@@ -60,41 +61,35 @@ export async function openAccountSwitcherModal() {
     content.querySelector('.account-switcher-add-btn').onclick = openLoginFromSwitcher;
 
     let accounts = getAccountList();
-    if (accounts.length === 0) {
+    if (accounts.length === 0 || accounts.some(acc => isImposterAccount(acc) && accountParentId(acc) === undefined)) {
         accounts = await refreshAccountList();
         if (modal.classList.contains('hidden')) return;
     }
     const current = getCurrentUser();
     const currentId = current ? Number(current.id) : null;
-    const isCurrentImposter = Boolean(
-        current?.is_imposter ||
-        current?.auth_provider === 'imposter' ||
-        current?.account_provider === 'imposter' ||
-        current?.settings?.imposter?.parent_id
-    );
+    const rows = accountHierarchyRows(accounts.map(account => {
+        if (Number(account.id) !== currentId) return account;
+        const parentId = accountParentId(account) === undefined ? accountParentId(current) : accountParentId(account);
+        return { ...account, is_imposter: isImposterAccount(account) || isImposterAccount(current),
+            ...(parentId !== undefined ? { imposter_parent_id: parentId } : {}) };
+    }));
 
     content.innerHTML = `
         <button type="button" class="account-switcher-add-btn nui-button">${t('auth.account_add')}</button>
         <ul class="account-switcher-list">
             ${
-                accounts.length > 0
-                    ? accounts
-                          .map((acc) => {
+                rows.length > 0
+                    ? rows
+                          .map(({ account: acc, indented }) => {
                               const isThisAccCurrent = Number(acc.id) === currentId;
-                              const isAccImposter = Boolean(
-                                  acc.is_imposter ||
-                                  acc.auth_provider === 'imposter' ||
-                                  acc.account_provider === 'imposter' ||
-                                  acc.settings?.imposter?.parent_id ||
-                                  (isThisAccCurrent && isCurrentImposter)
-                              );
+                              const isAccImposter = isImposterAccount(acc);
                               return `
-                    <li class="account-switcher-item${isThisAccCurrent ? ' active' : ''}" data-id="${escapeHTML(String(acc.id))}" data-automatic-imposter="${acc.automatic_imposter ? 'true' : 'false'}" data-imposter="${isAccImposter ? 'true' : 'false'}">
+                    <li class="account-switcher-item${isThisAccCurrent ? ' active' : ''}${indented ? ' is-imposter-child' : ''}" data-id="${escapeHTML(String(acc.id))}" data-automatic-imposter="${acc.automatic_imposter ? 'true' : 'false'}" data-imposter="${isAccImposter ? 'true' : 'false'}">
                         <span class="switcher-user-info">
                             <img class="switcher-user-icon" ${userAvatarAttributes(acc)} alt="${escapeHTML(acc.name || '')}">
-                            <span>${getEmoji(escapeHTML(acc.name || t('composer.account_unknown')))}</span>
-                            <span style="color:var(--secondary-text-color); font-size:0.95em;">${escapeHTML(getUserDisplayId(acc))}</span>
-                            ${isAccImposter ? `<span class="settings-session-current">${t('post.imposter_badge')}</span>` : ''}
+                            <span class="switcher-user-name" title="${escapeHTML(acc.name || t('composer.account_unknown'))}">${getEmoji(escapeHTML(acc.name || t('composer.account_unknown')))}</span>
+                            <span class="switcher-user-handle" title="${escapeHTML(getUserDisplayId(acc))}">${escapeHTML(getUserDisplayId(acc))}</span>
+                            ${isAccImposter ? `<span class="settings-session-current switcher-imposter-badge">${t('post.imposter_badge')}</span>` : ''}
                         </span>
                         ${acc.automatic_imposter || isAccImposter ? '' : `<button type="button" class="switcher-delete-btn" title="${t('auth.account_remove_title')}">×</button>`}
                     </li>`;
