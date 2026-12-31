@@ -1,6 +1,14 @@
 {
   "versions": [
     {
+      "commit": "ee97790cf938422d702694bd579236aaa0862748",
+      "short": "ee97790",
+      "date": "2026-12-31T13:19:47+09:00",
+      "branch": "main",
+      "message": "リストのメンバー追加とリンク経由の更新を改善し、公開済みの版を保持",
+      "dist": "dist/e0dbd232bc510d16"
+    },
+    {
       "commit": "75aa9c3c163de698725c9dce96600033c1cd596f",
       "short": "75aa9c3",
       "date": "2026-12-31T08:42:23+09:00",
@@ -391,14 +399,6 @@
       "branch": "main",
       "message": "ストレージ画面の使用箇所チップを小型化し、ファイル行のレイアウトを引き締める",
       "dist": "dist/f2dc1347a0019d06"
-    },
-    {
-      "commit": "7a5a86cbed67adaff70181abddcc4045c141f9f7",
-      "short": "7a5a86c",
-      "date": "2026-12-29T03:59:07+09:00",
-      "branch": "main",
-      "message": "ストレージ画面をアプリ別タブと使用箇所ジャンプに対応させ、孤立ファイルの整理を追加",
-      "dist": "dist/0ba39ff6554ea8ba"
     }
   ]
 }
