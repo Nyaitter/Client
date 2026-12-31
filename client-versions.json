@@ -1,6 +1,14 @@
 {
   "versions": [
     {
+      "commit": "bde5dc40be270646c140419c08f36a2d4dcc4c55",
+      "short": "bde5dc4",
+      "date": "2026-12-31T05:55:52Z",
+      "branch": "main",
+      "message": "通知の再正規化を省き、信頼度履歴の日時書式を一覧単位で再利用",
+      "dist": "dist/7b9a1177c9bb3bc8"
+    },
+    {
       "commit": "fd5b95106d934ab1226b23ff95f18a0127c37287",
       "short": "fd5b951",
       "date": "2026-12-31T05:28:19Z",
@@ -391,14 +399,6 @@
       "branch": "main",
       "message": "ステージ画面を最小化できるようにしてミニプレイヤーを表示し、UIとコメント・通知の重なりを整理する",
       "dist": "dist/4bf2556363aeb199"
-    },
-    {
-      "commit": "aa204a1a79d8f6ce86f7118507a95d502a006ab2",
-      "short": "aa204a1",
-      "date": "2026-12-29T09:08:01+09:00",
-      "branch": "main",
-      "message": "高度な検索で同じ種類の条件を複数追加できるようにする",
-      "dist": "dist/b619ec57d851947e"
     }
   ]
 }
