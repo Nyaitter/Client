@@ -1,10 +1,8 @@
 import { t } from './i18n.js';
-import { readAlwaysLatest, writeAlwaysLatest, readAlwaysLatestBranch, writeAlwaysLatestBranch, runningDist, selectManualVersion, readVersionRecord, latestForBranch, entryBranches, checkForLatest } from '../../client-version-policy.js';
+import { readAlwaysLatest, writeAlwaysLatest, readAlwaysLatestBranch, writeAlwaysLatestBranch, runningDist, selectManualVersion, readVersionRecord, latestForBranch, entryBranches, checkForLatest, getClientSource, fetchGitVersions, resolveGitVersion } from '../../client-version-policy.js';
 
 const RELOAD_DELAY_MS = 400;
 const PAGE_SIZE = 20;
-const VERSIONS_PATH = './client-versions.json';
-const VERSION_LIST_TIMEOUT_MS = 12000;
 const GIT_COMMIT_PATTERN = /^[0-9a-f]{40}$/;
 const VERSION_TABS = Object.freeze(['main', 'beta', 'dev']);
 let bound = false;
@@ -13,12 +11,9 @@ let boundCheckButton = null;
 let boundVersionTabs = null;
 let versionTab = 'main';
 let loadInFlight = null;
+let loadSerial = 0;
 let switching = false;
 let listView = null;
-
-function getClientSource() {
-    return String(globalThis.NyaitterClientConfig?.clientNap || '').trim().toLowerCase();
-}
 
 function serviceWorkerApiAvailable() {
     return typeof navigator !== 'undefined' && 'serviceWorker' in navigator && !!navigator.serviceWorker;
@@ -52,25 +47,6 @@ function formatDate(value) {
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) return '';
     return `${date.getFullYear()}/${date.getMonth() + 1}/${date.getDate()}`;
-}
-
-function normalizeVersions(data) {
-    const list = Array.isArray(data?.versions) ? data.versions : [];
-    return list.filter((entry) => entry
-        && typeof entry.commit === 'string' && GIT_COMMIT_PATTERN.test(entry.commit)
-        && typeof entry.date === 'string'
-        && typeof entry.branch === 'string'
-        && typeof entry.message === 'string'
-        && typeof entry.dist === 'string'
-        && (entry.branches === undefined
-            || (Array.isArray(entry.branches) && entry.branches.every((branch) => typeof branch === 'string'))));
-}
-
-async function fetchVersions({ fresh = false, signal } = {}) {
-    const url = fresh ? `${VERSIONS_PATH}?t=${Date.now()}` : VERSIONS_PATH;
-    const response = await fetch(url, { cache: fresh ? 'no-store' : 'no-cache', signal });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    return normalizeVersions(await response.json());
 }
 
 function buildVersionRow({ entry, latest, current, disabled, onSelect }) {
@@ -137,6 +113,7 @@ async function switchToVersion(entry) {
     list?.querySelectorAll('button').forEach((button) => { button.disabled = true; });
     try {
         setStatus('');
+        await resolveGitVersion(entry);
         await requestPersistentStorage();
         await selectManualVersion(entry.commit);
         syncAlwaysLatestToggle();
@@ -244,32 +221,36 @@ function fillVersionList() {
     }
 }
 
-async function runLoad(list, { announce = false } = {}) {
+async function runLoad(list, branch, serial, { announce = false } = {}) {
     listView = null;
     if (announce) setStatus('');
     if (!getClientSource()) {
         showListMessage(list, 'settings.client.no_source');
         return;
     }
-    const signal = AbortSignal.timeout(VERSION_LIST_TIMEOUT_MS);
     showListMessage(list, 'settings.client.checking', true);
     let entries = [];
     try {
-        entries = await fetchVersions({ fresh: announce, signal });
+        entries = await fetchGitVersions(branch, { fresh: announce });
     } catch (_) {
+        if (serial !== loadSerial || versionTab !== branch || !list.isConnected) return;
         showListMessage(list, 'settings.client.offline');
         return;
     }
-    if (!list.isConnected) return;
+    if (!list.isConnected || serial !== loadSerial || versionTab !== branch) return;
     if (!entries.length) {
-        showListMessage(list, 'settings.client.empty');
+        showListMessage(list, branch === 'main' ? 'settings.client.empty' : 'settings.client.branch_empty');
         return;
     }
     const supported = await isClientUpdateSupported();
     const recorded = await readVersionRecord().catch(() => '');
     const dist = runningDist();
-    const currentEntry = entries.find(entry => entry.dist === dist && entry.commit === recorded)
-        || entries.find(entry => entry.dist === dist) || null;
+    let currentEntry = recorded ? entries.find(entry => entry.commit === recorded) : null;
+    if (!recorded && branch === 'main' && entries[0]) {
+        const candidate = await resolveGitVersion(entries[0]).catch(() => null);
+        if (candidate?.dist === dist) currentEntry = entries[0];
+    }
+    if (!list.isConnected || serial !== loadSerial || versionTab !== branch) return;
     listView = {
         list,
         entries,
@@ -287,7 +268,7 @@ async function runLoad(list, { announce = false } = {}) {
         list.addEventListener('scroll', fillVersionList, { passive: true });
     }
     fillVersionList();
-    if (supported && readAlwaysLatest()) void checkForLatest(entries);
+    if (supported && readAlwaysLatest() && readAlwaysLatestBranch() === branch) void checkForLatest(entries);
     if (!supported) {
         setStatus(t('settings.client.unsupported'));
     } else if (announce) {
@@ -298,11 +279,12 @@ async function runLoad(list, { announce = false } = {}) {
 function loadClientVersionList(options) {
     const list = document.getElementById('settings-client-versions');
     if (!list) return;
-    if (loadInFlight?.list === list) return loadInFlight.promise;
-    const promise = runLoad(list, options).finally(() => {
+    const branch = versionTab;
+    if (loadInFlight?.list === list && loadInFlight.branch === branch) return loadInFlight.promise;
+    const promise = runLoad(list, branch, ++loadSerial, options).finally(() => {
         if (loadInFlight?.promise === promise) loadInFlight = null;
     });
-    loadInFlight = { list, promise };
+    loadInFlight = { list, branch, promise };
     return promise;
 }
 
@@ -348,7 +330,7 @@ export function bindClientSettings() {
             versionTab = button.dataset.clientVersionTab;
             syncVersionTabButtons();
             syncAlwaysLatestToggle();
-            refreshVersionList();
+            void loadClientVersionList();
         });
     }
     const checkButton = document.getElementById('settings-client-check');
@@ -373,9 +355,15 @@ export function bindClientSettings() {
                     await checkForLatest(undefined, {explicit:true});
                 } else {
                     writeAlwaysLatest(false);
-                    const current = listView?.currentEntry || (await fetchVersions({fresh:true})).find(entry => entry.dist === runningDist());
-                    if (!current) throw new Error('Current version unavailable');
-                    await selectManualVersion(current.commit);
+                    const recorded = await readVersionRecord();
+                    if (GIT_COMMIT_PATTERN.test(recorded)) {
+                        await selectManualVersion(recorded);
+                    } else {
+                        const [head] = await fetchGitVersions('main', {fresh:true});
+                        const current = await resolveGitVersion(head);
+                        if (current.dist !== runningDist()) throw new Error('Current version unavailable');
+                        await selectManualVersion(current.commit);
+                    }
                 }
             } catch {
                 writeAlwaysLatest(previousEnabled);

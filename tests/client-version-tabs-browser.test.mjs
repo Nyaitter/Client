@@ -32,12 +32,25 @@ async function openClient(t, versions) {
     page.setDefaultTimeout(8_000);
     const viewer = { id: 17, name: 'テストユーザー', handle_id: 'fixture', settings: {} };
     const saves = [];
+    const requests = [];
     await page.route('**/*', async route => {
         const request = route.request();
         const url = new URL(request.url());
+        if (url.origin === 'https://api.github.com') {
+            const branch=url.searchParams.get('sha');
+            requests.push(branch);
+            return route.fulfill({json:versions.filter(v=>(v.branches||[v.branch]).includes(branch)).map(v=>({sha:v.commit,commit:{committer:{date:v.date},message:v.message}})),headers:{'Access-Control-Allow-Origin':'*','Cache-Control':'no-store'}});
+        }
+        if(url.origin==='https://cdn.nyaitter.jp'){
+            const version=versions.find(v=>url.pathname.includes(v.commit));
+            const headers={'Access-Control-Allow-Origin':'*','Cache-Control':'no-store'};
+            if(!version)return route.fulfill({status:404,headers});
+            if(url.pathname.endsWith('/manifest.json'))return route.fulfill({json:{client_nap:'fixture/client',api_url:'/fixture-api'},headers});
+            return route.fulfill({body:'<script id="boot-module" src="./'+version.dist+'/startup.js"></script>',contentType:'text/html',headers});
+        }
         if (url.origin !== origin) return route.abort();
         const path = url.pathname;
-        if (path === '/client-versions.json') return route.fulfill({ json: { versions } });
+        if (path === '/client-versions.json') throw new Error('Unexpected static catalogue request');
         if (path.startsWith('/fixture-api/')) {
             let json = {};
             if (path === '/fixture-api/status') json = { client_limits: {}, client_config: {} };
@@ -64,7 +77,7 @@ async function openClient(t, versions) {
     });
     await page.goto(origin + '/#settings/client');
     await page.locator('#settings-client-versions .settings-client-version-row').first().waitFor();
-    return { page, saves };
+    return { page, saves, requests };
 }
 
 const rowMessages = async page => page.locator('#settings-client-versions .settings-client-version-description')
@@ -74,23 +87,27 @@ const latestMessages = async page => page.locator('#settings-client-versions .se
 
 test('Client settings shows main, beta and dev tabs and filters versions by branch', { skip: !deps }, async t => {
     const versions = [mainCurrent, betaLatest, betaOlder, devLatest, mainOlder];
-    const { page } = await openClient(t, versions);
+    const { page, requests } = await openClient(t, versions);
     const tabs = page.locator('.settings-client-tabs [data-client-version-tab]');
     assert.deepEqual(await tabs.evaluateAll(nodes => nodes.map(node => node.dataset.clientVersionTab)), ['main', 'beta', 'dev']);
     assert.deepEqual(await tabs.evaluateAll(nodes => nodes.map(node => node.textContent)), ['main', 'beta', 'dev']);
     assert.equal(await page.locator('.settings-client-tabs [data-client-version-tab="all"]').count(), 0);
     assert.equal(await page.locator('[data-client-version-tab="main"]').getAttribute('aria-selected'), 'true');
     assert.deepEqual(await rowMessages(page), ['main の現在版', 'main の前の版']);
+    assert.deepEqual([...new Set(requests)],['main']);
     assert.deepEqual(await latestMessages(page), ['main の現在版']);
 
     await page.locator('[data-client-version-tab="beta"]').click();
     assert.equal(await page.locator('[data-client-version-tab="beta"]').getAttribute('aria-selected'), 'true');
     assert.equal(await page.locator('[data-client-version-tab="main"]').getAttribute('aria-selected'), 'false');
+    await page.getByText('beta の最新版',{exact:true}).waitFor();
     assert.deepEqual(await rowMessages(page), ['beta の最新版', 'beta の前の版', 'main の前の版']);
     assert.deepEqual(await latestMessages(page), ['beta の最新版']);
 
     await page.locator('[data-client-version-tab="dev"]').click();
+    await page.getByText('dev の最新版',{exact:true}).waitFor();
     assert.deepEqual(await rowMessages(page), ['dev の最新版']);
+    assert.deepEqual([...new Set(requests)],['main','beta','dev']);
     assert.deepEqual(await latestMessages(page), ['dev の最新版']);
 });
 
@@ -98,6 +115,7 @@ test('Always-latest toggle follows the branch of the active tab', { skip: !deps 
     const versions = [mainCurrent, betaLatest, betaOlder, devLatest, mainOlder];
     const { page } = await openClient(t, versions);
     const toggle = page.locator('#settings-client-always-latest');
+    await page.evaluate(()=>{const draft=document.createElement('textarea');draft.value='Unsent fixture draft';draft.hidden=true;document.body.append(draft);});
     const state = () => page.evaluate(() => ({
         enabled: localStorage.getItem('nyaitter-always-latest'),
         branch: localStorage.getItem('nyaitter-always-latest-branch'),
@@ -128,9 +146,12 @@ test('Branches without versions show the branch empty state and legacy main entr
     const { page } = await openClient(t, legacy);
     assert.deepEqual(await rowMessages(page), ['main の現在版', 'main の前の版']);
     await page.locator('[data-client-version-tab="beta"]').click();
+    await page.getByText('このブランチには表示できるバージョンがありません。',{exact:true}).waitFor();
     assert.equal(await page.locator('#settings-client-versions').innerText(), 'このブランチには表示できるバージョンがありません。');
     await page.locator('[data-client-version-tab="dev"]').click();
+    await page.getByText('このブランチには表示できるバージョンがありません。',{exact:true}).waitFor();
     assert.equal(await page.locator('#settings-client-versions').innerText(), 'このブランチには表示できるバージョンがありません。');
     await page.locator('[data-client-version-tab="main"]').click();
+    await page.getByText('main の現在版',{exact:true}).waitFor();
     assert.deepEqual(await rowMessages(page), ['main の現在版', 'main の前の版']);
 });
