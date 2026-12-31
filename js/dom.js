@@ -14,7 +14,6 @@ export const DOM = {
     pageHeader: document.getElementById('page-header'),
     pageHeaderMain: document.getElementById('page-header-main'),
     screens: document.querySelectorAll('.screen'),
-    postFormContainer: document.querySelector('.post-form-container'),
     postModal: document.getElementById('post-modal'),
     editPostModal: document.getElementById('edit-post-modal'),
     editPostModalContent: document.getElementById('edit-post-modal-content'),

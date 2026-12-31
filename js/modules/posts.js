@@ -1520,10 +1520,6 @@ export function attachPostFormListeners(container, onPostSuccess = null) {
     return () => ready.then((ensure) => (ensure ? ensure() : undefined));
 }
 
-export function syncPostFormDestinationWithTimeline(...args) {
-    return composerCall('syncPostFormDestinationWithTimeline', args);
-}
-
 export function setPostingGroup(...args) {
     return composerCall('setPostingGroup', args);
 }
@@ -1564,6 +1560,10 @@ export function closePostModal() {
 // 先に読み込んでから開く。
 export function openDockComposer(options = {}) {
     return loadPostModal().then((module) => module.openDockComposer(options));
+}
+
+export function expandDockComposer() {
+    return loadPostModal.current?.expandDockComposer() ?? false;
 }
 
 export function closeDockComposer() {

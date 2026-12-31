@@ -1,3 +1,4 @@
+import { openNewPostComposer } from './support/client-harness.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
@@ -110,7 +111,7 @@ test('late URL cards reveal the clamp toggle instead of staying clipped silently
 });
 
 async function openComposerWithCards(page) {
-    const editor = page.locator('#main-screen #post-content');
+    const editor = (await openNewPostComposer(page)).locator('#post-content');
     await editor.waitFor();
     await editor.click();
     await editor.and(page.locator('[contenteditable="true"]')).waitFor();
@@ -155,7 +156,7 @@ test('swiping across an editor URL card does not open attach settings, tapping d
     assert.equal(await card.evaluate(el => getComputedStyle(el).touchAction), 'none');
     await page.evaluate(() => {
         window.__urlCardActions = 0;
-        document.querySelector('#main-screen #post-content').addEventListener('nyaitter-attach-action', () => { window.__urlCardActions += 1; });
+        document.querySelector('#post-modal #post-content').addEventListener('nyaitter-attach-action', () => { window.__urlCardActions += 1; });
     });
     const box = await card.boundingBox();
     const cx = box.x + box.width / 2;
@@ -212,7 +213,7 @@ test('long-pressing an editor URL card holds it and can move it', async t => {
 
     await page.evaluate(() => {
         window.__urlCardDrag = 0;
-        document.querySelector('#main-screen #post-content').addEventListener('nyaitter-attach-dragstart', () => { window.__urlCardDrag += 1; });
+        document.querySelector('#post-modal #post-content').addEventListener('nyaitter-attach-dragstart', () => { window.__urlCardDrag += 1; });
     });
     await page.mouse.move(points.cx, points.cy);
     await page.mouse.down();

@@ -51,7 +51,9 @@ export function positionElementRelativeToAnchor(
     if (!element || !anchor) return;
 
     const inTopLayer = element.showPopover && element.matches(':popover-open');
-    const viewport = inTopLayer ? window.visualViewport : null;
+    const inFullComposer = useFixed && element.closest('#post-modal')
+        && window.matchMedia('(max-width: 544px)').matches;
+    const viewport = inTopLayer || inFullComposer ? window.visualViewport : null;
     const viewportWidth = viewport?.width || window.innerWidth || document.documentElement.clientWidth || 360;
     const viewportHeight = viewport?.height || window.innerHeight || document.documentElement.clientHeight || 640;
     const viewportLeft = viewport?.offsetLeft ?? 0;

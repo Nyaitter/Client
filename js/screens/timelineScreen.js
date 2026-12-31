@@ -26,9 +26,6 @@ import {
 } from '../modules/cache.js';
 import { setRealtimeTimelineStream } from '../modules/realtimeClient.js';
 import {
-    createPostFormHTML,
-    attachPostFormListeners,
-    syncPostFormDestinationWithTimeline,
     renderPost,
     finalizePostSizes,
     filterBlockedPosts,
@@ -268,9 +265,7 @@ function setTimelineOffline(offline) {
     const status = document.getElementById('timeline-offline-status');
     status.hidden = !offline;
     status.textContent = offline ? t('timeline.offline') : '';
-    const submit = DOM.postFormContainer.querySelector('#post-submit-button');
     if (offline) {
-        submit?.setAttribute('aria-disabled', 'true');
         const retry = document.createElement('button');
         retry.type = 'button';
         retry.className = 'nui-button-text';
@@ -283,8 +278,6 @@ function setTimelineOffline(offline) {
             }
         });
         status.append(' ', retry);
-    } else {
-        submit?.removeAttribute('aria-disabled');
     }
 }
 
@@ -356,7 +349,6 @@ export async function switchTimelineTab(
             .find((button) => button.dataset.tab === tab)
             ?.textContent?.trim()
         : '';
-    if (getCurrentUser()) syncPostFormDestinationWithTimeline(DOM.postFormContainer, groupId, collectionName);
     clearRealtimeTimelineUpdate(tab);
 
     if (getPostLoadObserver()) getPostLoadObserver().disconnect();
@@ -576,21 +568,6 @@ export async function showMainScreen(showScreenFn) {
             const initialTab = isTabValid(restoredTab) ? restoredTab : (renderedTabs.find(isTabValid) || 'foryou');
             setCurrentTimelineTab(initialTab);
         }
-    }
-
-    const composer = DOM.postFormContainer;
-    const composerViewer = getCurrentUser()?.id;
-    if (composerViewer) {
-        // 画面を離れて戻っても、送信中の同じ投稿欄には新しい下書きを重ねない。
-        const sending = composer.querySelector('.post-form[aria-busy="true"]');
-        if (!sending || composer.dataset.viewerId !== String(composerViewer)) {
-            composer.innerHTML = createPostFormHTML(false);
-            composer.dataset.viewerId = String(composerViewer);
-            attachPostFormListeners(composer);
-        }
-    } else {
-        composer.innerHTML = '';
-        delete composer.dataset.viewerId;
     }
 
     if (!screenSignal?.aborted) {

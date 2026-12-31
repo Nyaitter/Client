@@ -32,7 +32,6 @@ import {
     isFileKeyInPostDrafts,
     openAttachSettings,
     openCreatePollModal,
-    scheduleComposerDraftSave,
 } from './composer.js';
 import { deleteFilesViaEdgeFunction, uploadFileViaEdgeFunction } from './posts.js';
 
@@ -90,7 +89,6 @@ export function renderPollAttachmentPreviews(container) {
     setupComposerTrayDrag(container, previewContainer);
     const editor = container.querySelector('#post-content');
     if (editor) syncAttachTray(container, editor);
-    scheduleComposerDraftSave(container);
 }
 
 export function setupComposerAttach(container, editor) {
@@ -125,9 +123,9 @@ export function setupComposerAttach(container, editor) {
     };
     setMarkdownEditorAttachDropHandler(editor, dropInsert);
     editor.addEventListener('input', () => syncAttachTray(container, editor));
-    editor.addEventListener('nyaitter-attach-dragstart', () => {
+    editor.addEventListener('nyaitter-attach-dragstart', (event) => {
         closeAttachSettings();
-        markAttachTrayDropTarget(container);
+        if (event.detail?.id) markAttachTrayDropTarget(container);
     });
     editor.addEventListener('nyaitter-attach-dragout', (event) => {
         // 本文の外へ持ち出したアタッチメントは、トレイの上で離したら本文から外す。
@@ -708,5 +706,4 @@ export function renderSelectedFilePreviews(container) {
 
     renderPollAttachmentPreviews(container);
     syncTray();
-    scheduleComposerDraftSave(container);
 }

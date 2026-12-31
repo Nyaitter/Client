@@ -8,10 +8,11 @@ import { getCachedUser } from './cache.js';
 import { getEmoji } from './format.js';
 import { renderNyarkDown } from './nyarkdown.js';
 import { trackModalOpen, trackModalClose } from './modalHistory.js';
+import { setModalTransitionOrigin } from './modalAnimate.js';
 import { setUserAvatarSource } from '../utils/userAvatar.js';
 import { escapeHTML, showLoginGuidance } from '../utils/helpers.js';
 import { positionElementRelativeToAnchor } from '../utils/anchorPosition.js';
-import { attachDockKeyboardInset, detachDockKeyboardInset } from './dockKeyboard.js';
+import { attachDockKeyboardInset, detachDockKeyboardInset, observeComposerViewport } from './dockKeyboard.js';
 import '../iconsExtra.js';
 
 import {
@@ -29,6 +30,7 @@ import { autoResizeMarkdownEditor } from './markdownEditorShim.js';
 import { createPostFormHTML } from './posts.js';
 
 let postModalReturnFocus = null;
+let postViewportController = null;
 
 // 下部メニューを広げて使う投稿エディタの状態。
 let dockComposerOpen = false;
@@ -156,10 +158,11 @@ export function openDockComposer(options = {}) {
         container.innerHTML = createPostFormHTML(true, { draftScope: 'dock' });
         container.querySelector('#reply-info')?.classList.add('hidden');
         const ensureMarkdownEditor = attachPostFormListeners(container, () => {
-            dockComposerRequestClose?.();
+            if (!container.closest('#post-modal')) dockComposerRequestClose?.();
         });
         container.querySelector('.modal-close-btn')?.addEventListener('click', () => {
-            dockComposerRequestClose?.();
+            if (container.closest('#post-modal')) closePostModal();
+            else dockComposerRequestClose?.();
         });
         dockComposerRequestClose = typeof options.requestClose === 'function' ? options.requestClose : null;
         dockComposerOpen = true;
@@ -192,7 +195,7 @@ export function openDockComposer(options = {}) {
     }
 }
 
-export function closeDockComposer() {
+function releaseDockComposer() {
     if (!dockComposerOpen) return;
     dockComposerOpen = false;
     dockComposerRequestClose = null;
@@ -200,14 +203,15 @@ export function closeDockComposer() {
     dockComposerFocusToken += 1;
     document.removeEventListener('keydown', handleDockComposerKeydown);
     document.removeEventListener('nyaitter:dock-composer-closing', handleDockComposerClosing);
-    // 閉じるときは、どこへもフォーカスを戻さない。投稿しない操作で
-    // 入力欄へ戻すと、閉じたとたんキーボードが出てしまう。
-    const active = document.activeElement;
-    if (active instanceof HTMLElement && typeof active.blur === 'function') {
-        active.blur();
-    }
     detachDockKeyboardInset();
     detachDockScrollGuard();
+}
+
+export function closeDockComposer() {
+    if (!dockComposerOpen) return;
+    releaseDockComposer();
+    const active = document.activeElement;
+    if (active instanceof HTMLElement) active.blur();
     const host = document.querySelector('#left-nav > .modern-dock-composer');
     const container = host?.querySelector('.post-form-container-modal');
     closePostOptions(container);
@@ -216,6 +220,46 @@ export function closeDockComposer() {
     host?.remove();
     setReplyingTo(null);
     setQuotingPost(null);
+}
+
+export function expandDockComposer() {
+    const postModal = DOM.postModal;
+    const host = document.querySelector('#left-nav > .modern-dock-composer');
+    const container = host?.querySelector('.post-form-container-modal');
+    const previous = postModal?.querySelector('.post-form-container-modal');
+    if (!dockComposerOpen || !previous || !postModal.classList.contains('hidden')
+        || !container?.querySelector('.post-form') || container.querySelector('[aria-busy="true"]')) return false;
+    const editor = container.querySelector('#post-content');
+    const focused = document.activeElement === editor;
+    const nativeSelection = focused && editor instanceof HTMLTextAreaElement
+        ? [editor.selectionStart, editor.selectionEnd, editor.selectionDirection] : null;
+    const selection = window.getSelection();
+    const range = focused && selection?.rangeCount && editor.contains(selection.anchorNode)
+        ? selection.getRangeAt(0).cloneRange() : null;
+    closePostOptions(container);
+    closeComposerDrafts(container);
+    setModalTransitionOrigin(postModal, host.closest('#left-nav'));
+    releaseDockComposer();
+    previous.replaceWith(container);
+    host.remove();
+    container.inert = false;
+    const menu = container.querySelector('.post-drafts-menu');
+    if (menu) {
+        menu.id = 'modal-post-drafts';
+        menu.dataset.draftScope = 'modal';
+        container.querySelector('#post-submit-button')?.setAttribute('aria-controls', menu.id);
+    }
+    postModalReturnFocus = document.querySelector('#left-nav .nav-item.active');
+    showPostModal(postModal, container);
+    if (editor && focused) {
+        editor.focus({ preventScroll: true });
+        if (nativeSelection) editor.setSelectionRange(...nativeSelection);
+        else if (range) {
+            selection.removeAllRanges();
+            selection.addRange(range);
+        }
+    }
+    return true;
 }
 
 /* モーダル表示中は背面（タイムライン）をスクロールさせないためのロック。
@@ -309,6 +353,26 @@ function renderQuotingPostPreview(container, quotingPost) {
     previewContainer.replaceChildren(nestedPost);
 }
 
+function showPostModal(postModal, container) {
+    lockPostModalScroll();
+    postModal.classList.remove('hidden');
+    postViewportController?.abort();
+    postViewportController = new AbortController();
+    observeComposerViewport(postModal, postViewportController.signal);
+    const wrapper = container.querySelector('.markdown-textarea-editor');
+    wrapper?.addEventListener('click', (event) => {
+        if (event.target === wrapper && window.matchMedia('(max-width: 544px)').matches) {
+            wrapper.querySelector('#post-content')?.focus();
+        }
+    }, { signal: postViewportController.signal });
+    trackModalOpen('post', closePostModal);
+    document.addEventListener('keydown', handlePostModalKeydown);
+    postModal.onclick = event => {
+        if (event.target === postModal && !closeComposerDrafts(container)) closePostModal();
+    };
+    updatePostToolsOverflow(container);
+}
+
 export function openPostModal(replyTo = null, quotingPost = null, { initialContent = '' } = {}) {
     const postModal = DOM.postModal;
     const modalFormContainer = postModal?.querySelector('.post-form-container-modal');
@@ -365,14 +429,7 @@ export function openPostModal(replyTo = null, quotingPost = null, { initialConte
     }
 
     modalFormContainer.querySelector('.modal-close-btn')?.addEventListener('click', closePostModal);
-    lockPostModalScroll();
-    postModal.classList.remove('hidden');
-    trackModalOpen('post', closePostModal);
-    document.addEventListener('keydown', handlePostModalKeydown);
-    postModal.onclick = event => {
-        if (event.target === postModal && !closeComposerDrafts(modalFormContainer)) closePostModal();
-    };
-    updatePostToolsOverflow(modalFormContainer);
+    showPostModal(postModal, modalFormContainer);
     const editorReady = ensureMarkdownEditor ? ensureMarkdownEditor() : Promise.resolve();
     void editorReady.catch(() => null).then(() => {
         if (postModal.classList.contains('hidden') || !form?.isConnected) return;
@@ -394,7 +451,15 @@ export function openPostModal(replyTo = null, quotingPost = null, { initialConte
 export function closePostModal() {
     const postModal = DOM.postModal;
     if (!postModal || postModal.classList.contains('hidden')) return;
+    const viewportHeight = postModal.style.getPropertyValue('--composer-viewport-height');
+    const viewportTop = postModal.style.getPropertyValue('--composer-viewport-top');
     postModal.classList.add('hidden');
+    postViewportController?.abort();
+    postViewportController = null;
+    if (viewportHeight) {
+        postModal.style.setProperty('--composer-viewport-height', viewportHeight);
+        postModal.style.setProperty('--composer-viewport-top', viewportTop);
+    }
     const container = postModal.querySelector('.post-form-container-modal');
     if (container) {
         container.inert = true;

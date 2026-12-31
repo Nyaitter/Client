@@ -15,7 +15,7 @@ const ids = new Set(('app-root main-content page-header page-header-main content
 const classes = new Set(('screen hidden active is-visible screen-enter screen-leave post post-content post-actions ' +
     'nav-item nav-active-indicator nav-item-post mobile-sidebar-panel mobile-sidebar-menu home-header-logo ' +
     'user-icon dialog modal-overlay modal-content dm-list-item dm-conversation-view dm-message-form dm-message ' +
-    'dm-list-item-link timeline-tabs tab-button modern-dock-composer post-form-container nui-button nui-card ' +
+    'dm-list-item-link timeline-tabs tab-button modern-dock-composer post-form nui-button nui-card ' +
     'settings-group-panel nui-section error-message spinner').split(' '));
 const maskTags = new Set(['input', 'textarea', 'select', 'img', 'video', 'audio', 'canvas', 'iframe', 'svg', 'object', 'embed']);
 const navIcons = ['home', 'explore', 'dm', 'notifications', 'settings', 'likes', 'stars', 'profile', 'groups'];

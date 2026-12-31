@@ -348,7 +348,6 @@ export function renderPostGroupMenu(container, groups) {
     menu.innerHTML = `${nyaitterItem}${groupItems || `<p class="post-group-menu-empty">${t('post.no_groups_joined')}</p>`}`;
     menu.querySelectorAll('[data-group-id]').forEach((item) => item.addEventListener('click', async () => {
         try {
-            container._timelinePostingDestinationVersion = Number(container._timelinePostingDestinationVersion || 0) + 1;
             const groupId = item.dataset.groupId;
             if (groupId) await applyPostGroupSelection(container, groupId);
             else setPostingGroup(container, null);

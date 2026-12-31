@@ -12,6 +12,7 @@ let originAt = 0;
 
 const overlayState = new WeakMap();
 const overlayOrigin = new WeakMap();
+const transitionOrigins = new WeakMap();
 const activeAnimations = new WeakMap();
 
 function prefersReducedMotion() {
@@ -31,6 +32,15 @@ function readRadius(element) {
     if (!Number.isFinite(parsed) || size <= 0) return 0;
     const value = raw.endsWith('%') ? (parsed / 100) * size : parsed;
     return Math.max(0, Math.min(value, size / 2));
+}
+
+export function setModalTransitionOrigin(overlay, element) {
+    if (!overlay || !element || !enabled || prefersReducedMotion()) return;
+    const rect = element.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    transitionOrigins.set(overlay, {
+        left: rect.left, top: rect.top, width: rect.width, height: rect.height, radius: readRadius(element),
+    });
 }
 
 function recordOriginFromElement(element) {
@@ -193,7 +203,9 @@ function animateOpen(overlay, content) {
     if (state.opened || state.closing || activeAnimations.has(content)) return;
     const target = content.getBoundingClientRect();
     if (!(target.width > 0 && target.height > 0)) return;
-    const origin = takeOrigin() || centerOrigin(target);
+    const transitionOrigin = transitionOrigins.get(overlay);
+    transitionOrigins.delete(overlay);
+    const origin = transitionOrigin || takeOrigin() || centerOrigin(target);
     overlayOrigin.set(overlay, origin);
     state.opened = true;
     overlayState.set(overlay, state);
@@ -201,7 +213,7 @@ function animateOpen(overlay, content) {
     const flip = flipRects(origin, target);
     playModalMotion(
         content,
-        { ...flip, tx: flip.dx, ty: flip.dy, opacity: 0.35, visualRadius: origin.radius },
+        { ...flip, tx: flip.dx, ty: flip.dy, opacity: transitionOrigin ? 1 : 0.35, visualRadius: origin.radius },
         { tx: 0, ty: 0, sx: 1, sy: 1, opacity: 1, visualRadius: readRadius(content) },
         () => overlay.classList.remove('modal-animate-enter'),
     );

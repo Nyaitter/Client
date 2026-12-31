@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { openClient } from './support/client-harness.mjs';
+import { openClient, openNewPostComposer } from './support/client-harness.mjs';
 
 const URL_CARD = 'https://example.com/article';
 const TABLE = '| 見出しA | 見出しB |\n| --- | --- |\n| セル1 | セル2 |';
@@ -18,7 +18,7 @@ async function openEditor(t, { mobile = true } = {}) {
     t.after(client.close);
     const { page, context } = client;
     await page.locator('#timeline > .post').first().waitFor();
-    const editor = page.locator('#main-screen #post-content');
+    const editor = (await openNewPostComposer(page)).locator('#post-content');
     await editor.waitFor();
     await editor.focus();
     await editor.and(page.locator('[contenteditable="true"]')).waitFor();
@@ -136,6 +136,7 @@ test('URLカードは長押しドラッグで本文中の位置を移動でき�
         return block.compareDocumentPosition(anchor) & Node.DOCUMENT_POSITION_FOLLOWING ? 'block-first' : 'link-first';
     });
     assert.equal(order, 'block-first');
+    assert.equal(await editor.locator('a').first().textContent(), URL_CARD);
     assert.deepEqual(errors, []);
 });
 
@@ -274,7 +275,7 @@ test('通常テキストの選択とURLカードのタップ操作はそのま�
     await page.waitForTimeout(100);
     const paragraphStyle = await editor.locator('p').first().evaluate((element) => getComputedStyle(element).userSelect);
     assert.equal(paragraphStyle, 'text');
-    assert.equal(await syntheticSelectStart(page, '#main-screen #post-content p'), false);
+    assert.equal(await syntheticSelectStart(page, '#post-modal #post-content p'), false);
     const selected = await editor.evaluate((element) => {
         const text = element.querySelector('p').firstChild;
         const range = document.createRange();

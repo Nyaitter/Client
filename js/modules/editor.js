@@ -640,6 +640,15 @@ export function getMarkdownEditorValue(editor) {
     return '';
 }
 
+function getEditorSourceOffset(editor, container, offset) {
+    const direct = getDirectEditorSourceOffset(editor, container, offset);
+    if (direct !== null) return direct;
+    const range = document.createRange();
+    range.selectNodeContents(editor);
+    range.setEnd(container, offset);
+    return serializeDirectEditorRange(editor, range).length;
+}
+
 function getContentEditableSelection(editor) {
     const selection = window.getSelection?.();
     if (!selection || selection.rangeCount === 0 || !editor.contains(selection.anchorNode)) {
@@ -647,32 +656,9 @@ function getContentEditableSelection(editor) {
         return { start: length, end: length, direction: 'none' };
     }
     const range = selection.getRangeAt(0);
-    const directStart = getDirectEditorSourceOffset(
-        editor,
-        range.startContainer,
-        range.startOffset,
-    );
-    const directEnd = getDirectEditorSourceOffset(
-        editor,
-        range.endContainer,
-        range.endOffset,
-    );
-    if (directStart !== null && directEnd !== null) {
-        return {
-            start: directStart,
-            end: directEnd,
-            direction: 'none',
-        };
-    }
-    const startRange = document.createRange();
-    startRange.selectNodeContents(editor);
-    startRange.setEnd(range.startContainer, range.startOffset);
-    const endRange = document.createRange();
-    endRange.selectNodeContents(editor);
-    endRange.setEnd(range.endContainer, range.endOffset);
     return {
-        start: serializeDirectEditorRange(editor, startRange).length,
-        end: serializeDirectEditorRange(editor, endRange).length,
+        start: getEditorSourceOffset(editor, range.startContainer, range.startOffset),
+        end: getEditorSourceOffset(editor, range.endContainer, range.endOffset),
         direction: 'none',
     };
 }
@@ -937,6 +923,31 @@ function setupTextareaAttachDrop(editor) {
     ensureTextareaAttachMirrorSweep();
 }
 
+function attachmentDropRange(editor, clientX, clientY) {
+    const range = document.caretRangeFromPoint?.(clientX, clientY);
+    if (!range || !editor.contains(range.startContainer)) return null;
+    const element = range.startContainer instanceof Element ? range.startContainer : range.startContainer.parentElement;
+    const link = element?.closest('a[href]');
+    if (link && editor.contains(link)) {
+        const prefix = document.createRange();
+        prefix.selectNodeContents(link);
+        prefix.setEnd(range.startContainer, range.startOffset);
+        const before = prefix.toString().length <= link.textContent.length / 2;
+        const walker = document.createTreeWalker(link, NodeFilter.SHOW_TEXT);
+        let text = walker.nextNode();
+        if (text) {
+            if (!before) {
+                let next;
+                while ((next = walker.nextNode())) text = next;
+            }
+            range.setStart(text, before ? 0 : text.length);
+        } else if (before) range.setStartBefore(link);
+        else range.setStartAfter(link);
+        range.collapse(true);
+    }
+    return range;
+}
+
 // ポインタ操作によるドラッグでも、HTML5 ドラッグと同じ落下位置合わせを使うための受け口。
 export function previewMarkdownAttachDrop(editor, clientX, clientY) {
     if (!(editor instanceof HTMLElement)) return false;
@@ -946,7 +957,7 @@ export function previewMarkdownAttachDrop(editor, clientX, clientY) {
         api.ensureMirror();
         return api.offsetFromPoint({ clientX, clientY }) !== null;
     }
-    const range = document.caretRangeFromPoint?.(clientX, clientY);
+    const range = attachmentDropRange(editor, clientX, clientY);
     if (!range || !editor.contains(range.startContainer)) {
         hideAttachDropIndicator();
         return false;
@@ -974,7 +985,7 @@ export function commitMarkdownAttachDrop(editor, clientX, clientY) {
         handler({ clientX, clientY });
         return true;
     }
-    const range = document.caretRangeFromPoint?.(clientX, clientY);
+    const range = attachmentDropRange(editor, clientX, clientY);
     hideAttachDropIndicator();
     if (!range || !editor.contains(range.startContainer)) return false;
     editor.focus();
@@ -1056,7 +1067,7 @@ function moveUrlAttachBlockSource(editor, block, source, range) {
 
 function relocateAttachSource(editor, range, sourceText, removeStart, removeEnd) {
     const value = getMarkdownEditorValue(editor);
-    const targetOffset = getDirectEditorSourceOffset(editor, range.startContainer, range.startOffset);
+    const targetOffset = getEditorSourceOffset(editor, range.startContainer, range.startOffset);
     if (targetOffset === null || targetOffset === undefined) return false;
     // 要素が単独の行にある場合は、行ごと取り除いて空行を残さない。
     const lineStart = value.lastIndexOf('\n', removeStart - 1) + 1;
@@ -1097,7 +1108,7 @@ function handleAttachBlockDragMove(event) {
     event.preventDefault();
     state.clientX = event.clientX;
     state.clientY = event.clientY;
-    const range = document.caretRangeFromPoint?.(event.clientX, event.clientY);
+    const range = attachmentDropRange(state.editor, event.clientX, event.clientY);
     if (range && state.editor.contains(range.startContainer)) {
         state.range = range;
         state.inside = true;
@@ -3163,7 +3174,7 @@ export function attachMarkdownContentEditor(editor) {
                 if (!event.dataTransfer?.types?.includes(MARKDOWN_ATTACH_DND_TYPE)) return;
                 event.preventDefault();
                 event.dataTransfer.dropEffect = 'copy';
-                const range = document.caretRangeFromPoint?.(event.clientX, event.clientY);
+                const range = attachmentDropRange(editor, event.clientX, event.clientY);
                 if (range && editor.contains(range.startContainer)) {
                     const selection = window.getSelection?.();
                     selection?.removeAllRanges();
@@ -3182,7 +3193,7 @@ export function attachMarkdownContentEditor(editor) {
                 event.preventDefault();
                 // フォーカスで選択位置が失われないよう、落下位置を取り直してから挿入する。
                 editor.focus();
-                const range = document.caretRangeFromPoint?.(event.clientX, event.clientY);
+                const range = attachmentDropRange(editor, event.clientX, event.clientY);
                 if (range && editor.contains(range.startContainer)) {
                     const selection = window.getSelection?.();
                     selection?.removeAllRanges();

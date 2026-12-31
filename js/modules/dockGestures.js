@@ -2,6 +2,7 @@
 //   左スワイプ: 診断ファイルを保存
 //   上スワイプ: ドックがその場で縦に広がり、ポストエディタになる
 //   下スワイプ・右スワイプ: サイドメニューを開く
+//   エディタのグラブから上スワイプ: フルエディタへ展開
 //   エディタが開いている間の下スワイプ: ドックへ戻す
 // ドックの上では、ページのスクロールも引っ張り更新も起こさない。
 // 指の動きは touchmove で受け、キャンセルできる形で登録する。
@@ -11,6 +12,7 @@ const MOBILE_QUERY = '(max-width: 544px)';
 const SWIPE_DISTANCE = 34;
 // 開いているエディタを下へ引いて閉じる距離。
 const CLOSE_DISTANCE = 84;
+const EXPAND_DISTANCE = 64;
 // エディタの上端からこの距離で始まった指だけ、下スワイプで閉じる。
 const SHEET_TOP_BAND = 56;
 
@@ -47,6 +49,7 @@ const defaultHooks = () => ({
     // postModal.js を直接呼ぶと、起動直後の初回だけで中身が空になる。
     openComposer: (options) => import('./posts.js').then((module) => module.openDockComposer(options)),
     closeComposer: () => import('./posts.js').then((module) => module.closeDockComposer()),
+    expandComposer: () => import('./posts.js').then((module) => module.expandDockComposer()),
     openDebug: () => window.dispatchEvent(new Event('nyaitter:request-debug')),
     openSidebar: () => import('./sidebarMobile.js').then((module) => module.openMobileSidebar()),
     closeSidebar: () => import('./sidebarMobile.js').then((module) => module.closeMobileSidebar()),
@@ -384,13 +387,15 @@ function onSheetTouchStart(event) {
     if (isPillHolding()) return;
     const touch = event.touches[0];
     if (!touch) return;
-    const onGrab = Boolean(target.closest('.modern-dock-composer-grab'));
+    const grab = nav.querySelector('.modern-dock-composer-grab')?.getBoundingClientRect();
+    const onGrab = Boolean(grab && touch.clientX >= grab.left && touch.clientX <= grab.right
+        && touch.clientY >= grab.top && touch.clientY <= grab.bottom);
     const rect = nav.getBoundingClientRect();
     if (!onGrab && touch.clientY - rect.top > SHEET_TOP_BAND) return;
     // 中身を下から読んでいる途中の指は、閉じる操作に使わない。
     const scroller = findScroller(target, nav);
     if (!onGrab && scroller && scroller.scrollTop > 0) return;
-    sheetGesture = { y: touch.clientY, dy: 0, locked: false };
+    sheetGesture = { y: touch.clientY, x: touch.clientX, dy: 0, locked: false, onGrab };
 }
 
 function onSheetTouchMove(event) {
@@ -400,7 +405,7 @@ function onSheetTouchMove(event) {
     const dy = touch.clientY - sheetGesture.y;
     if (!sheetGesture.locked) {
         if (Math.abs(dy) < 8) return;
-        if (dy < 0) {
+        if ((dy < 0 && !sheetGesture.onGrab) || Math.abs(touch.clientX - sheetGesture.x) > Math.abs(dy)) {
             sheetGesture = null;
             return;
         }
@@ -409,20 +414,48 @@ function onSheetTouchMove(event) {
     if (event.cancelable) event.preventDefault();
     sheetGesture.dy = dy;
     nav.style.transition = 'none';
-    nav.style.transform = `translateY(${Math.max(0, dy).toFixed(1)}px)`;
+    nav.style.transform = `translateY(${(sheetGesture.onGrab && dy < 0 ? Math.max(-36, dy * 0.35) : Math.max(0, dy)).toFixed(1)}px)`;
 }
 
-function endSheetGesture() {
+function endSheetGesture(event) {
     if (!sheetGesture) return;
-    const { dy } = sheetGesture;
+    const { dy, onGrab } = sheetGesture;
     sheetGesture = null;
+    if (!nav) return;
+    if (event?.type !== 'touchcancel' && onGrab && dy <= -EXPAND_DISTANCE) {
+        void expandComposerFromDock();
+        return;
+    }
+    restoreSheetPosition();
+    if (event?.type !== 'touchcancel' && dy >= CLOSE_DISTANCE) void closeComposerFromDock();
+}
+
+function restoreSheetPosition() {
     if (!nav) return;
     nav.style.transition = 'transform 0.24s cubic-bezier(0.2, 0.9, 0.2, 1)';
     nav.style.transform = '';
     window.setTimeout(() => {
         if (nav?.isConnected) nav.style.transition = '';
     }, 260);
-    if (dy >= CLOSE_DISTANCE) void closeComposerFromDock();
+}
+
+async function expandComposerFromDock() {
+    if (!composerOpen || !nav) return;
+    try {
+        if (!await hooks.expandComposer?.()) { restoreSheetPosition(); return; }
+    } catch (error) {
+        console.error(error);
+        restoreSheetPosition();
+        return;
+    }
+    composerOpen = false;
+    ++dockTransitionToken;
+    cancelDockHeightAnimation();
+    clearDockMorphStyles();
+    nav.style.transform = '';
+    nav.style.transition = '';
+    document.documentElement.classList.remove('modern-dock-composer-open',
+        'modern-dock-composer-animating', 'modern-dock-composer-closing', 'modern-dock-composer-restoring');
 }
 
 // ---------------------------------------------------------------------------
@@ -512,7 +545,7 @@ export function setupDockGestures(overrides = {}) {
     window.matchMedia(MOBILE_QUERY).addEventListener('change', () => {
         // 幅をまたいだら、引いたままの状態を戻す。
         cancelDockGesture();
-        endSheetGesture();
+        endSheetGesture({ type: 'touchcancel' });
         endSidebarGesture();
         nav?.style.setProperty('--dock-drag', '0px');
         if (composerOpen) void closeComposerFromDock();

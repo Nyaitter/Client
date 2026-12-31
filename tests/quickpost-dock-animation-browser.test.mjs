@@ -201,3 +201,83 @@ for (const theme of ['light', 'dark']) {
         assert.deepEqual(errors, []);
     });
 }
+
+test('quick editor promotes the live composer by swiping its grab handle', { skip: !deps }, async t => {
+    const { page, errors } = await openClient(t, 'light');
+    assert.equal(await page.locator('#main-screen .post-form').count(), 0);
+    await swipeUp(page);
+    await page.waitForFunction(() => document.documentElement.classList.contains('modern-dock-composer-open')
+        && !document.documentElement.classList.contains('modern-dock-composer-animating'));
+    const quick = page.locator('.modern-dock-composer');
+    const editor = quick.locator('#post-content');
+    await editor.click();
+    await page.keyboard.insertText('引き継ぐ内容');
+    const chosen = quick.locator('#file-input');
+    await chosen.setInputFiles({ name: 'note.txt', mimeType: 'text/plain', buffer: Buffer.from('attachment') });
+    await quick.locator('.file-preview-container').getByText('note.txt', { exact: false }).first().waitFor();
+    await quick.locator('.post-options-button').click();
+    await quick.locator('.post-lock-button').click();
+    await quick.locator('.post-options-button').click();
+    await editor.evaluate(el => { el.dataset.testIdentity = 'same-node'; });
+    await page.evaluate(() => {
+        window.__composerFrames = [];
+        window.__recordComposer = true;
+        const tick = () => {
+            if (!window.__recordComposer) return;
+            const overlay = document.getElementById('post-modal');
+            const content = overlay.querySelector('.modal-content');
+            if (!overlay.classList.contains('hidden')) {
+                const r = content.getBoundingClientRect();
+                window.__composerFrames.push({ time: performance.now(), x: r.x, y: r.y, height: r.height, width: r.width, opacity: Number(getComputedStyle(content).opacity) });
+            }
+            requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+    });
+    const grab = await quick.locator('.modern-dock-composer-grab').boundingBox();
+    const cdp = await page.context().newCDPSession(page);
+    const x = grab.x + grab.width / 2, y = grab.y + grab.height / 2;
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - 90 }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
+    await page.waitForTimeout(300);
+    assert.equal(await page.locator('#post-modal:not(.hidden)').count(), 0);
+    assert.equal(await editor.getAttribute('data-test-identity'), 'same-node');
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    for (let i = 1; i <= 6; i++) {
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - i * 15 }] });
+        await page.waitForTimeout(16);
+    }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await cdp.detach();
+    const modal = page.locator('#post-modal:not(.hidden)');
+    await modal.waitFor();
+    await quick.waitFor({ state: 'detached' });
+    assert.match(await modal.locator('#post-content').innerText(), /引き継ぐ内容/);
+    assert.equal(await modal.locator('#post-content').getAttribute('data-test-identity'), 'same-node');
+    assert.equal(await modal.locator('#file-input').evaluate(input => input.files[0].name), 'note.txt');
+    assert.equal(await modal.locator('.post-lock-button').evaluate(el => el.classList.contains('active')), true);
+    await page.waitForFunction(() => !document.documentElement.classList.contains('modern-dock-composer-open'));
+    await page.waitForFunction(() => !document.getElementById('post-modal').classList.contains('modal-animate-enter'));
+    await page.waitForTimeout(50);
+    const frames = await page.evaluate(() => { window.__recordComposer = false; return window.__composerFrames; });
+    assert.ok(frames.length >= 5, JSON.stringify(frames));
+    assert.ok(frames[0].height < 650, JSON.stringify(frames.slice(0, 3)));
+    assert.ok(frames[0].height > 120, JSON.stringify(frames.slice(0, 3)));
+    for (let i = 1; i < frames.length; i++) {
+        assert.ok(frames[i].height >= frames[i-1].height - 1, JSON.stringify(frames));
+        assert.ok(frames[i].opacity >= 0.99, JSON.stringify(frames[i]));
+    }
+    assert.ok(Math.abs(frames.at(-1).height - 844) < 1, JSON.stringify(frames.at(-1)));
+    if (process.env.NYAITTER_CAPTURE_EDITOR) await page.screenshot({ path: process.env.NYAITTER_CAPTURE_EDITOR });
+    const bounds = await modal.boundingBox();
+    assert.equal(Math.round(bounds.width), 390);
+    assert.equal(Math.round(bounds.height), 844);
+    const submit = await modal.locator('#post-submit-button').boundingBox();
+    const tools = await modal.locator('.post-form-tools-row').boundingBox();
+    assert.ok(submit.y < 65 && tools.y > 740, JSON.stringify({ submit, tools }));
+    await modal.locator('.modal-close-btn').click();
+    await modal.waitFor({ state: 'hidden' });
+    assert.equal(await page.locator('#main-screen .post-form').count(), 0);
+    assert.deepEqual(errors, []);
+});

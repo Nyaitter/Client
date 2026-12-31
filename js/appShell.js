@@ -44,9 +44,6 @@ export function renderAppShellHTML() {
                             <button type="button" data-action="refresh-realtime-timeline" data-i18n="timeline.new_posts">${t('timeline.new_posts')}</button>
                         </div>
                         <p id="timeline-offline-status" class="nui-help-text" role="status" hidden></p>
-                        <div class="post-form-sticky-container">
-                            <div class="post-form-container"></div>
-                        </div>
                         <div id="timeline"></div>
                     </div>
                     <div id="explore-screen" class="screen hidden">

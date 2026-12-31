@@ -1,7 +1,6 @@
 import { randomUUID } from '../utils/requestId.js';
 import { serializePostUrlAttachments } from '../utils/urlAttachment.js';
 import { isTimelineReadOnly } from './offlineTimeline.js';
-import { DOM } from '../dom.js';
 import { withRequestTimeout } from '../utils/requestTimeout.js';
 import { t } from './i18n.js';
 import { getComposerFiles, setComposerFiles } from './composerFiles.js';
@@ -19,7 +18,6 @@ import { showAppAlert, showToast } from '../utils/helpers.js';
 import { beginRepost, finishRepost, isCurrentRepost, acceptRepostAction } from './postRepostActions.js';
 
 import {
-    clearComposerDraft,
     closeAttachSettings,
     closeComposerDrafts,
     closePostMaskMenu,
@@ -29,9 +27,7 @@ import {
     getPostingGroup,
     getPostingReplyControl,
     isFileKeyInPostDrafts,
-    readComposerDraftStorage,
     revokeFilePreviewUrl,
-    scheduleComposerDraftSave,
     setPostMaskActive,
     setPostingGroup,
     setPostingReplyControl,
@@ -69,9 +65,8 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
     const content = getMarkdownEditorValue(form.querySelector('#post-content')).trim();
     const files = [...getComposerFiles(container)];
     const polls = (container._attachedPolls || []).map((poll) => ({ ...poll }));
-    const isHomeComposer = container === DOM.postFormContainer;
-    const replyTargetId = isHomeComposer ? null : getReplyingTo()?.id || null;
-    const quoteTargetId = isHomeComposer ? null : getQuotingPost()?.id || null;
+    const replyTargetId = getReplyingTo()?.id || null;
+    const quoteTargetId = getQuotingPost()?.id || null;
     if (!content && !files.length && !polls.length && !quoteTargetId) {
         return showAppAlert(t('post.content_required'));
     }
@@ -115,16 +110,6 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
         button.textContent = t('post.sending');
     }
     announcement.textContent = t('post.sending');
-    const draftVersion = (container._composerDraftSnapshotVersion || 0) + 1;
-    container._composerDraftSnapshotVersion = draftVersion;
-    clearTimeout(container._composerDraftTimer);
-    let storedDraft;
-    try {
-        storedDraft = readComposerDraftStorage(container, postingAccountId);
-    } catch (_) {
-        // ストレージが使えない場合も送信は続ける。
-    }
-
     const attachmentsData = [];
     const uploadedFileKeys = [];
     let createAttempted = false;
@@ -201,11 +186,6 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
         for (const file of files) revokeFilePreviewUrl(file);
         const current = sameComposer();
         if (current) {
-            try {
-                if (storedDraft !== undefined) clearComposerDraft(container, storedDraft);
-            } catch (error) {
-                console.warn('投稿済みの下書きを消せませんでした:', error);
-            }
             setComposerFiles(container, []);
             container._attachedPolls = [];
             container._scheduledAt = null;
@@ -275,9 +255,6 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
         }
         if (sameComposer()) {
             updatePostLimitIndicator(container);
-            if (!accepted && container._composerDraftSnapshotVersion === draftVersion) {
-                scheduleComposerDraftSave(container);
-            }
         }
     }
 }

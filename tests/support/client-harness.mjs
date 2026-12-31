@@ -199,3 +199,16 @@ export function dispatchPostClick(page, id) {
         element.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
     }, id);
 }
+
+export async function openNewPostComposer(page) {
+    const desktop = page.locator('#left-nav .nav-item-post:visible');
+    if (page.viewportSize().width > 544) {
+        await desktop.click();
+    } else {
+        await page.locator('#page-header > #account-button').click();
+        await page.locator('.mobile-sidebar-panel .nav-item-post').click();
+    }
+    const modal = page.locator('#post-modal:not(.hidden)');
+    await modal.locator('#post-content').waitFor();
+    return modal;
+}

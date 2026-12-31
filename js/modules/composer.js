@@ -1,6 +1,5 @@
 import { lazyModule, lazyAction, dispatchLazy } from '../utils/lazyModule.js';
 import { serializePostUrlAttachments, serializeUrlAttachments } from '../utils/urlAttachment.js';
-import { isTimelineReadOnly } from './offlineTimeline.js';
 import { t } from './i18n.js';
 import { getCurrentUser, getServerClientLimits } from '../state.js';
 import { emoji_picker_create } from './format.js';
@@ -21,6 +20,7 @@ import { getComposerFiles } from './composerFiles.js';
 import { REPLY_CONTROL_OPTIONS } from './replyControlOptions.js';
 import { getActiveScreenContext } from '../screenManager.js';
 import { getJoinedGroups } from './joinedGroups.js';
+import { postDraftsKey, readPostDrafts } from './postDraftStorage.js';
 
 export function getPostingAccountId(container) {
     const selectedId = Number(container?.dataset.postAsUserId);
@@ -77,17 +77,6 @@ export function setPostingAccount(container, account) {
         const postingAccountVersion = Number(container._postingAccountVersion || 0) + 1;
         container._postingAccountVersion = postingAccountVersion;
         void syncPostGroupDestinationsForPostingAccount(container, postingAccountVersion);
-        if (container._composerDraftInitialized && isComposerDraftTarget(container)) {
-            // 切り替え前の内容は前のアカウントの下書きへ残し、新しいアカウントの下書きを復元する。
-            clearTimeout(container._composerDraftTimer);
-            if (Number.isInteger(previousAccountId) && previousAccountId > 0) {
-                const snapshot = composerDraftSnapshot(container);
-                void saveComposerDraft(container, previousAccountId, snapshot)
-                    .then(() => restoreComposerDraft(container, { clearWhenMissing: true }));
-            } else {
-                void restoreComposerDraft(container, { clearWhenMissing: true });
-            }
-        }
     }
 }
 
@@ -449,7 +438,7 @@ export async function getPostingAccountGroups(container) {
     return Array.isArray(data?.groups) ? data.groups : [];
 }
 
-export async function applyPostGroupSelection(container, groupId, { timelineSyncVersion = null, postingAccountVersion = null } = {}) {
+export async function applyPostGroupSelection(container, groupId, { postingAccountVersion = null } = {}) {
     const requestedAccountVersion = postingAccountVersion ?? Number(container?._postingAccountVersion || 0);
     const postingAccountId = getPostingAccountId(container);
     let data = null;
@@ -463,7 +452,6 @@ export async function applyPostGroupSelection(container, groupId, { timelineSync
         throw error || new Error(t('post.groups_check_failed'));
     }
     if (container?._postingAccountVersion !== requestedAccountVersion) return;
-    if (timelineSyncVersion != null && container?._timelinePostingDestinationVersion !== timelineSyncVersion) return;
     const group = data.group;
     const role = (group.roles || []).find((candidate) => String(candidate.id) === String(group.membership.role_id));
     const permissions = role?.permissions || [];
@@ -514,31 +502,6 @@ async function syncPostGroupDestinationsForPostingAccount(container, postingAcco
             }
         }
     }
-}
-
-export function syncPostFormDestinationWithTimeline(container, groupId = null, groupName = '') {
-    if (!container || container._postGroupLocked) return;
-    const timelineSyncVersion = Number(container._timelinePostingDestinationVersion || 0) + 1;
-    container._timelinePostingDestinationVersion = timelineSyncVersion;
-    if (!groupId) {
-        setPostingGroup(container, null);
-        return;
-    }
-
-    const postingAccountVersion = Number(container._postingAccountVersion || 0);
-    setPostingGroup(container, {
-        id: String(groupId),
-        name: groupName || t('nav.groups'),
-        canAnnounce: false,
-    });
-    void applyPostGroupSelection(container, groupId, { timelineSyncVersion, postingAccountVersion }).catch(() => {
-        if (
-            container._postingAccountVersion === postingAccountVersion
-            && container._timelinePostingDestinationVersion === timelineSyncVersion
-        ) {
-            setPostingGroup(container, null);
-        }
-    });
 }
 
 const loadPollModal = lazyModule(() => {
@@ -747,14 +710,10 @@ export function attachPostFormListeners(container, onPostSuccess = null) {
                 );
             }
         };
-        const draftTarget = isComposerDraftTarget(container);
         const bindEditorEvents = (target) => {
             target.addEventListener('keydown', handleCtrlEnter);
             target.addEventListener('paste', handleEditorPaste);
             target.addEventListener('input', () => updatePostLimitIndicator(container));
-            if (draftTarget) {
-                target.addEventListener('input', () => scheduleComposerDraftSave(container));
-            }
         };
         bindEditorEvents(editor);
         let hashtagSuggestLoading = false;
@@ -774,16 +733,6 @@ export function attachPostFormListeners(container, onPostSuccess = null) {
         container.addEventListener('input', ensureHashtagSuggest, { once: true });
         if (document.activeElement === editor) ensureHashtagSuggest();
         updatePostLimitIndicator(container);
-        if (draftTarget) {
-            if (!container._composerPagehideHooked) {
-                container._composerPagehideHooked = true;
-                window.addEventListener('pagehide', () => {
-                    void saveComposerDraft(container);
-                });
-            }
-            container._composerDraftInitialized = true;
-            void restoreComposerDraft(container).then(() => updatePostLimitIndicator(container));
-        }
         // The textarea works as a plain textarea until the editor module
         // arrives; conversion replaces it, so events are bound again to the
         // converted element and focus is restored when the user is in it.
@@ -881,21 +830,6 @@ export function attachPostFormListeners(container, onPostSuccess = null) {
     return ensureMarkdownEditor;
 }
 
-// --- 新規投稿の下書き ---
-// 作成中の内容をアカウントごとにローカルへ残し、画面を離れて戻っても復元できるようにする。
-// 対象は新規投稿のコンポーザーだけ。返信や引用のモーダルと投稿の編集は対象外。
-const COMPOSER_DRAFT_KEY_PREFIX = 'nyaitter-composer-draft:';
-
-function composerDraftKey(accountId) {
-    return `${COMPOSER_DRAFT_KEY_PREFIX}${accountId}`;
-}
-
-function isComposerDraftTarget(container) {
-    if (!container || container.closest('.modal-overlay')) return false;
-    if (!container.classList.contains('post-form-container')) return false;
-    return Boolean(container.querySelector('#post-content'));
-}
-
 // 下書きの保存と復元は、入力や下書き操作が起きてから読み込む。
 const loadComposerDrafts = lazyModule(async () => {
     const [module] = await Promise.all([
@@ -916,95 +850,16 @@ const loadComposerDrafts = lazyModule(async () => {
         closePostMaskMenu,
         closePostAccountMenu,
         closePostScheduleMenu,
-        isComposerDraftTarget,
-        composerDraftKey,
         readPostDrafts,
         postDraftsKey,
-        clearComposerDraft,
         hasComposerDraftInput,
     });
     return module;
 });
 
-export function scheduleComposerDraftSave(container) {
-    if (loadComposerDrafts.current) {
-        loadComposerDrafts.current.scheduleComposerDraftSave(container);
-        return;
-    }
-    if (!isComposerDraftTarget(container)) return;
-    if (isTimelineReadOnly(container)) {
-        void saveComposerDraft(container);
-        return;
-    }
-    clearTimeout(container._composerDraftTimer);
-    container._composerDraftTimer = setTimeout(() => {
-        void loadComposerDrafts()
-            .then((module) => module.saveComposerDraft(container))
-            .catch(() => {});
-    }, 300);
-}
-
-function composerDraftSnapshot(container) {
-    return loadComposerDrafts.current ? loadComposerDrafts.current.composerDraftSnapshot(container) : null;
-}
-
-function saveComposerDraft(container, accountId = getPostingAccountId(container), snapshot = null) {
-    if (loadComposerDrafts.current) {
-        return loadComposerDrafts.current.saveComposerDraft(container, accountId, snapshot);
-    }
-    return loadComposerDrafts()
-        .then((module) => module.saveComposerDraft(container, accountId, snapshot))
-        .catch(() => {});
-}
-
-async function restoreComposerDraft(container, { clearWhenMissing = false } = {}) {
-    if (!loadComposerDrafts.current && !clearWhenMissing) {
-        if (!isComposerDraftTarget(container)) return;
-        const accountId = getPostingAccountId(container);
-        if (!accountId) return;
-        let hasDraft = false;
-        try {
-            hasDraft = localStorage.getItem(composerDraftKey(accountId)) !== null;
-        } catch (_) {}
-        if (!hasDraft) return;
-    }
-    const module = await loadComposerDrafts().catch(() => null);
-    if (module) await module.restoreComposerDraft(container, { clearWhenMissing });
-}
-
-export function readComposerDraftStorage(container, accountId) {
-    if (!isComposerDraftTarget(container)) return null;
-    return localStorage.getItem(composerDraftKey(accountId));
-}
-
-export function clearComposerDraft(container, expected) {
-    if (!isComposerDraftTarget(container)) return;
-    const accountId = getPostingAccountId(container);
-    if (!accountId) return;
-    clearTimeout(container._composerDraftTimer);
-    if (expected !== undefined && readComposerDraftStorage(container, accountId) !== expected) return;
-    localStorage.removeItem(composerDraftKey(accountId));
-}
-
 // --- 下書きの一覧 ---
 // 投稿ボタンの右クリックか長押しで、作成中の内容を下書きとして残す。
 // 空のときの同じ操作では、残した下書きの一覧から選んで戻せる。
-const POST_DRAFTS_KEY_PREFIX = 'nyaitter-composer-drafts:';
-
-function postDraftsKey(accountId) {
-    return `${POST_DRAFTS_KEY_PREFIX}${accountId}`;
-}
-
-function readPostDrafts(accountId) {
-    try {
-        const parsed = JSON.parse(localStorage.getItem(postDraftsKey(accountId)) || 'null');
-        if (!Array.isArray(parsed)) return [];
-        return parsed.filter((draft) => draft && typeof draft.id === 'string' && draft.id);
-    } catch (_) {
-        return [];
-    }
-}
-
 // 下書きが参照している添付は、コンポーザー側の片付けで消さない。
 export function isFileKeyInPostDrafts(key, accountId) {
     if (!key || !accountId) return false;

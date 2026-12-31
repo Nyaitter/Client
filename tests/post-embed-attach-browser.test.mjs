@@ -1,3 +1,4 @@
+import { openNewPostComposer } from './support/client-harness.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, readFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
@@ -128,7 +129,7 @@ async function selectUrl(editor) {
 for (const mobile of [false, true]) {
     test(`URL attachments through the production composer (${mobile ? 'mobile' : 'desktop'})`, async t => {
         const { page, requests, errors, pending } = await openClient(t, mobile);
-        const editor = page.locator('#main-screen #post-content');
+        const editor = (await openNewPostComposer(page)).locator('#post-content');
         const card = editor.locator('.markdown-url-attachment');
         await page.getByText('Preview /legacy', { exact: true }).first().waitFor();
         await page.getByText('Preview /saved', { exact: true }).first().waitFor();
@@ -221,7 +222,7 @@ for (const mobile of [false, true]) {
         await Promise.all([
             page.waitForResponse(response => response.request().method() === 'POST'
                 && new URL(response.url()).pathname === '/fixture-api/posts'),
-            page.locator('#main-screen #post-submit-button').click(),
+            page.locator('#post-modal #post-submit-button').click(),
         ]);
         const submitted = requests.find(({ api, method }) => api === '/posts' && method === 'POST');
         assert.ok(submitted);
@@ -239,7 +240,7 @@ test('a stale lookup cannot overwrite a newer URL, and an existing post can save
     const slow = Promise.withResolvers();
     pending.set('/slow', slow.promise);
     t.after(slow.resolve);
-    const editor = page.locator('#main-screen #post-content');
+    const editor = (await openNewPostComposer(page)).locator('#post-content');
     await editor.focus();
     await editor.and(page.locator('[contenteditable="true"]')).waitFor();
     await Promise.all([
@@ -256,6 +257,8 @@ test('a stale lookup cannot overwrite a newer URL, and an existing post can save
     assert.equal(await editor.locator('.markdown-url-attachment').count(), 1);
     assert.equal(await editor.getByText('Preview /slow').count(), 0);
 
+    await page.locator('#post-modal .modal-close-btn').click();
+    await page.locator('#post-modal').waitFor({ state: 'hidden' });
     const post = page.locator('#timeline .post').filter({ hasText: 'Preview /saved' }).first();
     await post.locator('.post-menu-btn').click();
     await page.locator('.edit-btn:visible').click();
@@ -281,7 +284,7 @@ test('a stale lookup cannot overwrite a newer URL, and an existing post can save
 
 test('detaching a deleted URL preserves pending media analysis when metadata is unavailable', async t => {
     const { page, pending } = await openClient(t, false);
-    const editor = page.locator('#main-screen #post-content');
+    const editor = (await openNewPostComposer(page)).locator('#post-content');
     const cards = editor.locator('.markdown-url-attachment');
     await editor.focus();
     await editor.and(page.locator('[contenteditable="true"]')).waitFor();

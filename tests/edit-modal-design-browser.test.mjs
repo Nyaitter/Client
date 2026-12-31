@@ -164,11 +164,11 @@ for (const scenario of [
         assert.deepEqual(edit.tools, ['attachment', 'emoji', 'options']);
         assert.equal(edit.inlineTools, 0);
         assert.deepEqual(edit.tools, composer.tools);
-        assert.deepEqual(edit.close, composer.close);
+        if (!scenario.mobile) assert.deepEqual(edit.close, composer.close);
         assert.equal(edit.submit.height, composer.submit.height);
         assert.equal(edit.submit.radius, composer.submit.radius);
         assert.equal(edit.submit.background, composer.submit.background);
-        assert.equal(edit.formPadding, composer.formPadding);
+        if (!scenario.mobile) assert.equal(edit.formPadding, composer.formPadding);
         assert.equal(edit.formMargin, composer.formMargin);
         assert.equal(edit.contentBackground, composer.contentBackground);
         assert.equal(edit.contentBorder, composer.contentBorder);

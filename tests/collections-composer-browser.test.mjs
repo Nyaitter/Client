@@ -1,3 +1,4 @@
+import { openNewPostComposer } from './support/client-harness.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
@@ -504,10 +505,11 @@ for (const [width, engine] of [[360, 'chromium'], [390, 'webkit']]) {
         skip: !deps || (engine === 'webkit' && !process.env.NYAITTER_WEBKIT_PATH),
     }, async t => {
         const { page, errors } = await openClient(t, '#', width, engine);
-        const composer = page.locator('#main-screen .post-form-container');
+        assert.equal(await page.locator('#main-screen .post-form').count(), 0);
+        const composer = await openNewPostComposer(page);
         const visible = async () => composer.locator('.post-composer-actions').evaluate(actions => {
             const row = actions.getBoundingClientRect();
-            return [...actions.querySelectorAll('.post-form-tools-row > button, .post-form-submit-row > button')].every(button => {
+            return [...actions.querySelectorAll('.post-form-tools-row > button')].every(button => {
                 if (!button.getClientRects().length) return true;
                 const rect = button.getBoundingClientRect();
                 return rect.left >= row.left - 1 && rect.right <= row.right + 1 && rect.right <= innerWidth;
@@ -527,9 +529,7 @@ for (const [width, engine] of [[360, 'chromium'], [390, 'webkit']]) {
         await composer.locator('.post-poll-button').waitFor({ state: 'hidden' });
         assert.ok(await composer.locator('#post-submit-button').isVisible());
 
-        await page.locator('#page-header > #account-button').evaluate(button => button.click());
-        await page.locator('.mobile-sidebar-panel .nav-item-post').click();
-        const modal = page.locator('#post-modal');
+        const modal = composer;
         await modal.locator('#post-content').fill('A draft');
         await modal.locator('.post-options-button').click();
         await modal.locator('.post-poll-button').waitFor();
@@ -551,7 +551,9 @@ for (const width of [390, 1440]) {
     test(`Composer overlays preserve layout and keyboard access at ${width}px`, { skip: !deps }, async t => {
         const { page, errors } = await openClient(t, '#', width);
         const home = page.locator('#main-screen');
-        const composer = home.locator('.post-form-container');
+        assert.equal(await home.locator('.post-form').count(), 0);
+        await home.locator('.post').first().waitFor();
+        const composer = await openNewPostComposer(page);
         const options = composer.locator('.post-options-button');
         const panel = composer.locator('.post-composer-options');
         const schedule = composer.locator('.post-schedule-menu');
@@ -598,8 +600,8 @@ for (const width of [390, 1440]) {
         await scheduleButton.click();
         await schedule.waitFor();
         await page.waitForFunction(() => {
-            const menu = document.querySelector('#main-screen .post-schedule-menu');
-            const toolbar = document.querySelector('#main-screen .post-composer-options');
+            const menu = document.querySelector('#post-modal .post-schedule-menu');
+            const toolbar = document.querySelector('#post-modal .post-composer-options');
             if (!menu || !toolbar || menu.classList.contains('hidden')) return false;
             const scheduleBox = menu.getBoundingClientRect();
             const panelBox = toolbar.getBoundingClientRect();
@@ -624,7 +626,7 @@ for (const width of [390, 1440]) {
         await editor.fill('Draft to restore');
         await submit.press('Shift+F10');
         await page.waitForFunction(() => {
-            const el = document.querySelector('#main-screen #post-content');
+            const el = document.querySelector('#post-modal #post-content');
             return !(el?.value ?? el?.textContent ?? '').trim();
         });
         const beforeDraft = await layout();
@@ -651,7 +653,7 @@ for (const width of [390, 1440]) {
         assert.deepEqual(await summaries.allTextContents(), ['Preview', 'image.png', 'Draft to restore']);
         await summaries.last().click();
         await page.waitForFunction(() => {
-            const el = document.querySelector('#main-screen #post-content');
+            const el = document.querySelector('#post-modal #post-content');
             return (el?.value ?? el?.textContent ?? '').includes('Draft to restore');
         });
         assert.equal(await editorText(), 'Draft to restore');
@@ -702,6 +704,42 @@ for (const width of [390, 1440]) {
             const [row, last] = await Promise.all([bar.boundingBox(), tabs.last().boundingBox()]);
             assert.ok(last.x >= row.x - 1 && last.x + last.width <= row.x + row.width + 1);
         }
+        assert.deepEqual(errors, []);
+    });
+}
+
+for (const engine of ['chromium', 'webkit']) {
+    test('Mobile full composer preserves visible keyboard area and recovered drafts in ' + engine, {
+        skip: !deps || (engine === 'webkit' && !process.env.NYAITTER_WEBKIT_PATH),
+    }, async t => {
+        const { page, errors } = await openClient(t, '#', 390, engine);
+        await page.locator('#timeline .post').first().waitFor();
+        await page.evaluate(() => {
+            localStorage.setItem('nyaitter-composer-draft:17', JSON.stringify({ content: 'Previous timeline draft', files: [], polls: [] }));
+        });
+        const modal = await openNewPostComposer(page);
+        const submit = modal.locator('#post-submit-button');
+        await modal.locator('#post-submit-button[aria-keyshortcuts]').waitFor();
+        await submit.press('Shift+F10');
+        await modal.locator('.post-drafts-menu-item').filter({ hasText: 'Previous timeline draft' }).click();
+        await page.waitForFunction(() => (document.querySelector('#post-modal #post-content')?.value ?? document.querySelector('#post-modal #post-content')?.textContent ?? '').includes('Previous timeline draft'));
+        assert.equal(await page.evaluate(() => localStorage.getItem('nyaitter-composer-draft:17')), null);
+        await page.evaluate(() => {
+            Object.defineProperty(visualViewport, 'height', { configurable: true, value: 470 });
+            Object.defineProperty(visualViewport, 'offsetTop', { configurable: true, value: 0 });
+            visualViewport.dispatchEvent(new Event('resize'));
+        });
+        await page.waitForFunction(() => Math.abs(document.querySelector('#post-modal').getBoundingClientRect().height - 470) < 1);
+        const form = await modal.locator('.post-form').boundingBox();
+        const tools = await modal.locator('.post-form-tools-row').boundingBox();
+        const post = await submit.boundingBox();
+        assert.ok(form.height <= 471 && tools.y + tools.height <= 470 && tools.y >= 380 && post.y < 60,
+            JSON.stringify({ form, tools, post }));
+        await modal.locator('.post-options-button').click();
+        const panel = modal.locator('.post-composer-options');
+        await panel.waitFor();
+        const panelBox = await panel.boundingBox();
+        assert.ok(panelBox.y >= 0 && panelBox.y + panelBox.height <= 471, JSON.stringify(panelBox));
         assert.deepEqual(errors, []);
     });
 }

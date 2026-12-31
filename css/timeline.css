@@ -75,18 +75,10 @@
     }
 }
 
-.post-form-sticky-container {
-    background-color: var(
-        --main-bg-color
-    ); /* スクロール時に背景が透けないように */
-    z-index: 8;
-    border-bottom: 0.8px solid var(--border-color);
-}
-
 .new-posts-indicator {
     position: sticky;
     top: calc(var(--page-header-height, 49.6px) + 40px); /* ヘッダー + タブの高さ */
-    z-index: 100; /* ポストフォームより手前に表示 */
+    z-index: 100;
     text-align: center;
     padding-bottom: 0.5rem; /* ボタンの下に少し余白 */
     margin-bottom: -2.5rem; /* ボタンの高さ分、下の要素との距離を詰める */
@@ -488,12 +480,6 @@
     min-height: 36px;
     padding: 0 16px;
     line-height: 1;
-}
-
-html:root #main-screen .post-form .markdown-textarea-editor,
-html:root #main-screen .post-form .markdown-content-editor,
-html:root #main-screen .post-form textarea {
-    min-height: 36px;
 }
 
 html:root .post-composer-actions .post-form-tools-row {
