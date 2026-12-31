@@ -1,6 +1,14 @@
 {
   "versions": [
     {
+      "commit": "66a0fbbf7d9f75da2429a0f82505296f61098740",
+      "short": "66a0fbb",
+      "date": "2026-12-31T19:31:42Z",
+      "branch": "beta",
+      "message": "ポスト詳細の画面遷移と復帰スクロールを滑らかにする",
+      "dist": "dist/763f9d8136652b7a"
+    },
+    {
       "commit": "547df6ef2fba65622c5d76043570903e036e0ac8",
       "short": "547df6e",
       "date": "2026-12-31T19:26:04Z",
@@ -391,14 +399,6 @@
       "branch": "main",
       "message": "アクセント塗りの文字とアイコンを明色に統一",
       "dist": "dist/8c9f7e75bd969be8"
-    },
-    {
-      "commit": "7f33b594f0c4c4444e297406147438f87a152e08",
-      "short": "7f33b59",
-      "date": "2026-12-30T08:11:23+09:00",
-      "branch": "main",
-      "message": "翻訳不要の通信を省き、画面外のURLカード取得を遅延",
-      "dist": "dist/b926d5f69bead55e"
     }
   ]
 }
