@@ -523,7 +523,6 @@
   "common.update": "Update",
   "settings.client.check_update": "Check for updates",
   "settings.client.tab.main": "main",
-  "settings.client.tab.all": "All",
   "settings.sessions.none_active": "No active sessions.",
   "settings.sessions.description": "Manage devices signed in to your account.",
   "settings.security.login_safety_hint": "Sign-ins from a new IP address need approval from a signed-in device.",
@@ -2481,5 +2480,8 @@
   "settings.group.resources.title": "Resources & credits",
   "settings.group.resources.description": "Credits and links to Nyaitter resources",
   "settings.category.manage.title": "Integrations, developer & app info",
-  "settings.category.manage.description": "Connected apps, API keys, client versions, and resources"
+  "settings.category.manage.description": "Connected apps, API keys, client versions, and resources",
+  "settings.client.tab.beta": "beta",
+  "settings.client.tab.dev": "dev",
+  "settings.client.branch_empty": "No versions to display for this branch."
 }

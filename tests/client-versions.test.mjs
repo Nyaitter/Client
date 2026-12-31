@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { collectClientVersions } from '../tools/clientVersions.mjs';
+import { entryBranches, latestForBranch } from '../client-version-policy.js';
 
 const ROOT = new URL('..', import.meta.url).pathname;
 const versionsDoc = JSON.parse(await readFile(join(ROOT, 'client-versions.json'), 'utf8'));
@@ -23,7 +24,11 @@ test('client-versions.json tracks commit, date, branch, message and dist for eac
         assert.ok(!Number.isNaN(time), entry.date);
         assert.ok(time <= previousTime, `sorted newest first: ${entry.short}`);
         previousTime = time;
-        assert.equal(entry.branch, 'main');
+        assert.ok(['main', 'beta', 'dev'].includes(entry.branch), entry.short);
+        if (entry.branches !== undefined) {
+            assert.ok(Array.isArray(entry.branches) && entry.branches.includes(entry.branch), entry.short);
+            assert.equal(new Set(entry.branches).size, entry.branches.length, entry.short);
+        }
         assert.ok(entry.message.length > 0, entry.short);
         assert.match(entry.dist, /^dist\/[0-9a-f]{16}$/);
         assert.ok(!commits.has(entry.commit));
@@ -32,7 +37,7 @@ test('client-versions.json tracks commit, date, branch, message and dist for eac
         dists.add(entry.dist);
     }
     const runningDist = indexHtml.match(/id="boot-module" src="\.\/(dist\/[0-9a-f]{16})\/startup\.js"/)?.[1];
-    assert.equal(versionsDoc.versions[0].dist, runningDist);
+    assert.equal(latestForBranch(versionsDoc.versions, 'main').dist, runningDist);
 });
 
 test('collectClientVersions keeps one version per build and uses the commit that built it', (t) => {
@@ -118,4 +123,49 @@ test('50 generations are counted independently of metadata-only commits; saved s
     writeFileSync(join(dir,'index.html'),'<script id="boot-module" src="./dist/9999999999999999/startup.js"></script>');
     git('add','index.html');git('commit','-qm','broken reference');
     assert.deepEqual(collectClientVersions(dir),[]);
+});
+
+test('collectClientVersions gathers main, beta and dev branch versions and resolves each branch latest', (t) => {
+    const dir = mkdtempSync(join(tmpdir(), 'nyaitter-branches-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    let clock = 0;
+    const git = (...args) => execFileSync('git', ['-C', dir, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', ...args], {
+        stdio: 'pipe',
+        env: { ...process.env,
+            GIT_COMMITTER_DATE: new Date(Date.UTC(2026, 0, 1, 0, 0, clock)).toISOString(),
+            GIT_AUTHOR_DATE: new Date(Date.UTC(2026, 0, 1, 0, 0, clock++)).toISOString() },
+    });
+    const commit = (message, dist) => {
+        writeFileSync(join(dir, 'index.html'), `<script type="module" id="boot-module" src="./${dist}/startup.js"></script>\n`);
+        mkdirSync(join(dir, dist), { recursive: true });
+        writeFileSync(join(dir, dist, 'startup.js'), 'export const fixture = ' + JSON.stringify(dist));
+        git('add', '.');
+        git('commit', '-q', '--allow-empty', '-m', message);
+    };
+    git('init', '-q');
+    git('checkout', '-q', '-b', 'main');
+    commit('main v1', 'dist/1111111111111111');
+    commit('main v2', 'dist/2222222222222222');
+    git('checkout', '-q', '-b', 'beta');
+    commit('beta v3', 'dist/3333333333333333');
+    git('checkout', '-q', '-b', 'dev');
+    commit('dev v4', 'dist/4444444444444444');
+    git('checkout', '-q', 'main');
+
+    const versions = collectClientVersions(dir);
+    assert.deepEqual(versions.map(v => v.message), ['dev v4', 'beta v3', 'main v2', 'main v1']);
+    assert.deepEqual(versions.map(v => v.branch), ['dev', 'beta', 'main', 'main']);
+    assert.deepEqual(entryBranches(versions.find(v => v.message === 'main v2')), ['main', 'beta', 'dev']);
+    assert.deepEqual(entryBranches(versions.find(v => v.message === 'beta v3')), ['beta', 'dev']);
+    assert.deepEqual(entryBranches(versions.find(v => v.message === 'dev v4')), ['dev']);
+    assert.equal(latestForBranch(versions, 'main').message, 'main v2');
+    assert.equal(latestForBranch(versions, 'beta').message, 'beta v3');
+    assert.equal(latestForBranch(versions, 'dev').message, 'dev v4');
+    assert.equal(entryBranches(versions.find(v => v.message === 'main v1')).join(','), 'main,beta,dev');
+    assert.equal(latestForBranch(versions, 'unknown'), versions.find(v => v.message === 'main v2'));
+
+    const mainOnly = versions.filter(v => v.branch === 'main').map(({ branches, ...rest }) => rest);
+    assert.equal(latestForBranch(mainOnly, 'main').message, 'main v2');
+    assert.equal(latestForBranch(mainOnly, 'beta'), undefined);
+    assert.equal(latestForBranch([], 'beta'), undefined);
 });

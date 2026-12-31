@@ -505,7 +505,6 @@
   "common.update": "更新",
   "settings.client.check_update": "检查更新",
   "settings.client.tab.main": "main",
-  "settings.client.tab.all": "全部",
   "settings.sessions.none_active": "没有活动会话。",
   "settings.sessions.description": "管理已登录的设备。",
   "settings.security.login_safety_hint": "首次从某 IP 地址登录时，需要已登录设备的许可。",
@@ -2481,5 +2480,8 @@
   "settings.group.resources.title": "资源与积分",
   "settings.group.resources.description": "积分与 Nyaitter 资源链接",
   "settings.category.manage.title": "联动、开发与应用信息",
-  "settings.category.manage.description": "联动应用、API 密钥、客户端版本与资源设置"
+  "settings.category.manage.description": "联动应用、API 密钥、客户端版本与资源设置",
+  "settings.client.tab.beta": "beta",
+  "settings.client.tab.dev": "dev",
+  "settings.client.branch_empty": "此分支没有可显示的版本。"
 }

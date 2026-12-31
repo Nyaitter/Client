@@ -505,7 +505,6 @@
   "common.update": "Обновить",
   "settings.client.check_update": "Проверить обновления",
   "settings.client.tab.main": "main",
-  "settings.client.tab.all": "Все",
   "settings.sessions.none_active": "Нет активных сессий.",
   "settings.sessions.description": "Управляйте устройствами, где выполнен вход.",
   "settings.security.login_safety_hint": "Для входа с нового IP-адреса нужно одобрение устройства, где выполнен вход.",
@@ -2481,5 +2480,8 @@
   "settings.group.resources.title": "Ресурсы и кредиты",
   "settings.group.resources.description": "Кредиты и ссылки на ресурсы Nyaitter",
   "settings.category.manage.title": "Интеграции, разработка и сведения о приложении",
-  "settings.category.manage.description": "Подключённые приложения, ключи API, версии клиента и ресурсы"
+  "settings.category.manage.description": "Подключённые приложения, ключи API, версии клиента и ресурсы",
+  "settings.client.tab.beta": "beta",
+  "settings.client.tab.dev": "dev",
+  "settings.client.branch_empty": "В этой ветке нет версий для отображения."
 }

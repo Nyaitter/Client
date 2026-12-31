@@ -1,0 +1,2 @@
+import{a,b,c,d,e,f,g,h,i,j,k,l,m,n,o}from"./chunk.KONL2473.js";export{a as VERSION_BRANCHES,n as checkForLatest,i as clearSelectedVersion,m as consumeLegacyPostQuery,j as entryBranches,k as latestForBranch,l as latestMain,d as readAlwaysLatest,b as readAlwaysLatestBranch,g as readVersionRecord,f as runningDist,h as selectManualVersion,o as startAutomaticVersionChecks,e as writeAlwaysLatest,c as writeAlwaysLatestBranch};
+//# sourceMappingURL=client-version-policy.JOLJOTPQ.js.map

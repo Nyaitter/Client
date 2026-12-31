@@ -505,7 +505,6 @@
   "common.update": "更新",
   "settings.client.check_update": "檢查更新",
   "settings.client.tab.main": "main",
-  "settings.client.tab.all": "全部",
   "settings.sessions.none_active": "沒有活動中的工作階段。",
   "settings.sessions.description": "管理已登入的裝置。",
   "settings.security.login_safety_hint": "首次從某 IP 位址登入時，需要已登入裝置的許可。",
@@ -2481,5 +2480,8 @@
   "settings.group.resources.title": "資源與點數",
   "settings.group.resources.description": "點數與 Nyaitter 資源連結",
   "settings.category.manage.title": "連動、開發與應用程式資訊",
-  "settings.category.manage.description": "連動應用程式、API 金鑰、用戶端版本與資源設定"
+  "settings.category.manage.description": "連動應用程式、API 金鑰、用戶端版本與資源設定",
+  "settings.client.tab.beta": "beta",
+  "settings.client.tab.dev": "dev",
+  "settings.client.branch_empty": "此分支沒有可顯示的版本。"
 }

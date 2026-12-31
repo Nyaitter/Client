@@ -4,6 +4,7 @@ import { join } from 'node:path';
 
 export const CLIENT_VERSIONS_PATH = 'client-versions.json';
 const MAX_TRACKED_VERSIONS = 50;
+const TRACKED_BRANCHES = ['main', 'beta', 'dev'];
 const BOOT_MODULE_PATTERN = /id="boot-module"\s+src="\.\/(dist\/[0-9a-f]{16})\/startup\.js"/;
 
 function git(args, cwd) {
@@ -84,21 +85,18 @@ function committedVersions(cwd, shallow) {
     }
 }
 
-// index.htmlのdist変更を基準に数える。metadata-only commitは新しい版ではない。
-export function collectClientVersions(cwd) {
-    const branch = currentBranch(cwd);
-    const running = commitDist('HEAD', cwd);
-    if (!running) return [];
-    const log = git(['log', '--format=%H%x1f%cI%x1f%s', 'HEAD', '--', 'index.html'], cwd);
+// index.htmlのdist変更を基準に1つのブランチの版を新しい順に数える。
+function collectRefVersions(ref, branch, cwd) {
+    const log = git(['log', '--format=%H%x1f%cI%x1f%s', ref, '--', 'index.html'], cwd);
     const entries = log.split('\n').map(line => {
         const [commit, date, ...message] = line.split('\x1f');
         return { commit, date, message: message.join('\x1f').trim() };
     }).filter(entry => COMMIT_PATTERN.test(entry.commit));
     const generated = new Map();
     let previous = null;
-    function finishVersion() {
+    const finishVersion = () => {
         if (previous && !generated.has(previous.dist)) generated.set(previous.dist, previous);
-    }
+    };
     for (const entry of entries) {
         const dist = commitDist(entry.commit, cwd);
         if (!dist) continue;
@@ -110,8 +108,49 @@ export function collectClientVersions(cwd) {
             message: entry.message, dist };
     }
     if (generated.size < MAX_TRACKED_VERSIONS) finishVersion();
+    return generated;
+}
+
+function resolveTrackedRef(name, current, cwd) {
+    if (name === current) return 'HEAD';
+    for (const ref of [`refs/heads/${name}`, `refs/remotes/origin/${name}`]) {
+        try {
+            git(['rev-parse', '--verify', '--quiet', ref], cwd);
+            return ref;
+        } catch (_) {}
+    }
+    return '';
+}
+
+// index.htmlのdist変更を基準に数える。metadata-only commitは新しい版ではない。
+// main / beta / dev の各ブランチにある版を集め、複数のブランチにある版は branches を持つ。
+export function collectClientVersions(cwd) {
+    const current = currentBranch(cwd);
+    const running = commitDist('HEAD', cwd);
+    if (!running) return [];
+    const branchNames = [...TRACKED_BRANCHES];
+    if (!branchNames.includes(current)) branchNames.push(current);
+    const generated = new Map();
+    let headVersions = null;
+    for (const branch of branchNames) {
+        const ref = resolveTrackedRef(branch, current, cwd);
+        if (!ref) continue;
+        const versions = collectRefVersions(ref, branch, cwd);
+        if (ref === 'HEAD') headVersions = versions;
+        for (const entry of versions.values()) {
+            const known = generated.get(entry.dist);
+            if (!known) {
+                generated.set(entry.dist, { ...entry });
+                continue;
+            }
+            const branches = [...(Array.isArray(known.branches) ? known.branches : [known.branch])];
+            if (!branches.includes(branch)) branches.push(branch);
+            if (branches.length > 1) known.branches = branches;
+        }
+    }
+    if (!headVersions) return [];
     const shallow = git(['rev-parse', '--is-shallow-repository'], cwd) === 'true';
-    const currentBuild = generated.get(running);
+    const currentBuild = headVersions.get(running);
     // 完全履歴のsourceを優先。shallow境界では以前公開した正規sourceを維持する。
     for (const entry of committedVersions(cwd, shallow)) {
         const known = generated.get(entry.dist);
@@ -119,14 +158,14 @@ export function collectClientVersions(cwd) {
             generated.set(entry.dist, entry);
         }
     }
-    const sorted = () => [...generated.values()].sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
-    let versions = sorted();
-    if (versions[0]?.dist !== running && currentBuild) {
+    if (!generated.has(running) && currentBuild) {
         // 以前のビルドへ戻した場合は、実際に現在の版を指定したコミットを入れる。
         generated.set(running, currentBuild);
-        versions = sorted();
     }
-    return versions[0]?.dist === running ? versions.slice(0, MAX_TRACKED_VERSIONS) : [];
+    if (!generated.has(running)) return [];
+    return [...generated.values()]
+        .sort((a, b) => Date.parse(b.date) - Date.parse(a.date))
+        .slice(0, MAX_TRACKED_VERSIONS);
 }
 
 export function writeClientVersions(cwd) {

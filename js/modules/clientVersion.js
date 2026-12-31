@@ -1,11 +1,12 @@
 import { t } from './i18n.js';
-import { readAlwaysLatest, writeAlwaysLatest, runningDist, selectManualVersion, readVersionRecord, latestMain, checkForLatest } from '../../client-version-policy.js';
+import { readAlwaysLatest, writeAlwaysLatest, readAlwaysLatestBranch, writeAlwaysLatestBranch, runningDist, selectManualVersion, readVersionRecord, latestForBranch, entryBranches, checkForLatest } from '../../client-version-policy.js';
 
 const RELOAD_DELAY_MS = 400;
 const PAGE_SIZE = 20;
 const VERSIONS_PATH = './client-versions.json';
 const VERSION_LIST_TIMEOUT_MS = 12000;
 const GIT_COMMIT_PATTERN = /^[0-9a-f]{40}$/;
+const VERSION_TABS = Object.freeze(['main', 'beta', 'dev']);
 let bound = false;
 let boundToggle = null;
 let boundCheckButton = null;
@@ -60,7 +61,9 @@ function normalizeVersions(data) {
         && typeof entry.date === 'string'
         && typeof entry.branch === 'string'
         && typeof entry.message === 'string'
-        && typeof entry.dist === 'string');
+        && typeof entry.dist === 'string'
+        && (entry.branches === undefined
+            || (Array.isArray(entry.branches) && entry.branches.every((branch) => typeof branch === 'string'))));
 }
 
 async function fetchVersions({ fresh = false, signal } = {}) {
@@ -136,7 +139,7 @@ async function switchToVersion(entry) {
         setStatus('');
         await requestPersistentStorage();
         await selectManualVersion(entry.commit);
-        if (boundToggle) boundToggle.checked = false;
+        syncAlwaysLatestToggle();
         try {
             const registration = await navigator.serviceWorker?.getRegistration();
             if (registration?.update) {
@@ -156,8 +159,12 @@ async function switchToVersion(entry) {
 }
 
 function versionTabEntries(entries) {
-    if (versionTab === 'main') return entries.filter((entry) => entry.branch === 'main');
-    return [...entries];
+    return entries.filter((entry) => entryBranches(entry).includes(versionTab));
+}
+
+function syncAlwaysLatestToggle() {
+    if (!boundToggle) return;
+    boundToggle.checked = readAlwaysLatest() && readAlwaysLatestBranch() === versionTab;
 }
 
 function syncVersionTabButtons() {
@@ -173,11 +180,12 @@ function refreshVersionList() {
     const list = document.getElementById('settings-client-versions');
     if (!list || listView?.list !== list) return;
     listView.ordered = versionTabEntries(listView.entries);
+    listView.latestEntry = latestForBranch(listView.entries, versionTab) || null;
     listView.rendered = 0;
     list.textContent = '';
     list.scrollTop = 0;
     if (!listView.ordered.length) {
-        showListMessage(list, 'settings.client.empty');
+        showListMessage(list, versionTab === 'main' ? 'settings.client.empty' : 'settings.client.branch_empty');
         return;
     }
     appendVersionRows();
@@ -266,12 +274,13 @@ async function runLoad(list, { announce = false } = {}) {
         list,
         entries,
         ordered: [],
-        latestEntry: latestMain(entries),
+        latestEntry: null,
         currentEntry,
         supported,
         rendered: 0,
     };
     syncVersionTabButtons();
+    syncAlwaysLatestToggle();
     refreshVersionList();
     if (!list.dataset.autoloadBound) {
         list.dataset.autoloadBound = '1';
@@ -313,8 +322,7 @@ export function clientVersionPanel() {
             <h4 class="nui-section-title" id="settings-client-title">${t('settings.client.versions')}</h4>
             <div class="settings-client-versions-panel">
                 <div class="settings-client-tabs nui-tabs" role="tablist" data-nui="tabs">
-                    <button type="button" class="tab-button nui-tab active is-active" data-client-version-tab="main" role="tab" aria-selected="true">${t('settings.client.tab.main')}</button>
-                    <button type="button" class="tab-button nui-tab" data-client-version-tab="all" role="tab" aria-selected="false">${t('settings.client.tab.all')}</button>
+                    ${VERSION_TABS.map((branch, index) => `<button type="button" class="tab-button nui-tab${index === 0 ? ' active is-active' : ''}" data-client-version-tab="${branch}" role="tab" aria-selected="${index === 0 ? 'true' : 'false'}">${t(`settings.client.tab.${branch}`)}</button>`).join('')}
                 </div>
                 <ul id="settings-client-versions" class="settings-client-version-list nui-list nui-list--flush"></ul>
             </div>
@@ -339,6 +347,7 @@ export function bindClientSettings() {
             if (!button || button.dataset.clientVersionTab === versionTab) return;
             versionTab = button.dataset.clientVersionTab;
             syncVersionTabButtons();
+            syncAlwaysLatestToggle();
             refreshVersionList();
         });
     }
@@ -352,12 +361,14 @@ export function bindClientSettings() {
     const alwaysLatestToggle = document.getElementById('settings-client-always-latest');
     if (alwaysLatestToggle && alwaysLatestToggle !== boundToggle) {
         boundToggle = alwaysLatestToggle;
-        alwaysLatestToggle.checked = readAlwaysLatest();
         alwaysLatestToggle.addEventListener('change', async () => {
             const enabled = alwaysLatestToggle.checked;
+            const previousEnabled = readAlwaysLatest();
+            const previousBranch = readAlwaysLatestBranch();
             alwaysLatestToggle.disabled = true;
             try {
                 if (enabled) {
+                    writeAlwaysLatestBranch(versionTab);
                     writeAlwaysLatest(true);
                     await checkForLatest(undefined, {explicit:true});
                 } else {
@@ -367,14 +378,16 @@ export function bindClientSettings() {
                     await selectManualVersion(current.commit);
                 }
             } catch {
-                if (!enabled) writeAlwaysLatest(true);
-                alwaysLatestToggle.checked = readAlwaysLatest();
+                writeAlwaysLatest(previousEnabled);
+                writeAlwaysLatestBranch(previousBranch);
                 setStatus(t('settings.client.switch_failed'));
             } finally {
                 alwaysLatestToggle.disabled = false;
+                syncAlwaysLatestToggle();
             }
         });
     }
+    syncAlwaysLatestToggle();
     if (!bound) {
         bound = true;
         navigator.serviceWorker?.addEventListener('controllerchange', () => {

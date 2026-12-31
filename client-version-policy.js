@@ -1,10 +1,26 @@
 const ALWAYS_LATEST_KEY = 'nyaitter-always-latest';
+const ALWAYS_LATEST_BRANCH_KEY = 'nyaitter-always-latest-branch';
 const CURRENT_VERSION_KEY = 'nyaitter-current-version';
 const VERSION_RECORD_CACHE = 'nyaitter-version-record';
 const VERSION_RECORD_KEY = 'https://version.record/selected';
+const CLIENT_CDN_BASE = 'https://cdn.nyaitter.jp';
 const COMMIT = /^[0-9a-f]{40}$/;
 const DIST = /^dist\/[0-9a-f]{16}$/;
+export const VERSION_BRANCHES = Object.freeze(['main', 'beta', 'dev']);
 const state = globalThis[Symbol.for('nyaitter.client-version-policy')] ||= { checkInFlight: null, initialized: false, reloading: false, lastCheck: 0 };
+
+function normalizeVersionBranch(branch) {
+    return VERSION_BRANCHES.includes(branch) ? branch : 'main';
+}
+
+export function readAlwaysLatestBranch() {
+    try { return normalizeVersionBranch(localStorage.getItem(ALWAYS_LATEST_BRANCH_KEY) || 'main'); }
+    catch { return 'main'; }
+}
+
+export function writeAlwaysLatestBranch(branch) {
+    localStorage.setItem(ALWAYS_LATEST_BRANCH_KEY, normalizeVersionBranch(branch));
+}
 
 export function readAlwaysLatest() {
     try { return localStorage.getItem(ALWAYS_LATEST_KEY) !== '0'; }
@@ -44,8 +60,24 @@ export async function clearSelectedVersion() {
     localStorage.removeItem(CURRENT_VERSION_KEY);
 }
 
+export function entryBranches(entry) {
+    const branches = [];
+    const add = (branch) => {
+        if (typeof branch === 'string' && branch && !branches.includes(branch)) branches.push(branch);
+    };
+    if (Array.isArray(entry?.branches)) entry.branches.forEach(add);
+    add(entry?.branch);
+    return branches;
+}
+
+export function latestForBranch(entries, branch) {
+    const name = normalizeVersionBranch(branch);
+    return (Array.isArray(entries) ? entries : []).find(entry =>
+        entryBranches(entry).includes(name) && COMMIT.test(entry.commit) && DIST.test(entry.dist));
+}
+
 export function latestMain(entries) {
-    return entries.find(entry => entry?.branch === 'main' && COMMIT.test(entry.commit) && DIST.test(entry.dist));
+    return latestForBranch(entries, 'main');
 }
 
 const protectedRoute = hash => /login|oauth|call|stage/i.test(hash)
@@ -88,6 +120,7 @@ export async function checkForLatest(entries, { explicit = false } = {}) {
     if (state.checkInFlight) return state.checkInFlight;
     const operation = (async () => {
         try {
+            const branch = readAlwaysLatestBranch();
             if (!entries) {
                 if (!explicit && Date.now() - state.lastCheck < 60000) return false;
                 state.lastCheck = Date.now();
@@ -97,27 +130,43 @@ export async function checkForLatest(entries, { explicit = false } = {}) {
                 if (!response.ok) return false;
                 entries = (await response.json()).versions;
             }
-            const latest = latestMain(Array.isArray(entries) ? entries : []);
+            const latest = latestForBranch(entries, branch);
             if (!latest || !readAlwaysLatest()) return false;
             const selected = await readVersionRecord();
             // 確認中に手動選択した場合も変更しない。
-            if (!readAlwaysLatest()) return false;
+            if (!readAlwaysLatest() || readAlwaysLatestBranch() !== branch) return false;
             if (selected && !COMMIT.test(selected)) return false;
             if (latest.dist === runningDist()) {
-                if (selected) await clearSelectedVersion();
+                if (branch === 'main' && selected) await clearSelectedVersion();
                 return false;
             }
             if (!safeToReload()) return false;
             // 配信元の実際のHTMLが一覧の版と一致してから切り替える。
-            const response = await fetch(new URL('index.html?nyaitter_latest_probe=1', document.baseURI), {
-                cache:'no-store', signal:AbortSignal.timeout(10000),
-            });
-            if (!response.ok || !(await response.text()).includes(latest.dist + '/startup.js')) return false;
-            if (!readAlwaysLatest() || !safeToReload()) return false;
+            if (branch === 'main') {
+                const response = await fetch(new URL('index.html?nyaitter_latest_probe=1', document.baseURI), {
+                    cache:'no-store', signal:AbortSignal.timeout(10000),
+                });
+                if (!response.ok || !(await response.text()).includes(latest.dist + '/startup.js')) return false;
+            } else {
+                // main 以外は配信元の index.html を差し替えないので、版のファイルが CDN にあることを確かめる。
+                const source = String(globalThis.NyaitterClientConfig?.clientNap || '').trim().toLowerCase();
+                if (!source) return false;
+                const response = await fetch(`${CLIENT_CDN_BASE}/${source}/${latest.commit}/index.html`, {
+                    cache:'no-store', signal:AbortSignal.timeout(10000),
+                });
+                if (!response.ok || !(await response.text()).includes(latest.dist + '/startup.js')) return false;
+            }
+            if (!readAlwaysLatest() || readAlwaysLatestBranch() !== branch || !safeToReload()) return false;
             const attempt = JSON.parse(sessionStorage.getItem('nyaitter-auto-update-attempt') || 'null');
             if (attempt?.dist === latest.dist && Date.now() - attempt.at < 60000) return false;
             sessionStorage.setItem('nyaitter-auto-update-attempt', JSON.stringify({dist:latest.dist,at:Date.now()}));
-            if (selected) await clearSelectedVersion();
+            if (branch === 'main') {
+                if (selected) await clearSelectedVersion();
+            } else {
+                await selectManualVersion(latest.commit);
+                writeAlwaysLatest(true);
+                writeAlwaysLatestBranch(branch);
+            }
             state.reloading = true;
             location.reload();
             return true;

@@ -505,7 +505,6 @@
   "common.update": "تحديث",
   "settings.client.check_update": "التحقق من التحديثات",
   "settings.client.tab.main": "main",
-  "settings.client.tab.all": "الكل",
   "settings.sessions.none_active": "لا توجد جلسات نشطة.",
   "settings.sessions.description": "إدارة الأجهزة المسجل دخولها.",
   "settings.security.login_safety_hint": "يتطلب تسجيل الدخول من عنوان IP جديد الموافقة على جهاز مسجل الدخول.",
@@ -2481,5 +2480,8 @@
   "settings.group.resources.title": "الموارد والأرصدة",
   "settings.group.resources.description": "الأرصدة وروابط موارد Nyaitter",
   "settings.category.manage.title": "التكامل والتطوير ومعلومات التطبيق",
-  "settings.category.manage.description": "التطبيقات المتصلة ومفاتيح API وإصدارات العميل والموارد"
+  "settings.category.manage.description": "التطبيقات المتصلة ومفاتيح API وإصدارات العميل والموارد",
+  "settings.client.tab.beta": "beta",
+  "settings.client.tab.dev": "dev",
+  "settings.client.branch_empty": "لا توجد إصدارات قابلة للعرض في هذا الفرع."
 }

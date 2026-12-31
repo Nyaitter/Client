@@ -3037,7 +3037,7 @@ export async function showSettingsScreen(hash, showScreenFn) {
     }
 
     function renderSideMenuCustomizer() {
-        const container = document.querySelector('.side-menu-customizer');
+        const container = document.querySelector('[data-settings-panel="menu"] .side-menu-customizer');
         if (!container) return;
 
         const zones = getSavedSideMenu()[sideMenuOutlet];
@@ -3054,7 +3054,8 @@ export async function showSettingsScreen(hash, showScreenFn) {
     }
 
     function setupSideMenuCustomizer() {
-        const container = document.querySelector('.side-menu-customizer');
+        const panel = document.querySelector('[data-settings-panel="menu"]');
+        const container = panel?.querySelector('.side-menu-customizer');
         if (!container) return;
         renderSideMenuCustomizer();
 
@@ -3152,8 +3153,8 @@ export async function showSettingsScreen(hash, showScreenFn) {
             commit(zones);
         });
 
-        const tabButtons = [...document.querySelectorAll('.side-menu-outlet-tab')];
-        const zoneElements = [...document.querySelectorAll('.side-menu-zone')];
+        const tabButtons = [...panel.querySelectorAll('.side-menu-outlet-tab')];
+        const zoneElements = [...panel.querySelectorAll('.side-menu-zone')];
         const activateOutlet = (outlet) => {
             sideMenuOutlet = outlet === 'mobile' ? 'mobile' : 'pc';
             tabButtons.forEach((tab) => {
@@ -3170,7 +3171,7 @@ export async function showSettingsScreen(hash, showScreenFn) {
             tab.addEventListener('click', () => activateOutlet(tab.dataset.outlet));
         });
 
-        const resetBtn = document.getElementById('side-menu-reset-btn');
+        const resetBtn = panel.querySelector('#side-menu-reset-btn');
         if (resetBtn) {
             resetBtn.addEventListener('click', () => {
                 commit(DEFAULT_SIDEBAR[sideMenuOutlet]);
