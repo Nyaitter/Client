@@ -202,7 +202,10 @@ export function getAggregatedLikeInfo(notification) {
 }
 
 export function getNotificationDisplayText(notification) {
-    const structured = normalizeStructuredNotification(notification);
+    return getStructuredNotificationDisplayText(normalizeStructuredNotification(notification));
+}
+
+function getStructuredNotificationDisplayText(structured) {
     if (!structured) return t('notification.generic');
 
     const aggregated = getAggregatedLikeInfo(structured);
@@ -268,12 +271,7 @@ export function getNotificationDisplayText(notification) {
         : t('notification.generic');
 }
 
-function appendAggregatedLikeMessage(message, structured) {
-    const aggregated = getAggregatedLikeInfo(structured);
-    if (!aggregated) {
-        message.textContent = getNotificationDisplayText(structured);
-        return;
-    }
+function appendAggregatedLikeMessage(message, aggregated) {
     const key =
         aggregated.others > 0
             ? 'notification.liked_by_many'
@@ -339,10 +337,8 @@ function setupNotificationTranslation(messageEl, originalText) {
     });
 }
 
-export function appendNotificationDisplay(container, notification) {
+export function appendNotificationDisplay(container, structured) {
     if (!container) return;
-
-    const structured = normalizeStructuredNotification(notification);
     container.replaceChildren();
     if (!structured) {
         container.textContent = t('notification.generic');
@@ -358,22 +354,24 @@ export function appendNotificationDisplay(container, notification) {
 
     const message = document.createElement('div');
     message.className = 'notification-message';
+    const text = structured.message?.trim();
+    const aggregated = text ? null : getAggregatedLikeInfo(structured);
     if (structured.type === 'badge_earned') {
         const open = document.createElement('button');
         open.type = 'button';
         open.className = 'notification-badge-link';
-        open.textContent = getNotificationDisplayText(structured);
+        open.textContent = getStructuredNotificationDisplayText(structured);
         message.appendChild(open);
-    } else if (structured.message?.trim()) {
-        message.textContent = structured.message.trim();
-        setupNotificationTranslation(message, structured.message.trim());
-    } else if (getAggregatedLikeInfo(structured)) {
-        appendAggregatedLikeMessage(message, structured);
+    } else if (text) {
+        message.textContent = text;
+        setupNotificationTranslation(message, text);
+    } else if (aggregated) {
+        appendAggregatedLikeMessage(message, aggregated);
     } else {
         const actorId = Number(structured.from?.id);
         const suffix = getNotificationMessageSuffix(structured);
         if (!Number.isInteger(actorId) || !suffix) {
-            message.textContent = getNotificationDisplayText(structured);
+            message.textContent = getStructuredNotificationDisplayText(structured);
         } else {
             const actorLink = document.createElement('a');
             actorLink.className = 'notification-actor-link';

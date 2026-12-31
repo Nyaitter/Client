@@ -1,4 +1,4 @@
-import { formatDetailedPostTimestamp } from '../../utils/helpers.js';
+import { createDetailedTimestampFormatter } from '../../utils/detailedTimestamp.js';
 import { t } from '../../modules/i18n.js';
 import { setLoadingButtonContent, showLoadingStatus } from '../../utils/loadingIndicator.js';
 import { TRUST_COLORS, trustRankLabel } from './status.js';
@@ -232,7 +232,7 @@ export function bindSettingsTrustFactors(root, context) {
         return entry;
     };
 
-    const buildFactorItem = (item) => {
+    const buildFactorItem = (item, formatTimestamp) => {
         const entry = document.createElement('li');
         entry.className = 'settings-trustfactors-factor';
         entry.dataset.id = String(item.id ?? '');
@@ -259,7 +259,7 @@ export function bindSettingsTrustFactors(root, context) {
             const meta = document.createElement('time');
             meta.className = 'settings-trustfactors-factor-meta';
             meta.dateTime = item.occurredAt;
-            meta.textContent = formatDetailedPostTimestamp(item.occurredAt);
+            meta.textContent = formatTimestamp(item.occurredAt);
             main.append(meta);
         }
 
@@ -349,7 +349,8 @@ export function bindSettingsTrustFactors(root, context) {
     };
 
     const renderFactors = () => {
-        factorList.replaceChildren(...state.items.map(buildFactorItem));
+        const formatTimestamp = createDetailedTimestampFormatter();
+        factorList.replaceChildren(...state.items.map(item => buildFactorItem(item, formatTimestamp)));
         listEmpty.hidden = state.items.length > 0;
         listError.hidden = true;
         more.hidden = !(state.hasMore && state.nextCursor);
