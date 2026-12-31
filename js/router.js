@@ -152,6 +152,11 @@ export async function router() {
     }
     if (document.documentElement.dataset.guestAccess !== 'ready') return;
     const generation = ++routerGeneration;
+    if (location.search && new URLSearchParams(location.search).has('post')) {
+        const { consumeLegacyPostQuery } = await import('../client-version-policy.js');
+        if (generation !== routerGeneration || document.documentElement.dataset.guestAccess !== 'ready') return;
+        consumeLegacyPostQuery();
+    }
     const finishSync = trackRouteSync(location.hash || '#');
     finishRouteSync = finishSync;
     try {

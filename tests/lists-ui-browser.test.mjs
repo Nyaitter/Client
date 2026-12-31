@@ -40,6 +40,7 @@ function fixture() {
             writes.push({ api, method });
             return json(shared), true;
         }
+        if (api === '/lists/a/members/match') return json({ member_ids: url.searchParams.get('ids').split(',').map(Number).filter(id => memberIds.includes(id)) }), true;
         if (api === '/lists/a/members') return json({ member_ids: memberIds, next_cursor: null }), true;
         if (/^\/lists\/a\/members\/\d+$/.test(api)) {
             const id = Number(api.split('/').at(-1));

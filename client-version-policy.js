@@ -48,9 +48,26 @@ export function latestMain(entries) {
     return entries.find(entry => entry?.branch === 'main' && COMMIT.test(entry.commit) && DIST.test(entry.dist));
 }
 
+const protectedRoute = hash => /login|oauth|call|stage/i.test(hash)
+    || /^#(?:nyaitter-auth|auth\/|account-recovery\/|link-request(?:\?|$))/i.test(hash);
+
+// Legacy links select a post once. Never consume a callback or mixed query.
+export function consumeLegacyPostQuery() {
+    if (!location.search || protectedRoute(location.hash)) return;
+    const url = new URL(location.href);
+    const entries = Array.from(url.searchParams);
+    if (entries.length !== 1) return;
+    const [key, id] = entries[0];
+    if (key !== 'post' || !/^\d+$/.test(id)) return;
+    if (!url.hash && /\/posts\/\d+$/i.test(url.pathname)) return;
+    url.search = '';
+    if (!url.hash) url.hash = 'post/' + id;
+    history.replaceState(history.state, '', url);
+}
+
 function safeToReload() {
     if (window !== window.top || document.visibilityState !== 'visible' || navigator.onLine === false) return false;
-    if (location.search || /login|oauth|call|stage/i.test(location.hash)) return false;
+    if (location.search || protectedRoute(location.hash)) return false;
     if (document.querySelector('.call-panel, .call-floating-bar')) return false;
     const visible = element => !element.closest('.hidden,[hidden],[aria-hidden="true"]') && !!element.getClientRects().length;
     if ([...document.querySelectorAll('[aria-modal="true"]')].some(visible)) return false;
@@ -125,6 +142,7 @@ export function startAutomaticVersionChecks() {
 
 // 既に固定版を起動している端末は、SWが共通の更新処理を読み込む。
 if (typeof document !== 'undefined' && document.getElementById('client-version-bridge')) {
+    consumeLegacyPostQuery();
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', startAutomaticVersionChecks, {once:true});
     else startAutomaticVersionChecks();
     // 旧版の設定画面からONにした場合も反映する。

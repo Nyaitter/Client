@@ -170,6 +170,7 @@ function openUserSearch(title, action, signal) {
                 } catch (error) {
                     console.error(error);
                     if (!lifetime.signal.aborted) status.textContent = t('common.action_failed');
+                    return false;
                 }
             },
         },
@@ -231,29 +232,15 @@ async function renderManagement(view, list, lists, users, page, reload) {
 
     const members = managementSection(t('lists.members'));
     const panel = element('div', null, 'lists-member-panel');
-    const memberIds = new Set();
     const visibleIds = new Set();
-    let nextCursor;
-    const add = button(members.head, t('lists.add_member'), async () => {
-        // Resolve membership for search results even when the member list is paginated.
-        let cursor = nextCursor;
-        const seen = new Set();
-        while (cursor && !seen.has(cursor)) {
-            seen.add(cursor);
-            const result = await lists.members(id, { cursor });
-            if (!isCurrent()) return;
-            result.member_ids.forEach(memberId => memberIds.add(Number(memberId)));
-            cursor = result.next_cursor;
-        }
-        if (cursor) throw new Error('Repeated collection cursor');
+    const add = button(members.head, t('lists.add_member'), () => {
         openUserSearch(t('lists.add_member'), {
             label: t('lists.add'),
             addedLabel: t('lists.added'),
-            isAdded: userId => memberIds.has(userId),
+            getAdded: async (ids, signal) => (await lists.matchMembers(id, ids, { signal })).member_ids,
             async add(user) {
                 await lists.addMember(id, user.id);
-                if (!isCurrent()) return;
-                memberIds.add(Number(user.id));
+                if (!isCurrent() || visibleIds.has(Number(user.id))) return;
                 const rows = panel.firstElementChild;
                 rows.querySelector('.nui-empty-text')?.remove();
                 rows.prepend(renderMember(user.id));
@@ -265,7 +252,6 @@ async function renderManagement(view, list, lists, users, page, reload) {
     addGlyph.setAttribute('aria-hidden', 'true');
     addGlyph.innerHTML = ICONS.plus;
     add.prepend(addGlyph);
-    add.disabled = true;
 
     function renderMember(memberId) {
         visibleIds.add(Number(memberId));
@@ -296,14 +282,11 @@ async function renderManagement(view, list, lists, users, page, reload) {
     management.append(settings.section, members.section, danger);
     body.append(management);
 
-    await page(panel, t('lists.members_empty'), params => lists.members(id, params), async ({ member_ids, next_cursor }) => {
+    await page(panel, t('lists.members_empty'), params => lists.members(id, params), async ({ member_ids }) => {
         await cacheMembers(member_ids, users, isCurrent);
         if (!isCurrent()) return [];
-        nextCursor = next_cursor;
-        member_ids.forEach(memberId => memberIds.add(Number(memberId)));
         return member_ids.filter(memberId => !visibleIds.has(Number(memberId))).map(renderMember);
     });
-    if (isCurrent()) add.disabled = false;
 }
 
 function userProfile(user, id, className) {

@@ -27,6 +27,31 @@ function currentBranch(cwd) {
 const COMMIT_PATTERN = /^[0-9a-f]{40}$/;
 const DIST_PATTERN = /^dist\/[0-9a-f]{16}$/;
 
+export function shellAssetPriority(html) {
+    const previous = new Set();
+    for (const match of html.matchAll(/id="(?:shell-styles|boot-globals)"\s+(?:src|href)="\.\/([^"]+)"/g)) {
+        previous.add(match[1]);
+        previous.add(match[1] + '.map');
+    }
+    return (a, b) => Number(previous.has(b)) - Number(previous.has(a));
+}
+
+// Checkout timestamps are not publication order. Preserve locally available immutable
+// releases and the pre-build HTML target before filling the minimum grace window.
+export function retainedBuilds(current, previousByMtime, previousHtml, published, minimum) {
+    const live = previousHtml.match(BOOT_MODULE_PATTERN)?.[1];
+    const pins = new Set([live]);
+    for (const entry of (Array.isArray(published) ? published : []).slice(0, MAX_TRACKED_VERSIONS)) {
+        if (COMMIT_PATTERN.test(entry?.commit) && DIST_PATTERN.test(entry?.dist)) pins.add(entry.dist);
+    }
+    const kept = new Set([current, ...previousByMtime.filter(dir => pins.has(dir))]);
+    for (const dir of previousByMtime) {
+        if (kept.size >= 1 + minimum) break;
+        kept.add(dir);
+    }
+    return kept;
+}
+
 function commitDist(commit, cwd) {
     try {
         const dist = git(['show', `${commit}:index.html`], cwd).match(BOOT_MODULE_PATTERN)?.[1] || '';

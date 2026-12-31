@@ -4,9 +4,11 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, readdirSync, s
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import bundles, { compatibilityStylesheets } from './stylesheetBundles.mjs';
-import { writeClientVersions } from './clientVersions.mjs';
+import { CLIENT_VERSIONS_PATH, retainedBuilds, shellAssetPriority, writeClientVersions } from './clientVersions.mjs';
 
 process.chdir(fileURLToPath(new URL('../', import.meta.url)));
+const index = readFileSync('index.html', 'utf8');
+const prioritizePreviousAsset = shellAssetPriority(index);
 const siblingEsbuild = '../Nyaitter_Nyaitter/node_modules/.bin/esbuild';
 const executable = process.env.ESBUILD || (existsSync(siblingEsbuild) ? siblingEsbuild : 'esbuild');
 const esbuild = executable.includes('/') ? resolve(executable) : executable;
@@ -78,15 +80,19 @@ try {
     const name = file => file.slice(stage.length + 1);
     const bridges = new Map();
     const internalEntries = new Set(['js/appShellLogin.js']);
-    const coreSource = [...startup].map((file, index) => {
+    let symbolId = 0;
+    const coreSource = [...startup].map(file => {
         if (internalEntries.has(outputs[file].entryPoint)) return '';
         const source = readFileSync(file, 'utf8');
         const exports = source.match(/export\{([^{}]+)\};\s*\/\/# sourceMappingURL=[^\n]+\s*$/)?.[1];
         if (!exports) return `import './${name(file)}';`;
-        const names = exports.split(',').map(binding => binding.split(' as ').at(-1));
-        const aliases = names.map((binding, i) => `startup_${index}_${i} as ${binding}`);
-        bridges.set(file, `export { ${aliases.join(', ')} } from './startup.js';\n`);
-        return `export { ${names.map((binding, i) => `${binding} as startup_${index}_${i}`).join(', ')} } from './${name(file)}';`;
+        const bindings = exports.split(',').map(binding => ({
+            name: binding.split(' as ').at(-1), symbol: 's' + (symbolId++).toString(36),
+        }));
+        const outward = bindings.map(({ name, symbol }) => `${symbol} as ${name}`);
+        const inward = bindings.map(({ name, symbol }) => `${name} as ${symbol}`);
+        bridges.set(file, `export { ${outward.join(', ')} } from './startup.js';\n`);
+        return `export { ${inward.join(', ')} } from './${name(file)}';`;
     }).join('\n');
     execFileSync(esbuild, [
         '--bundle', '--format=esm', '--minify', '--sourcemap', '--sourcefile=startup-entry.js',
@@ -118,12 +124,14 @@ try {
         }
     }
     // 配信中に開いているタブが古いビルドの遅延チャンクを読み込めるよう、直近のビルドは残す。
-    const recentBuilds = readdirSync('dist')
+    const previousBuilds = readdirSync('dist')
         .filter(file => /^[a-f0-9]{16}$/.test(file) && `dist/${file}` !== directory)
         .map(file => `dist/${file}`)
-        .sort((a, b) => statSync(`${b}/startup.js`).mtimeMs - statSync(`${a}/startup.js`).mtimeMs)
-        .slice(0, RETAIN_PREVIOUS_BUILDS);
-    const keptBuilds = new Set([directory, ...recentBuilds]);
+        .sort((a, b) => statSync(`${b}/startup.js`).mtimeMs - statSync(`${a}/startup.js`).mtimeMs);
+    const published = existsSync(CLIENT_VERSIONS_PATH)
+        ? JSON.parse(readFileSync(CLIENT_VERSIONS_PATH, 'utf8')).versions : [];
+    const keptBuilds = retainedBuilds(directory, previousBuilds,
+        index, published, RETAIN_PREVIOUS_BUILDS);
     for (const file of readdirSync('dist')) {
         const path = `dist/${file}`;
         if (/^[a-f0-9]{16}$/.test(file) && !keptBuilds.has(path)) {
@@ -144,9 +152,8 @@ try {
 }
 const previousGlobals = readdirSync('.')
     .filter(file => /^boot-globals\.[a-f0-9]{16}\.js(?:\.map)?$/.test(file) && file !== globalFile && file !== `${globalFile}.map`)
-    .sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs);
+    .sort((a, b) => prioritizePreviousAsset(a, b) || statSync(b).mtimeMs - statSync(a).mtimeMs);
 for (const file of previousGlobals.slice(RETAIN_PREVIOUS_BUILDS * 2)) unlinkSync(file);
-const index = readFileSync('index.html', 'utf8');
 writeFileSync('index.html', index
     .replace(/(id="shell-styles" href="\.\/css\/)[^"]+/, `$1${assets.shell}`)
     .replace(/(id="boot-globals" src="\.\/)[^"]+/, `$1${globalFile}`)
@@ -162,7 +169,7 @@ for (const file of readdirSync('css')) {
     cssByBundle.set(match[1], list);
 }
 for (const list of cssByBundle.values()) {
-    list.sort((a, b) => statSync(`css/${b}`).mtimeMs - statSync(`css/${a}`).mtimeMs);
+    list.sort((a, b) => prioritizePreviousAsset(`css/${a}`, `css/${b}`) || statSync(`css/${b}`).mtimeMs - statSync(`css/${a}`).mtimeMs);
     for (const file of list.slice(RETAIN_PREVIOUS_BUILDS)) unlinkSync(`css/${file}`);
 }
 writeClientVersions(process.cwd());
