@@ -1,6 +1,14 @@
 {
   "versions": [
     {
+      "commit": "547df6ef2fba65622c5d76043570903e036e0ac8",
+      "short": "547df6e",
+      "date": "2026-12-31T19:26:04Z",
+      "branch": "beta",
+      "message": "投稿エディタを統一しモバイルの全画面展開を追加",
+      "dist": "dist/50662273bbbe7841"
+    },
+    {
       "commit": "cc0b4f0cc93cea97eae65766c30f4b02495f662b",
       "short": "cc0b4f0",
       "date": "2027-01-01T04:08:06+09:00",
@@ -391,14 +399,6 @@
       "branch": "main",
       "message": "翻訳不要の通信を省き、画面外のURLカード取得を遅延",
       "dist": "dist/b926d5f69bead55e"
-    },
-    {
-      "commit": "b03124e03bd3867de6cef8e87ad8224ed4d24e05",
-      "short": "b03124e",
-      "date": "2026-12-30T06:02:54+09:00",
-      "branch": "main",
-      "message": "予約システムユーザーIDのプロフィールと履歴投稿参照に対応",
-      "dist": "dist/12591028e149705c"
     }
   ]
 }
