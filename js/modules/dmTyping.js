@@ -44,12 +44,12 @@ export function createDmTypingSender({ streamId, mode, canSend, encodePreview, p
         const current = generation;
         const update = revision;
         const selectedMode = mode();
-        const chars = Array.from(text).slice(0, 240).join('');
         running = true;
         last = clock.now();
         try {
             let preview;
             if (selectedMode === 'content' && text.trim()) {
+                const chars = text.length <= 240 ? text : /^.{0,240}/su.exec(text)[0];
                 try { preview = await encodePreview(chars); } catch (_) { /* dots only */ }
             }
             if (current !== generation || !canSend() || mode() === 'none') return;

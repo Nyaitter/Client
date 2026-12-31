@@ -5,14 +5,14 @@ const source = await readFile(new URL('../js/modules/dmTyping.js', import.meta.u
 const { bindDmTypingInput, createDmTypingSender, normalizeDmRealtimeSend, subscribeDmTyping, dispatchDmTyping, clearDmTypingSender } =
     await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
 
-function fixture() {
+function fixture(encodePreview = async text => ({ e2e: { ciphertextFixture: text.length } })) {
     let mode = 'content', ready = true, time = 0, id = 0;
     const tasks = new Map(), sent = [];
     const sender = createDmTypingSender({
         streamId: 'fixture',
         canSend: () => ready,
         mode: () => normalizeDmRealtimeSend(mode),
-        encodePreview: async text => ({ e2e: { ciphertextFixture: text.length } }),
+        encodePreview,
         publish: async payload => { sent.push(payload); },
         clock: { now: () => time, set: (fn, ms) => { tasks.set(++id, [fn, time + ms]); return id; }, clear: key => tasks.delete(key) },
     });
@@ -44,6 +44,20 @@ test('defaults to content, coalesces typing, enforces idle stop and never sends 
     assert.deepEqual(f.sent.map(e => e.e2e?.ciphertextFixture), [3, 14, 14]);
     await f.tick(600);
     assert.deepEqual(f.sent.map(e => e.active), [true, true, true, false]);
+});
+
+test('preview stops at 240 code points across newlines and emoji, and dots skip encoding', async () => {
+    const previews = [];
+    const f = fixture(async text => { previews.push(text); });
+    const prefix = 'あ'.repeat(238) + '\n🐈';
+    f.sender.input(prefix + 'x'.repeat(5000));
+    await f.tick(0);
+    f.sender.input('🐈'.repeat(240));
+    await f.tick(1400);
+    f.setMode('typing');
+    f.sender.input(prefix);
+    await f.tick(1400);
+    assert.deepEqual(previews, [prefix, '🐈'.repeat(240)]);
 });
 
 test('typing mode sends dots only, none/protected/offline does not start', async () => {

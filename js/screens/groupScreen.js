@@ -451,23 +451,21 @@ function renderGroupInviteItem(invite) {
     return `<article class="nui-list-item nui-row" data-nui="list-item"><div class="nui-list-copy"><span class="nui-list-title"><span class="nui-list-title-text">${escapeHTML(invite.group?.name || t('nav.groups'))}</span></span><p class="nui-list-meta">${t('group.invite_received_text')}</p></div><div class="nui-actions"><button type="button" class="nui-button settings-primary-button" data-nui="button" data-group-invite="${escapeHTML(String(invite.id))}" data-decision="accept">${t('group.join_short')}</button><button type="button" class="nui-button-secondary group-ui-secondary-button" data-nui="button-secondary" data-group-invite="${escapeHTML(String(invite.id))}" data-decision="decline">${t('group.decline')}</button></div></article>`;
 }
 
-function bindGroupInviteButtons(scope = document) {
-    scope.querySelectorAll('[data-group-invite]').forEach((button) => {
-        if (button.dataset.inviteBound === '1') return;
-        button.dataset.inviteBound = '1';
-        button.addEventListener('click', async () => {
-            try {
-                showLoading(true);
-                await globalThis.NyaitterClientInstance.groups.respondInvite(button.dataset.groupInvite, button.dataset.decision);
-                if (button.dataset.decision === 'accept') invalidateJoinedGroups();
-                await showGroupsScreen();
-            } catch (error) {
-                showAppAlert(error.message || t('group.invite_process_failed'));
-            } finally {
-                showLoading(false);
-            }
-        });
-    });
+function bindGroupInviteButtons(list, signal) {
+    list.addEventListener('click', async (event) => {
+        const button = event.target.closest('button[data-group-invite]');
+        if (!button || !list.contains(button)) return;
+        try {
+            showLoading(true);
+            await globalThis.NyaitterClientInstance.groups.respondInvite(button.dataset.groupInvite, button.dataset.decision);
+            if (button.dataset.decision === 'accept') invalidateJoinedGroups();
+            await showGroupsScreen();
+        } catch (error) {
+            showAppAlert(error.message || t('group.invite_process_failed'));
+        } finally {
+            showLoading(false);
+        }
+    }, { signal });
 }
 
 export async function showGroupsScreen(showScreenFn = null) {
@@ -485,6 +483,7 @@ export async function showGroupsScreen(showScreenFn = null) {
         ${renderGroupSection('public', t('group.public_section'), 'groupDiscovery')}
     </main>`;
     content.querySelector('#open-create-group').addEventListener('click', () => openGroupModal());
+    bindGroupInviteButtons(content.querySelector('#group-invites-list'), signal);
     const groups = globalThis.NyaitterClientInstance.groups;
     const joinedIds = new Set();
     await Promise.all([
@@ -512,7 +511,6 @@ export async function showGroupsScreen(showScreenFn = null) {
             pageSize: GROUP_INVITES_PAGE_SIZE,
             fetchPage: async (offset) => (await groups.getInvitesMine({ limit: GROUP_INVITES_PAGE_SIZE, offset })).invites,
             renderItem: renderGroupInviteItem,
-            onPage: (_, list) => bindGroupInviteButtons(list),
         }),
     ]);
 }
