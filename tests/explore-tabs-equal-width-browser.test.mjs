@@ -3,8 +3,11 @@ import { test } from 'node:test';
 import { openClient } from './support/client-harness.mjs';
 
 async function exploreTabBoxes(page) {
-    return page.evaluate(() => {
+    return page.evaluate(async () => {
         const container = document.getElementById('explore-tabs');
+        const transitions = container.getAnimations({ subtree: true })
+            .filter(animation => animation instanceof CSSTransition);
+        await Promise.all(transitions.map(transition => transition.finished));
         const rect = container.getBoundingClientRect();
         const buttons = [...container.querySelectorAll('button')].map((button) => {
             const box = button.getBoundingClientRect();
@@ -41,7 +44,6 @@ for (const [label, options] of [
         t.after(client.close);
         const { page, errors } = client;
         await page.locator('#explore-tabs .tab-button').first().waitFor();
-        await page.waitForTimeout(250);
 
         const initial = await exploreTabBoxes(page);
         assert.equal(initial.buttons.length, 3, '話題 / トレンド / ユーザーの3タブ');
@@ -56,7 +58,6 @@ for (const [label, options] of [
         const tabs = await page.locator('#explore-tabs .tab-button').all();
         for (const button of tabs) {
             await button.click();
-            await page.waitForTimeout(260);
             const current = await exploreTabBoxes(page);
             assert.equal(current.buttons.length, 3);
             const expected = current.container.width / current.buttons.length;
