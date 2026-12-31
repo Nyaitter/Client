@@ -1,6 +1,14 @@
 {
   "versions": [
     {
+      "commit": "cc0b4f0cc93cea97eae65766c30f4b02495f662b",
+      "short": "cc0b4f0",
+      "date": "2027-01-01T04:08:06+09:00",
+      "branch": "main",
+      "message": "設定画面を6カテゴリ・29項目に組み直し、設定の混在を解消",
+      "dist": "dist/3d537c44794e7dbc"
+    },
+    {
       "commit": "1d4739438c045b8870b8e31119b9332a765c0dec",
       "short": "1d47394",
       "date": "2026-12-31T17:56:31Z",
@@ -391,14 +399,6 @@
       "branch": "main",
       "message": "予約システムユーザーIDのプロフィールと履歴投稿参照に対応",
       "dist": "dist/12591028e149705c"
-    },
-    {
-      "commit": "19215c40b17656ab7893ef6c2ed030d81b49207a",
-      "short": "19215c4",
-      "date": "2026-12-30T01:11:54+09:00",
-      "branch": "main",
-      "message": "タイムライン再タップとPTRの差分更新を直し、低評価ポストの非表示・メニュー閉じ・NyaitterHub導線を修正",
-      "dist": "dist/6c7ad933781d6171"
     }
   ]
 }
