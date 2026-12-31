@@ -1,6 +1,14 @@
 {
   "versions": [
     {
+      "commit": "fd5b95106d934ab1226b23ff95f18a0127c37287",
+      "short": "fd5b951",
+      "date": "2026-12-31T05:28:19Z",
+      "branch": "main",
+      "message": "投稿の文字数計算とメンション解析で不要な走査と本文の再構築を削減",
+      "dist": "dist/f6c02d63677013d7"
+    },
+    {
       "commit": "0e3e0808304a3bc9d79a5f30f7c4d15bfcca5d3d",
       "short": "0e3e080",
       "date": "2026-12-31T04:57:40Z",
@@ -391,14 +399,6 @@
       "branch": "main",
       "message": "高度な検索で同じ種類の条件を複数追加できるようにする",
       "dist": "dist/b619ec57d851947e"
-    },
-    {
-      "commit": "bda3c25c0a9ca8d94265151d45fbe5097ac5ace1",
-      "short": "bda3c25",
-      "date": "2026-12-29T09:06:00+09:00",
-      "branch": "main",
-      "message": "連携アプリの権限一覧にインポスターの管理を追加した",
-      "dist": "dist/197226cf56be5fb3"
     }
   ]
 }
