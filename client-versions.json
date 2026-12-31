@@ -1,6 +1,14 @@
 {
   "versions": [
     {
+      "commit": "67a47225b4ce1c6768d8f27e03832b1c656106cc",
+      "short": "67a4722",
+      "date": "2026-12-31T15:56:27Z",
+      "branch": "main",
+      "message": "Hub絵文字の画像更新を変更セットに絞り、タグ候補の入力走査を短縮",
+      "dist": "dist/c588cc0164345adf"
+    },
+    {
       "commit": "accd0a62154ab5e4e2ccd218d74f61928d5b8cb9",
       "short": "accd0a6",
       "date": "2026-12-31T12:28:13Z",
@@ -391,14 +399,6 @@
       "branch": "main",
       "message": "デバッグ書き出しの版情報をGitのコミット表記に合わせる",
       "dist": "dist/7efd562a5e6c65a4"
-    },
-    {
-      "commit": "5a1b418adc6cbe8a40931acada5b6224be0f012f",
-      "short": "5a1b418",
-      "date": "2026-12-29T22:10:29+09:00",
-      "branch": "main",
-      "message": "設定のクライアント画面をGitの版管理に刷新し、クライアントの版を追跡できるようにする",
-      "dist": "dist/2d00c07affcaf21b"
     }
   ]
 }
