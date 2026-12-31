@@ -1,6 +1,14 @@
 {
   "versions": [
     {
+      "commit": "b25bac431596f5b722a2d8edd246c1a7f35cb4b5",
+      "short": "b25bac4",
+      "date": "2026-12-31T17:27:19Z",
+      "branch": "main",
+      "message": "新着アイコンの投稿者探索を3人で止め、返信の接続線更新でDOM検索を削減",
+      "dist": "dist/0e8593a4a378a614"
+    },
+    {
       "commit": "58dd01b21248202803a051b6c6e8878d7e9a5ff5",
       "short": "58dd01b",
       "date": "2026-12-31T16:57:45Z",
@@ -391,14 +399,6 @@
       "branch": "main",
       "message": "DMのメッセージメニューが開いた直後に消える不具合を修正",
       "dist": "dist/c0771de224679ac4"
-    },
-    {
-      "commit": "eff323466f7f3d62069a069f14f9f9ca5cb0817d",
-      "short": "eff3234",
-      "date": "2026-12-29T23:49:32+09:00",
-      "branch": "main",
-      "message": "リクエスト画面のタブ・フィルター切替で画面全体を消さず一覧だけ差し替え、チップの折り返しと一覧の戻るボタンを解消する",
-      "dist": "dist/2c5b64c7d8a13c05"
     }
   ]
 }
