@@ -1,6 +1,22 @@
 {
   "versions": [
     {
+      "commit": "66a0fbbf7d9f75da2429a0f82505296f61098740",
+      "short": "66a0fbb",
+      "date": "2026-12-31T19:31:42Z",
+      "branch": "beta",
+      "message": "ポスト詳細の画面遷移と復帰スクロールを滑らかにする",
+      "dist": "dist/763f9d8136652b7a"
+    },
+    {
+      "commit": "547df6ef2fba65622c5d76043570903e036e0ac8",
+      "short": "547df6e",
+      "date": "2026-12-31T19:26:04Z",
+      "branch": "beta",
+      "message": "投稿エディタを統一しモバイルの全画面展開を追加",
+      "dist": "dist/50662273bbbe7841"
+    },
+    {
       "commit": "ef8eaea284a62a8f9d5896a3bdf8adeb78552743",
       "short": "ef8eaea",
       "date": "2027-01-01T04:32:05+09:00",
