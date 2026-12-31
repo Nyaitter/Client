@@ -215,7 +215,6 @@ export function mountThreadList(host, {
             offset += page.length;
             hasMore = page.length >= pageSize;
             queuePreviewDecrypt(page);
-            render();
         } catch (error) {
             if (destroyed || version !== listVersion) return;
             hasMore = true;
