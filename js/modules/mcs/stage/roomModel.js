@@ -420,12 +420,12 @@ export function viewerCount(state) {
 
 export function pickMainTile(state) {
     const speakers = state.speakers || [];
-    const hasSpeaker = (userId) => speakers.some((entry) => String(entry.user_id) === String(userId));
-    const local = state.localPinnedId && hasSpeaker(state.localPinnedId) ? String(state.localPinnedId) : null;
+    const speakerIds = new Set(speakers.map((entry) => String(entry.user_id)));
+    const local = state.localPinnedId && speakerIds.has(String(state.localPinnedId)) ? String(state.localPinnedId) : null;
     if (local) {
         return state.screens[local]?.streamId ? { kind: 'screen', userId: local } : { kind: 'speaker', userId: local };
     }
-    const screenOwner = Object.keys(state.screens).find((userId) => state.screens[userId]?.streamId && hasSpeaker(userId));
+    const screenOwner = Object.keys(state.screens).find((userId) => state.screens[userId]?.streamId && speakerIds.has(userId));
     if (screenOwner) return { kind: 'screen', userId: screenOwner };
     const forced = speakers.find((entry) => entry.force_pinned);
     if (forced) return { kind: 'speaker', userId: String(forced.user_id) };

@@ -17,28 +17,25 @@ export function normalizeEmoji(value) {
 }
 
 export function normalizeReactions(value) {
-    if (!Array.isArray(value)) return [];
+    if (!Array.isArray(value) || !value.length) return [];
     const byEmoji = new Map();
     for (const entry of value) {
         if (!entry || typeof entry !== 'object') continue;
         const emoji = normalizeEmoji(entry.emoji);
         if (!emoji) continue;
-        const users = [];
+        let users = byEmoji.get(emoji);
+        if (!users && byEmoji.size >= MAX_REACTIONS) continue;
         for (const rawId of Array.isArray(entry.users) ? entry.users : []) {
             const id = Number(rawId);
-            if (!Number.isInteger(id) || id < 0 || users.includes(id)) continue;
-            users.push(id);
+            if (!Number.isInteger(id) || id < 0) continue;
+            if (!users) {
+                users = new Set();
+                byEmoji.set(emoji, users);
+            }
+            users.add(id);
         }
-        if (users.length === 0) continue;
-        const existing = byEmoji.get(emoji);
-        if (existing) {
-            for (const id of users) if (!existing.includes(id)) existing.push(id);
-            continue;
-        }
-        if (byEmoji.size >= MAX_REACTIONS) continue;
-        byEmoji.set(emoji, users);
     }
-    return [...byEmoji.entries()].map(([emoji, users]) => ({ emoji, users }));
+    return Array.from(byEmoji, ([emoji, users]) => ({ emoji, users: [...users] }));
 }
 
 export function hasReaction(reactions, emoji, userId) {
@@ -69,8 +66,8 @@ export function toggleReactionLocally(reactions, emoji, userId) {
     return [...current, { emoji: safeEmoji, users: [id] }];
 }
 
-export function reactionSignature(reactions) {
-    return normalizeReactions(reactions)
+export function reactionSignature(normalized) {
+    return normalized
         .map((entry) => `${entry.emoji}:${entry.users.join(',')}`)
         .join('|');
 }

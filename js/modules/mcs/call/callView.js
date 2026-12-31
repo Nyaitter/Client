@@ -144,7 +144,10 @@ export function callMarkup(kind, info, user, canCapture, uid = '') {
                     <section class="mcs-participants"><ul class="mcs-roster" data-call-roster></ul></section>
                     <div class="mcs-rail" data-empty="true">
                         <section class="mcs-secondary"><ul class="mcs-roster mcs-roster-compact" data-call-secondary></ul></section>
-                        ${isStage ? '<section class="mcs-listeners" data-call-listeners hidden></section>' : ''}
+                        ${isStage ? `<section class="mcs-listeners" data-call-listeners hidden>
+                            <h3>${t('callview.role_audience')} <span class="mcs-count" data-call-listener-count></span></h3>
+                            <ul class="mcs-roster mcs-roster-listeners" data-call-listeners-list></ul>
+                        </section>` : ''}
                     </div>
                 </div>
                 <section class="mcs-chat${isStage ? '' : ' mcs-call-messages'}" aria-labelledby="mcs-chat-title${suffix}">
@@ -213,7 +216,7 @@ function syncKeyedList(container, items, parking) {
         let entry = map.get(item.key);
         if (!entry || entry.sig !== item.sig) {
             const template = document.createElement('template');
-            template.innerHTML = String(item.html || '').trim();
+            template.innerHTML = item.render().trim();
             const node = template.content.firstElementChild;
             if (!node) continue;
             if (entry?.node) {
@@ -229,7 +232,7 @@ function syncKeyedList(container, items, parking) {
         if (entry.node !== current) container.insertBefore(entry.node, current);
         index += 1;
     }
-    for (const [key, entry] of [...map.entries()]) {
+    for (const [key, entry] of map) {
         if (seen.has(key)) continue;
         parkMediaIn(entry.node, parking);
         entry.node.remove();
@@ -239,36 +242,59 @@ function syncKeyedList(container, items, parking) {
 
 export function renderParticipants(panel, roster, kind, userId, screenShares = new Map(), isHost = false, preferences = {}) {
     if (!panel) return;
-    const people = Array.isArray(roster) ? roster : [];
-    const prefs = preferences && typeof preferences === 'object' ? preferences : {};
-    roster = people;
-    preferences = prefs;
+    roster = Array.isArray(roster) ? roster : [];
+    preferences = preferences && typeof preferences === 'object' ? preferences : {};
     if (!(screenShares instanceof Map)) screenShares = new Map();
-    const speakers = kind === 'stage' ? roster.filter((person) => person.role !== 'audience') : [...roster];
-    if (kind === 'stage') {
-        speakers.push(...roster.filter((person) => person.role === 'audience' && (preferences[String(person.user_id)]?.pinned || preferences[String(person.user_id)]?.hidden || person.force_pinned)));
+    const speakers = [];
+    const featuredAudience = [];
+    const listeners = [];
+    const screenOwners = new Map();
+    let joinedCount = 0;
+    for (const person of roster) {
+        const id = String(person.user_id);
+        if (screenShares.size && !screenOwners.has(id)) screenOwners.set(id, person);
+        if (!person.calling) joinedCount += 1;
+        if (kind !== 'stage' || person.role !== 'audience') speakers.push(person);
+        else if (preferences[id]?.pinned || preferences[id]?.hidden || person.force_pinned) featuredAudience.push(person);
+        else listeners.push(person);
     }
+    for (const person of featuredAudience) speakers.push(person);
     for (const [screenUserId, share] of screenShares) {
-        const owner = roster.find((person) => String(person.user_id) === String(screenUserId));
+        const owner = screenOwners.get(String(screenUserId));
         if (owner) speakers.push({ ...owner, user_id: `screen:${screenUserId}`, owner_user_id: owner.user_id, role: 'speaker', muted: true, camera: true, isScreen: true, screen_label: share.label, name: owner.name });
     }
-    const listeners = kind === 'stage' ? roster.filter((person) => person.role === 'audience' && !preferences[String(person.user_id)]?.pinned && !preferences[String(person.user_id)]?.hidden && !person.force_pinned) : [];
     const bottomRail = panel.querySelector('.mcs-rail');
     const headerCount = panel.querySelector('[data-call-header-count]');
-    if (headerCount) headerCount.textContent = roster.length > 2 ? t('callview.count_people', { count: roster.filter(person => !person.calling).length }) : '';
+    const countText = roster.length > 2 ? t('callview.count_people', { count: joinedCount }) : '';
+    if (headerCount && headerCount.textContent !== countText) headerCount.textContent = countText;
 
-    const pinned = speakers.filter((person) => (preferences[String(person.user_id)]?.pinned || person.force_pinned) && !preferences[String(person.user_id)]?.hidden);
-    const visible = speakers.filter(person => !preferences[String(person.user_id)]?.hidden);
-    const screens = visible.filter(person => person.isScreen);
+    const pinned = [];
+    const visible = [];
+    const screens = [];
+    const selfId = String(userId);
+    let self = null;
+    for (const person of speakers) {
+        const id = String(person.user_id);
+        const pref = preferences[id];
+        if (pref?.hidden) continue;
+        visible.push(person);
+        if (pref?.pinned || person.force_pinned) pinned.push(person);
+        if (person.isScreen) screens.push(person);
+        if (id === selfId) self = person;
+    }
     const auto = panel.dataset.grid !== 'true' && kind === 'dm' && !pinned.length;
-    const duo = auto && !screens.length && visible.length === 2 && visible.some(person => String(person.user_id) === String(userId));
+    const duo = auto && !screens.length && visible.length === 2 && self !== null;
     const mainSpeakers = pinned.length ? pinned : auto && screens.length ? screens
-        : duo ? visible.filter(person => String(person.user_id) !== String(userId)) : visible;
-    panel.dataset.layout = duo ? 'duo' : mainSpeakers.length > 1 ? 'grid' : 'focus';
-    const secondary = speakers.filter((person) => !mainSpeakers.includes(person));
-    if (bottomRail) bottomRail.dataset.empty = String(secondary.length === 0 && listeners.length === 0);
+        : duo ? visible.filter(person => String(person.user_id) !== selfId) : visible;
+    const layout = duo ? 'duo' : mainSpeakers.length > 1 ? 'grid' : 'focus';
+    if (panel.dataset.layout !== layout) panel.dataset.layout = layout;
+    const mainSet = new Set(mainSpeakers);
+    const secondary = speakers.filter((person) => !mainSet.has(person));
+    const railEmpty = String(secondary.length === 0 && listeners.length === 0);
+    if (bottomRail && bottomRail.dataset.empty !== railEmpty) bottomRail.dataset.empty = railEmpty;
     const stageArea = panel.querySelector('.mcs-stage-area');
-    if (stageArea) stageArea.dataset.speakersEmpty = String(mainSpeakers.length === 0);
+    const speakersEmpty = String(mainSpeakers.length === 0);
+    if (stageArea && stageArea.dataset.speakersEmpty !== speakersEmpty) stageArea.dataset.speakersEmpty = speakersEmpty;
 
     const cardHtml = (person) => {
         const ownerId = person.owner_user_id ?? person.user_id;
@@ -311,32 +337,28 @@ export function renderParticipants(panel, roster, kind, userId, screenShares = n
         const pref = preferences[panelId] || {};
         const chatHidden = preferences[String(ownerId)]?.chatHidden || false;
         const sig = [ownerId, person.name, person.guest ? 'g' : 'u', person.role, Boolean(person.muted), Boolean(person.camera), person.isScreen ? 's' : '', person.screen_label || '', pref.hidden, pref.pinned, pref.cameraHidden, Boolean(pref.muted), chatHidden, person.force_pinned, person.nyaitter_id || '', person.handle_id || '', kind, person.calling ? 'calling' : ''].join('|');
-        return { key: panelId, sig, html: cardHtml(person) };
+        return { key: panelId, sig, render: () => cardHtml(person) };
     };
 
     const main = panel.querySelector('[data-call-roster]');
     const sec = panel.querySelector('[data-call-secondary]');
     const parking = panel.querySelector('[data-call-media-parking]');
-    main.style.setProperty('--columns', Math.min(4, Math.ceil(Math.sqrt(mainSpeakers.length || 1))));
-    main.dataset.size = mainSpeakers.length <= 2 ? 'small' : mainSpeakers.length <= 6 ? 'medium' : 'large';
+    const columns = String(Math.min(4, Math.ceil(Math.sqrt(mainSpeakers.length || 1))));
+    if (main.style.getPropertyValue('--columns') !== columns) main.style.setProperty('--columns', columns);
+    const size = mainSpeakers.length <= 2 ? 'small' : mainSpeakers.length <= 6 ? 'medium' : 'large';
+    if (main.dataset.size !== size) main.dataset.size = size;
     syncKeyedList(main, mainSpeakers.map(cardItem), parking);
     syncKeyedList(sec, secondary.map(cardItem), parking);
-    if (bottomRail) bottomRail.classList.toggle('has-secondary', secondary.length > 0);
+    if (bottomRail && bottomRail.classList.contains('has-secondary') !== (secondary.length > 0)) {
+        bottomRail.classList.toggle('has-secondary', secondary.length > 0);
+    }
 
     const audienceEl = panel.querySelector('[data-call-listeners]');
     if (audienceEl) {
-        audienceEl.hidden = !listeners.length;
-        let title = audienceEl.querySelector('h3');
-        if (!title) {
-            audienceEl.innerHTML = '';
-            title = document.createElement('h3');
-            audienceEl.append(title);
-            const ul = document.createElement('ul');
-            ul.className = 'mcs-roster mcs-roster-listeners';
-            ul.dataset.callListenersList = '';
-            audienceEl.append(ul);
-        }
-        title.innerHTML = `${t('callview.role_audience')} <span class="mcs-count">${listeners.length}</span>`;
+        if (audienceEl.hidden !== !listeners.length) audienceEl.hidden = !listeners.length;
+        const count = audienceEl.querySelector('[data-call-listener-count]');
+        const listenerCount = String(listeners.length);
+        if (count.textContent !== listenerCount) count.textContent = listenerCount;
         const ul = audienceEl.querySelector('[data-call-listeners-list]');
         syncKeyedList(ul, listeners.map((person) => {
             const handle = person.guest ? person.name : `@${person.name || t('call.participant_fallback')}`;
@@ -346,7 +368,7 @@ export function renderParticipants(panel, roster, kind, userId, screenShares = n
             return {
                 key: String(person.user_id),
                 sig,
-                html: `<li class="mcs-listener" data-user-id="${escapeHTML(String(person.user_id))}" data-hidden-by-me="${Boolean(pref.hidden)}" data-pinned="${Boolean(pref.pinned)}">${avatar(person)}<span class="mcs-listener-name" title="${escapeHTML(`${handle}${person.guest ? '' : id}`)}">${escapeHTML(handle)}${person.guest ? '' : `<span class="mcs-listener-id">${escapeHTML(id)}</span>`}</span></li>`,
+                render: () => `<li class="mcs-listener" data-user-id="${escapeHTML(String(person.user_id))}" data-hidden-by-me="${Boolean(pref.hidden)}" data-pinned="${Boolean(pref.pinned)}">${avatar(person)}<span class="mcs-listener-name" title="${escapeHTML(`${handle}${person.guest ? '' : id}`)}">${escapeHTML(handle)}${person.guest ? '' : `<span class="mcs-listener-id">${escapeHTML(id)}</span>`}</span></li>`,
             };
         }), parking);
     }

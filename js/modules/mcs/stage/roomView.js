@@ -194,6 +194,7 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
         endedMessage: $('[data-stage-ended-message]'),
         layout: $('[data-stage-layout]'),
         big: $('[data-stage-big]'),
+        hero: $('.mcs-stage-hero'),
         speakers: $('[data-stage-speakers]'),
         speakerCount: $('[data-stage-speaker-count]'),
         listenerCount: $('[data-stage-listener-count]'),
@@ -223,6 +224,7 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
     // --- tiles ---------------------------------------------------------------
     const tiles = new Map(); // key -> { el, video, sig, visible, stream }
     const pendingStreams = new Map(); // key -> stream attached before the tile existed
+    let lastTileState;
 
     const videoObserver = typeof IntersectionObserver === 'function'
         ? new IntersectionObserver((entries) => {
@@ -359,58 +361,54 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
     }
 
     function syncTiles(state) {
-        const speakers = state.speakers || [];
+        const { speakers, screens, selfId, localPinnedId } = state;
+        const { audioOn, videoOn, sharing } = localMedia;
+        if (lastTileState?.speakers === speakers && lastTileState?.screens === screens &&
+            lastTileState?.selfId === selfId && lastTileState?.localPinnedId === localPinnedId &&
+            lastTileState?.audioOn === audioOn && lastTileState?.videoOn === videoOn &&
+            lastTileState?.sharing === sharing) return;
+        lastTileState = { speakers, screens, selfId, localPinnedId, audioOn, videoOn, sharing };
+
         const main = pickMainTile(state);
         const mainKey = main ? `${main.kind === 'screen' ? 's' : 'u'}:${main.userId}` : null;
-        const desired = new Map();
-        for (const entry of speakers) {
-            const isSelf = String(entry.user_id) === String(state.selfId);
-            const cameraData = tileDataFor(entry, state, { screen: false, isMain: mainKey === `u:${entry.user_id}` });
-            desired.set(`u:${entry.user_id}`, cameraData);
-            if (state.screens[String(entry.user_id)]?.streamId || (isSelf && localMedia.sharing)) {
-                desired.set(`s:${entry.user_id}`, tileDataFor(entry, state, { screen: true, isMain: mainKey === `s:${entry.user_id}` }));
-            }
-        }
-        for (const key of [...tiles.keys()]) {
-            if (!desired.has(key)) removeTile(key);
-        }
-        for (const [key, data] of desired) {
+        const cameraKeys = [];
+        const screenKeys = [];
+        const desired = new Set();
+        function syncTile(key, entry, screen) {
+            desired.add(key);
+            const isMain = key === mainKey;
+            const data = tileDataFor(entry, state, { screen, isMain });
             let tile = tiles.get(key);
             if (!tile) tile = createTile(key, data);
             else if (tile.sig !== data.sig) patchTile(tile, data);
+            if (tile.el.classList.contains('mcs-stage-tile-main') !== isMain) {
+                tile.el.classList.toggle('mcs-stage-tile-main', isMain);
+            }
+            if (!isMain) (screen ? screenKeys : cameraKeys).push(key);
         }
-        // Place: big slot gets main tile, speaker strip gets the rest (stable order).
-        if (mainKey && tiles.has(mainKey)) {
-            const tile = tiles.get(mainKey);
-            if (els.big.firstElementChild !== tile.el) els.big.replaceChildren(tile.el);
-            tile.el.classList.add('mcs-stage-tile-main');
-        } else if (els.big.firstElementChild) {
-            const previous = els.big.firstElementChild;
-            previous.classList.remove('mcs-stage-tile-main');
-            els.big.replaceChildren();
+        for (const entry of speakers || []) {
+            const id = String(entry.user_id);
+            syncTile(`u:${id}`, entry, false);
+            if (screens[id]?.streamId || (id === String(selfId) && sharing)) syncTile(`s:${id}`, entry, true);
         }
-        const stripOrder = [];
-        for (const entry of speakers) {
-            const key = `u:${entry.user_id}`;
-            if (key !== mainKey && tiles.has(key)) stripOrder.push(key);
+        for (const key of tiles.keys()) {
+            if (!desired.has(key)) removeTile(key);
         }
-        for (const entry of speakers) {
-            const key = `s:${entry.user_id}`;
-            if (key !== mainKey && tiles.has(key)) stripOrder.push(key);
-        }
-        let index = 0;
-        for (const key of stripOrder) {
-            const node = tiles.get(key).el;
-            node.classList.remove('mcs-stage-tile-main');
+        const mainNode = tiles.get(mainKey)?.el;
+        if (mainNode && els.big.firstElementChild !== mainNode) els.big.replaceChildren(mainNode);
+        const stripOrder = cameraKeys.concat(screenKeys);
+        for (let index = 0; index < stripOrder.length; index += 1) {
+            const node = tiles.get(stripOrder[index]).el;
             const current = els.speakers.children[index] || null;
             if (node !== current) els.speakers.insertBefore(node, current);
-            index += 1;
         }
-        while (els.speakers.children.length > stripOrder.length) els.speakers.lastElementChild.remove();
-        for (const key of desired.keys()) applyTilePlayback(tiles.get(key));
-        els.big.dataset.empty = String(!(mainKey && tiles.has(mainKey)));
-        els.big.closest('.mcs-stage-hero').dataset.hasStrip = String(Boolean(stripOrder.length));
-        els.speakerCount.textContent = String(speakers.length);
+        for (const tile of tiles.values()) applyTilePlayback(tile);
+        const empty = String(!mainNode);
+        const hasStrip = String(Boolean(stripOrder.length));
+        const count = String(speakers?.length || 0);
+        if (els.big.dataset.empty !== empty) els.big.dataset.empty = empty;
+        if (els.hero.dataset.hasStrip !== hasStrip) els.hero.dataset.hasStrip = hasStrip;
+        if (els.speakerCount.textContent !== count) els.speakerCount.textContent = count;
     }
 
     function tileDataFor(entry, state, { screen, isMain }) {
@@ -465,6 +463,8 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
             ${item.entry.muted ? `<span class="mcs-stage-listener-mute" aria-hidden="true">${ICONS.mute}</span>` : ''}
         </div>`,
     });
+
+    let lastListeners = null;
 
     // --- chat keyed log --------------------------------------------------------
     const chatNodes = new Map();
@@ -865,21 +865,25 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
         }
         if (phase === 'live') {
             syncTiles(state);
-            const listenerItems = state.listeners || [];
-            listenersList?.setItems(listenerItems.map((entry) => ({
-                key: String(entry.user_id),
-                signature: [entry.name, entry.guest ? 'g' : 'u', entry.muted, entry.nyaitter_id || '', entry.handle_id || ''].join('|'),
-                entry,
-            })));
-            const listenerCount = listenerItems.length;
-            const noListeners = listenerCount === 0;
-            els.listenerCount.textContent = String(listenerCount);
-            els.listenersSection.dataset.empty = String(noListeners);
-            els.listenersHead.disabled = noListeners;
-            els.listenersChevron.hidden = noListeners;
-            els.listenersEmpty.hidden = !noListeners;
-            els.listenersBody.hidden = noListeners;
-            if (noListeners) root.dataset.listenersOpen = 'true';
+            if (state.listeners !== lastListeners) {
+                lastListeners = state.listeners;
+                const listenerItems = state.listeners || [];
+                listenersList?.setItems(listenerItems.map((entry) => ({
+                    key: String(entry.user_id),
+                    signature: [entry.name, entry.guest ? 'g' : 'u', entry.muted, entry.nyaitter_id || '', entry.handle_id || ''].join('|'),
+                    entry,
+                })));
+                const noListeners = listenerItems.length === 0;
+                const listenerCount = String(listenerItems.length);
+                if (els.listenerCount.textContent !== listenerCount) els.listenerCount.textContent = listenerCount;
+                const empty = String(noListeners);
+                if (els.listenersSection.dataset.empty !== empty) els.listenersSection.dataset.empty = empty;
+                if (els.listenersHead.disabled !== noListeners) els.listenersHead.disabled = noListeners;
+                if (els.listenersChevron.hidden !== noListeners) els.listenersChevron.hidden = noListeners;
+                if (els.listenersEmpty.hidden === noListeners) els.listenersEmpty.hidden = !noListeners;
+                if (els.listenersBody.hidden !== noListeners) els.listenersBody.hidden = noListeners;
+                if (noListeners && root.dataset.listenersOpen !== 'true') root.dataset.listenersOpen = 'true';
+            }
             syncChat(state);
             updateDock(state);
             updatePresetPill();
@@ -892,10 +896,8 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
                 openSheet(null);
             }
         }
-        root.dataset.listenersOpen = root.dataset.listenersOpen === 'true' ? 'true' : 'false';
-        const noListeners = !(currentState?.listeners?.length);
-        const expanded = !noListeners && root.dataset.listenersOpen === 'true';
-        els.listenersHead?.setAttribute('aria-expanded', String(expanded));
+        const expanded = String(Boolean(state.listeners?.length) && root.dataset.listenersOpen === 'true');
+        if (els.listenersHead.getAttribute('aria-expanded') !== expanded) els.listenersHead.setAttribute('aria-expanded', expanded);
     }
 
     // --- events ------------------------------------------------------------------

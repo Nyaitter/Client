@@ -144,3 +144,19 @@ test('virtual history reuses offsets until a measured row height changes', () =>
         start: 4, end: 5, firstVisible: 5, topPad: 320, bottomPad: 0, totalHeight: 395,
     });
 });
+
+test('DM reactions merge duplicate users in order and allow updates at the emoji limit', async () => {
+    const { normalizeReactions, reactionSignature } = await import('../js/modules/mcs/message/reactions.js');
+    const entries = Array.from({ length: 20 }, (_, i) => ({ emoji: String(i), users: [i] }));
+    const result = normalizeReactions([
+        { emoji: 'empty', users: [-1, 1.5, 'bad'] },
+        { emoji: '<', users: [2] },
+        ...entries,
+        { emoji: 'extra', users: [1] },
+        { emoji: ' 0 ', users: ['0', 3, '2', 3] },
+    ]);
+    assert.equal(result.length, 20);
+    assert.deepEqual(result[0], { emoji: '0', users: [0, 3, 2] });
+    assert.deepEqual(result.slice(1), entries.slice(1));
+    assert.match(reactionSignature(result), /^0:0,3,2\|1:1\|/);
+});

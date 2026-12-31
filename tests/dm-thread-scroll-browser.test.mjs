@@ -182,7 +182,12 @@ test('DM会話: 新着・更新で勝手に最下部へ飛ばず、最下部に�
     assert.ok(visibleKey, 'visible message exists at scrolled position');
     await realtime({ type: 'dm_message_edited', dm_id: 'd1', message: { ...(await page.evaluate((key) => globalThis.__initial.find((m) => m.id === key), visibleKey)), content: '編集された長いメッセージ '.repeat(6), edited_at: new Date().toISOString() } });
     await page.waitForTimeout(450);
-    await realtime({ type: 'dm_message_reaction', dm_id: 'd1', message_id: visibleKey, reactions: [{ emoji: '👍', users: [1, 2] }] });
+    await realtime({ type: 'dm_message_reaction', dm_id: 'd1', message_id: visibleKey, reactions: [
+        { emoji: '👍', users: [1, 2] }, { emoji: '👍', users: ['2', 3] },
+    ] });
+    const counts = page.locator('.mcs-msg-row[data-key="' + visibleKey + '"] .mcs-msg-reaction-count');
+    await counts.first().waitFor({ state: 'attached' });
+    assert.deepEqual(await counts.allTextContents(), ['3']);
     await page.waitForTimeout(450);
     await realtime({ type: 'dm_read', dm_id: 'd1', reader_id: 2 });
     await page.waitForTimeout(450);

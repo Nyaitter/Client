@@ -6,7 +6,7 @@ import { createLoadingIndicator } from '../../../utils/loadingIndicator.js';
 import { ICONS } from '../../../icons.js';
 import '../../../iconsExtra.js';
 import { renderDmRoomAvatar } from './roomAvatar.js';
-import { REACTION_EMOJIS, normalizeReactions, reactionSignature } from './reactions.js';
+import { REACTION_EMOJIS, reactionSignature } from './reactions.js';
 import {
     escapeHTML,
     escapeAttr,
@@ -97,8 +97,7 @@ function replyQuoteHTML(reply) {
     </button>`;
 }
 
-export function messageReactionsHTML(reactions, meId) {
-    const list = normalizeReactions(reactions);
+export function messageReactionsHTML(list, meId) {
     if (list.length === 0) return '';
     const viewerId = Number(meId);
     return `<div class="mcs-msg-reactions">${list.map(({ emoji, users }) => {
