@@ -11,6 +11,8 @@
 import { isNativeMediaControlTarget } from '../utils/nativeMedia.js';
 import { clearRealtimeTimelineUpdate } from './cache.js';
 import { switchTimelineTab, getTimelineSnapshot } from '../screens/timelineScreen.js';
+import { getCurrentTimelineTab } from '../state.js';
+import { loadHomeTabMotion } from './homeTabMotionLoader.js';
 import { openMobileSidebar } from './sidebarMobile.js';
 import { registerDynamicPtrHandler, unregisterDynamicPtrHandler } from './theme.js';
 
@@ -69,6 +71,10 @@ function cancelActiveFollow() {
     if (!activeFollow) return;
     const follow = activeFollow;
     activeFollow = null;
+    if (follow.homeGesture) {
+        loadHomeTabMotion.current?.cancelHomeTabGesture(follow.homeGesture);
+        return;
+    }
     follow.peek?.remove();
     const el = follow.el;
     if (!el) return;
@@ -510,6 +516,7 @@ function getActiveSwipeTarget(screen) {
                 activeIndex,
                 keys: tabs.map(getTabKeyFromButton),
                 // ホームはタブごとに、最後に描かれていた一覧を覚えている。
+                home: true,
                 snapshotFor: (index) => getTimelineSnapshot(getTabKeyFromButton(tabs[index])),
             };
         }
@@ -539,6 +546,13 @@ function startFollow(target) {
     if (activeFollow) cancelActiveFollow();
     const el = target?.el;
     if (!el || !el.isConnected) return;
+    if (target.home) {
+        const homeGesture = loadHomeTabMotion.current?.beginHomeTabGesture(el, target.keys[target.activeIndex]);
+        if (homeGesture) {
+            activeFollow = { ...target, homeGesture, dx: 0, direction: 0, canStep: false };
+        }
+        return;
+    }
     resetFollowElement(el);
     el.style.transition = 'none';
     el.classList.add('modern-tab-following');
@@ -659,6 +673,20 @@ function updateFollow(dx) {
     }
     const direction = dx < 0 ? 1 : -1;
     follow.direction = direction;
+    if (follow.homeGesture) {
+        const targetIndex = follow.activeIndex + direction;
+        follow.canStep = targetIndex >= 0 && targetIndex < follow.count;
+        follow.dx = follow.canStep ? dx : 0;
+        const targetKey = follow.canStep ? follow.keys[targetIndex] : null;
+        // Only look up the cached preview when the direction changes. Every
+        // subsequent move is just a compositor transform.
+        if (follow.previewKey !== targetKey) {
+            follow.previewKey = targetKey;
+            follow.preview = follow.canStep ? follow.snapshotFor(targetIndex) : null;
+        }
+        loadHomeTabMotion.current?.dragHomeTabGesture(follow.homeGesture, targetKey, direction, follow.dx, follow.preview);
+        return;
+    }
     // 左端で右へ引く動きはサイドメニューを開く。中身は動かさない。
     if (direction === -1 && follow.activeIndex === 0) {
         follow.canStep = false;
@@ -683,6 +711,30 @@ function updateFollow(dx) {
         peek.dataset.side = direction > 0 ? 'right' : 'left';
         applyFollowPeekContent(follow, peek, targetIndex, offset, width, direction);
     }
+}
+
+// Both a tap and a completed gesture go through the same Home handoff.
+export function switchHomeTimelineTab(targetBtn, direction = 0) {
+    const current = getCurrentTimelineTab();
+    const tab = targetBtn.dataset.tab;
+    if (activeFollow?.homeGesture) activeFollow = null;
+    const change = () => {
+        clearRealtimeTimelineUpdate();
+        return switchTimelineTab(tab, { forceRefresh: false, resetScroll: false });
+    };
+    const controller = loadHomeTabMotion.current;
+    let result;
+    if (controller) {
+        result = controller.switchHomeTabMotion(document.getElementById('timeline'), current, tab,
+            direction, direction ? getTimelineSnapshot(tab) : null, change);
+    } else {
+        // A cold chunk must not delay actual tab selection. The next
+        // interaction will already have its compositor ready.
+        if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) void loadHomeTabMotion().catch(() => {});
+        result = change();
+    }
+    scrollTabIntoCenter(targetBtn);
+    return result;
 }
 
 /**
@@ -830,14 +882,7 @@ export function setupTabSwipeNavigation() {
         const targetIndex = activeIndex + direction;
         if (targetIndex >= 0 && targetIndex < tabs.length) {
             const targetBtn = tabs[targetIndex];
-            clearRealtimeTimelineUpdate();
-            void animateTabContentSwitch(document.getElementById('timeline'), direction, () =>
-                switchTimelineTab(targetBtn.dataset.tab, {
-                    forceRefresh: false,
-                    resetScroll: false,
-                }),
-            );
-            scrollTabIntoCenter(targetBtn);
+            void switchHomeTimelineTab(targetBtn, direction);
         }
     }
 
@@ -927,6 +972,9 @@ export function setupTabSwipeNavigation() {
             return;
         }
         const target = e.target;
+        if (screen === 'home' && canFollowFinger() && !loadHomeTabMotion.current) {
+            void loadHomeTabMotion().catch(() => {});
+        }
         if (isInteractiveOrScrollable(target)) {
             tracking = false;
             fromHeader = false;
@@ -990,7 +1038,8 @@ export function setupTabSwipeNavigation() {
         const dy = touch.clientY - startY;
         const elapsed = Date.now() - startTime;
 
-        if (elapsed > MAX_TIME || Math.abs(dx) < MIN_DISTANCE || Math.abs(dx) < Math.abs(dy) * RATIO) {
+        const committedDrag = activeFollow?.homeGesture && Math.abs(dx) >= activeFollow.el.offsetWidth / 3;
+        if ((elapsed > MAX_TIME && !committedDrag) || Math.abs(dx) < MIN_DISTANCE || Math.abs(dx) < Math.abs(dy) * RATIO) {
             cancelActiveFollow();
             return;
         }
@@ -1015,6 +1064,11 @@ export function setupTabSwipeNavigation() {
         // 指に付いて動かした一覧は、その位置から切替へ続ける。
         const follow = activeFollow;
         if (follow && follow.canStep && Math.abs(follow.dx) > 1) {
+            if (follow.homeGesture) {
+                switchTab(screen, direction);
+                if (activeFollow === follow) cancelActiveFollow();
+                return;
+            }
             pendingTabSwitchOffsets.set(follow.el, follow.dx);
             switchTab(screen, direction);
             if (pendingTabSwitchOffsets.has(follow.el)) {

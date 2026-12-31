@@ -329,7 +329,7 @@ export function scheduleScrollPositionSave() {
     }, 100);
 }
 
-export function beginScrollRouteTransition() {
+export function beginScrollRouteTransition({ skipOutgoingSave = false } = {}) {
     stopScrollAnchorSession();
     const wasRestoring = scrollRestoreInProgress;
     const isSameHashTraversal = isSameScrollHashHistoryTraversal();
@@ -338,7 +338,7 @@ export function beginScrollRouteTransition() {
     updateNavigationKind();
     // hashchange runs after the browser may reset scrollY to 0. Do not let
     // that navigation reset erase the outgoing route's previously saved position.
-    if (activeScrollRouteKey) {
+    if (activeScrollRouteKey && !skipOutgoingSave) {
         const currentY = window.scrollY || 0;
         if (activeScrollHash && isHistoryScopedHash(activeScrollHash)) {
             // 復元途中で離れる場合は、元の位置を残す。
@@ -453,7 +453,13 @@ export function restoreScrollPosition(targetRouteKey = null, onSettled = null) {
     let lastHeight = -1;
     let stableChecks = 0;
     let userInterrupted = false;
-    const markUserInterrupt = () => { userInterrupted = true; };
+    const markUserInterrupt = () => {
+        // While the Home viewport is being horizontally moved, the live
+        // document is hidden and its current scrollY may still be a
+        // temporary content-visibility estimate. A new tab gesture must not
+        // save that invisible estimate over the destination's own anchor.
+        if (!document.body.classList.contains('home-tab-motion-active')) userInterrupted = true;
+    };
     window.addEventListener('wheel', markUserInterrupt, { passive: true });
     window.addEventListener('touchstart', markUserInterrupt, { passive: true });
     window.addEventListener('keydown', markUserInterrupt);

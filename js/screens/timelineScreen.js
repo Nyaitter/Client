@@ -31,7 +31,11 @@ import {
     filterBlockedPosts,
 } from '../modules/posts.js';
 import { setupTimelinePullToRefresh, getPostsPerPage, applyDataSaverButtonState } from '../modules/theme.js';
-import { loadPostsWithPagination, fetchOptimizedPostPage, canResumePostRows } from '../modules/pagination.js';
+import {
+    loadPostsWithPagination, fetchOptimizedPostPage, canResumePostRows,
+    takeRetainedPostRows, matchesDetachedPostRows, restoreRetainedPostRows,
+} from '../modules/pagination.js';
+import { loadHomeTabMotion } from '../modules/homeTabMotionLoader.js';
 import { showLoading } from '../utils/helpers.js';
 
 import {
@@ -217,45 +221,72 @@ export function saveLastTimelineTab(tab) {
     } catch (_) {}
 }
 
-// タブごとに、最後に描かれていた一覧の中身を覚えておく。タブを指で
-// 引いている間や切替の途中に、読み込み済みの一覧をスピナーの代わりに
-// 見せるために使う。
+// A bounded tab cache owns its rendered nodes, pagination state and
+// viewport crop. It is only reusable while the exact page cache is valid.
 const timelineSnapshots = new Map();
-const TIMELINE_SNAPSHOT_LIMIT = 6;
-const TIMELINE_SNAPSHOT_MAX_LENGTH = 600000;
+const TIMELINE_SNAPSHOT_LIMIT = 4;
+const MAX_RETAINED_ROWS = 180;
+const MAX_TOTAL_RETAINED_ROWS = 240;
 
 function timelineSnapshotKey(tab) {
     const value = String(tab || '');
     if (!value) return '';
-    const stream = value === 'following' ? `following:${getFollowingTimelineMode()}` : value;
+    const stream = value === 'following' ? `following:${getFollowingTimelineMode()}`
+        : value.startsWith('group:') ? `${value}:${getGroupTimelineMode(parseGroupTimelineTab(value))}` : value;
     return JSON.stringify([getCurrentUser()?.id, stream]);
 }
 
-function rememberTimelineSnapshot(tab, html) {
-    const key = timelineSnapshotKey(tab);
-    if (!key) return;
-    if (!html || html.length > TIMELINE_SNAPSHOT_MAX_LENGTH) {
-        timelineSnapshots.delete(key);
-        return;
-    }
+function rememberTimelineSnapshot(key, pageCache, tab) {
+    const timeline = DOM.timeline;
+    if (!key || !pageCache || timeline.childElementCount > MAX_RETAINED_ROWS) return;
+    const count = timeline.childElementCount;
+    const motion = loadHomeTabMotion.current;
+    const preview = motion?.getHomeMotionViewport(tab) || motion?.captureTimelineViewport(timeline) || null;
+    const retained = takeRetainedPostRows(timeline, pageCache);
+    if (!retained) return;
     timelineSnapshots.delete(key);
-    timelineSnapshots.set(key, html);
-    while (timelineSnapshots.size > TIMELINE_SNAPSHOT_LIMIT) {
-        const oldest = timelineSnapshots.keys().next().value;
-        timelineSnapshots.delete(oldest);
+    timelineSnapshots.set(key, { retained, preview, count });
+    while (timelineSnapshots.size > TIMELINE_SNAPSHOT_LIMIT
+        || [...timelineSnapshots.values()].reduce((total, entry) => total + entry.count, 0) > MAX_TOTAL_RETAINED_ROWS) {
+        timelineSnapshots.delete(timelineSnapshots.keys().next().value);
     }
 }
 
-/** タブの、最後に描かれていた一覧の中身。まだ一度も描かれていなければ null。 */
-export function getTimelineSnapshot(tab) {
+function getValidTimelineSnapshot(tab) {
     const key = timelineSnapshotKey(tab);
-    return key ? (timelineSnapshots.get(key) || null) : null;
+    const entry = timelineSnapshots.get(key);
+    if (!entry) return null;
+    const stream = JSON.parse(key)[1];
+    const cache = getTimelinePageCache(stream);
+    if (!matchesDetachedPostRows(entry.retained, cache)) {
+        timelineSnapshots.delete(key);
+        return null;
+    }
+    return entry;
 }
 
-// どの一覧を描き終えているかを覚えておく。詳細から戻ったときに、
-// 同じ一覧が残っていれば戻る位置をすぐに反映するために使う。
+// The gesture receives only the already measured viewport of that tab.
+export function getTimelineSnapshot(tab) {
+    return getValidTimelineSnapshot(tab)?.preview || null;
+}
+
 let renderedTimelineKey = null;
+let renderedTimelineCache = null;
+let renderedTimelineSnapshotKey = null;
+let snapshotViewer = null;
+function resetSnapshotsForViewer(viewer) {
+    if (snapshotViewer === viewer) return;
+    timelineSnapshots.clear();
+    renderedTimelineKey = null;
+    renderedTimelineCache = null;
+    renderedTimelineSnapshotKey = null;
+    snapshotViewer = viewer;
+}
+if (typeof document !== 'undefined') {
+    document.addEventListener('current-user-change', () => resetSnapshotsForViewer(getCurrentUser()?.id));
+}
 let timelineRequest = 0;
+let finishPendingTabRestore = null;
 let foryouHistory = null;
 let foryouReplacement = null;
 let timelinePrependJob = null;
@@ -317,6 +348,8 @@ export async function switchTimelineTab(
     const signal = context?.signal;
     const viewerId = getCurrentUser()?.id;
     const request = ++timelineRequest;
+    const hadPendingRestore = Boolean(finishPendingTabRestore);
+    finishPendingTabRestore?.();
     timelinePrependJob?.controller.abort();
     timelinePrependJob = null;
     const isCurrent = () => request === timelineRequest && !signal?.aborted && viewerId === getCurrentUser()?.id;
@@ -325,16 +358,47 @@ export async function switchTimelineTab(
     const previousTab = getCurrentTimelineTab();
     const previousRouteKey = getScrollRouteKey('#', previousTab);
     const targetRouteKey = getScrollRouteKey('#', tab);
+    const changedTab = previousTab && previousTab !== tab;
+    let motionScrollReady = null;
+    const restoreTabPosition = () => {
+        if (!changedTab || !document.body.classList.contains('home-tab-motion-active')) {
+            restoreScrollPosition(targetRouteKey);
+            return;
+        }
+        // The viewport may reach its horizontal endpoint before the live
+        // document has measured all cached rows. Present only after actual
+        // anchor restoration settles; a superseding request releases this
+        // wait without letting an obsolete animation remove the new layer.
+        finishPendingTabRestore?.();
+        motionScrollReady = new Promise(resolve => {
+            const done = () => {
+                if (finishPendingTabRestore === done) finishPendingTabRestore = null;
+                signal?.removeEventListener('abort', done);
+                resolve();
+            };
+            finishPendingTabRestore = done;
+            signal?.addEventListener('abort', done, { once: true });
+            restoreScrollPosition(targetRouteKey, done);
+        });
+    };
 
-    // 異なるタブへ切り替える場合のみ、直前のタブのスクロール位置を保存する
-    if (previousTab && previousTab !== tab) {
-        saveScrollPosition(previousRouteKey);
-        beginScrollRouteTransition();
+    resetSnapshotsForViewer(viewerId);
+    // Save only the outgoing tab's committed rows. On a fast reversal a
+    // cold destination may still be a skeleton; its previous anchor must
+    // not be overwritten by the placeholder's current scroll coordinate.
+    if (changedTab) {
+        if (renderedTimelineKey) {
+            if (!hadPendingRestore) saveScrollPosition(previousRouteKey);
+            beginScrollRouteTransition({ skipOutgoingSave: true });
+            rememberTimelineSnapshot(renderedTimelineSnapshotKey, renderedTimelineCache, previousTab);
+        } else {
+            beginScrollRouteTransition({ skipOutgoingSave: true });
+        }
     }
 
     if (resetScroll) {
         clearSavedScrollPosition(targetRouteKey);
-        restoreScrollPosition(targetRouteKey);
+        restoreTabPosition();
     }
 
     setIsLoadingMore(false);
@@ -360,8 +424,10 @@ export async function switchTimelineTab(
     const canFetch = !isOffline() && document.documentElement.dataset.offlineSession !== 'true';
     if (!canFetch) {
         renderedTimelineKey = null;
+        if (changedTab) scrollWindowTo(0);
         await renderOfflineTimeline(viewerId, cacheKey, isCurrent);
-        if (isCurrent() && !resetScroll) restoreScrollPosition(targetRouteKey);
+        if (isCurrent() && !resetScroll) restoreTabPosition();
+        await motionScrollReady;
         return;
     }
 
@@ -379,24 +445,31 @@ export async function switchTimelineTab(
     // 同じタブへ戻る場合、キャッシュがあれば古い投稿を残したまま読み直す。
     // 先に空にすると描画完了までタイムラインが空に見える。
     const keepCachedPosts = !forceRefresh && previousTab === tab && hasCachedHead;
-    if (previousTab && previousTab !== tab && DOM.timeline?.childElementCount
-        && !DOM.timeline.querySelector('.timeline-skeleton')
-        && !DOM.timeline.closest('[data-timeline-offline]')) {
-        rememberTimelineSnapshot(previousTab, DOM.timeline.innerHTML);
-    }
+    let resumedTab = false;
     if (keepPreviousView) {
-        if (!restoredEarly) restoreScrollPosition(targetRouteKey);
+        if (!restoredEarly) restoreTabPosition();
     } else if (!keepCachedPosts) {
         renderedTimelineKey = null;
-        // このタブを前に開いていれば、そのときの一覧を先に置いておく。
-        // 描き直しが終わるまでの間、空の面やスピナーではなく中身が見える。
-        DOM.timeline.innerHTML = forceRefresh || (tab === 'foryou' && !hasCachedHead)
-            ? '' : (timelineSnapshots.get(timelineSnapshotKey(tab)) || '');
-        syncRepostButtons(DOM.timeline);
-        if (DOM.timeline.querySelector('[data-x-embed-url][data-x-embed-id]')) {
-            void import('../modules/urlCard.js').then(({ hydrateXUrlCards }) => {
-                if (isCurrent()) hydrateXUrlCards(DOM.timeline);
-            }).catch(error => console.error(error));
+        const snapshot = !forceRefresh && changedTab ? getValidTimelineSnapshot(tab) : null;
+        if (snapshot) {
+            resumedTab = restoreRetainedPostRows(DOM.timeline, snapshot.retained, pageCache);
+            timelineSnapshots.delete(timelineSnapshotKey(tab));
+        }
+        if (resumedTab) {
+            // The new tab's rows are now in the document. Restore its own
+            // scroll anchor synchronously, before the gesture layer starts
+            // settling, rather than after async pagination.
+            renderedTimelineKey = renderKey;
+            renderedTimelineCache = pageCache;
+            renderedTimelineSnapshotKey = timelineSnapshotKey(tab);
+            syncRepostButtons(DOM.timeline);
+            if (!resetScroll) restoreTabPosition();
+        } else {
+            DOM.timeline.replaceChildren();
+            if (changedTab) {
+                DOM.timeline.append(createTimelineSkeleton());
+                scrollWindowTo(0);
+            }
         }
     }
     if ((!getCurrentUser() || (returningToTimeline && context?.present)) && !DOM.timeline.childElementCount) {
@@ -410,7 +483,7 @@ export async function switchTimelineTab(
         mode: groupMode,
         pageCache,
         rememberRows: true,
-        resumeRows: Boolean(keepPreviousView),
+        resumeRows: Boolean(keepPreviousView || resumedTab),
         freshRecommendation: tab === 'foryou' && forceRefresh,
         signal,
         isCurrent,
@@ -436,7 +509,8 @@ export async function switchTimelineTab(
             if (!isOffline(error)) return false;
             renderedTimelineKey = null;
             await renderOfflineTimeline(viewerId, cacheKey, isCurrent);
-            if (isCurrent() && !resetScroll) restoreScrollPosition(targetRouteKey);
+            if (isCurrent() && !resetScroll) restoreTabPosition();
+            await motionScrollReady;
             return true;
         },
     });
@@ -449,8 +523,11 @@ export async function switchTimelineTab(
     }
     setTimelineOffline(false);
     renderedTimelineKey = renderKey;
+    renderedTimelineCache = pageCache;
+    renderedTimelineSnapshotKey = timelineSnapshotKey(tab);
     if (restoredEarly && !loader.resumed && context) delete context.earlyTimelineScrollKey;
-    if (!resetScroll && !(restoredEarly && loader.resumed)) restoreScrollPosition(targetRouteKey);
+    if (!resetScroll && !((restoredEarly || resumedTab) && loader.resumed)) restoreTabPosition();
+    await motionScrollReady;
 }
 
 function createTimelineSkeleton() {
@@ -494,6 +571,12 @@ export async function showMainScreen(showScreenFn) {
     presentDetailBack(context);
 
     const screenSignal = context?.signal;
+    screenSignal?.addEventListener('abort', () => {
+        for (const key of timelineSnapshots.keys()) {
+            const stream = JSON.parse(key)[1];
+            if (stream.startsWith('group:') || stream.startsWith('list:')) timelineSnapshots.delete(key);
+        }
+    }, { once: true });
 
     window.addEventListener('offline', () => {
         void switchTimelineTab(getCurrentTimelineTab());
@@ -605,6 +688,11 @@ export async function showMainScreen(showScreenFn) {
     if (!screenSignal?.aborted) {
         await switchTimelineTab(getCurrentTimelineTab(), { returningToTimeline });
         showLoading(false);
+        // The first real timeline is now usable. Load motion independently
+        // of the startup budget and skip it altogether for reduced motion.
+        if (!screenSignal?.aborted && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            void loadHomeTabMotion().catch(() => {});
+        }
     }
 }
 

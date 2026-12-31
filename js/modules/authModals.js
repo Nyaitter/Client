@@ -47,7 +47,7 @@ export async function openAccountSwitcherModal() {
     };
 
     modal.classList.remove('hidden');
-    trackModalOpen('account-switcher', closeModal);
+    trackModalOpen('account-switcher', closeModal, { reuse: true });
     modal.querySelector('.modal-close-btn').onclick = closeModal;
     modal.onclick = (event) => {
         if (event.target === modal) closeModal();

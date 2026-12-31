@@ -742,8 +742,17 @@ window.addEventListener('resize', () => {
 // 右サイドバーとあふれメニューはナビ表示のあとに読み込む。
 
 const loadSidebarDeferred = lazyModule(() => import('./sidebarDeferred.js'));
+const rightSidebarHidden = window.matchMedia?.('(max-width: 880px)');
+rightSidebarHidden?.addEventListener?.('change', ({ matches }) => {
+    if (!matches) void loadRightSidebar();
+});
+window.matchMedia?.('(max-width: 544px)')?.addEventListener?.('change', ({ matches }) => {
+    if (!matches && !loadSidebarDeferred.current && lastNavStructureKey !== null) setupSidebarOverflowMenu();
+});
 
 export async function loadRightSidebar() {
+    // Do not load a desktop-only sidebar on an initial narrow viewport.
+    if (rightSidebarHidden?.matches && !loadSidebarDeferred.current) return;
     const module = loadSidebarDeferred.current || (await loadSidebarDeferred());
     return module.loadRightSidebar();
 }
@@ -753,6 +762,7 @@ export function setupSidebarOverflowMenu() {
         loadSidebarDeferred.current.setupSidebarOverflowMenu();
         return;
     }
+    if (isMobileSidebarViewport()) return;
     void loadSidebarDeferred().then(
         (module) => module.setupSidebarOverflowMenu(),
         (error) => console.error(error),
@@ -816,6 +826,10 @@ function updateNavItemBadge(itemEl, badge) {
 }
 
 export async function updateNavAndSidebars({ badgesOnly = false } = {}) {
+    // Desktop needs overflow geometry before its first visible route. Keep
+    // the module out of mobile boot without adding a late desktop reflow.
+    const initialDesktop = lastNavStructureKey === null && !isMobileSidebarViewport();
+    if (initialDesktop) await loadSidebarDeferred().catch(error => console.error(error));
     const hash = window.location.hash || '#';
     const currentUser = getCurrentUser();
     const totalUnreadDmCount = currentUser
@@ -1033,7 +1047,8 @@ export async function updateNavAndSidebars({ badgesOnly = false } = {}) {
     bindHoldableNav(DOM.navMenuTop);
 
     if (!DOM.navMenuTop.querySelector('.nav-overflow-menu.is-open')) {
-        scheduleNextFrame(setupSidebarOverflowMenu);
+        if (initialDesktop && loadSidebarDeferred.current) setupSidebarOverflowMenu();
+        else scheduleNextFrame(setupSidebarOverflowMenu);
     }
     // おすすめユーザーの取得は画面遷移を止めない。届いた時点で右側へ出す。
     void loadRightSidebar();

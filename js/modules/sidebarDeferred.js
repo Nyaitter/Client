@@ -36,9 +36,6 @@ let lastRecommendationsHTML = null;
 let lastRecommendationsViewer = null;
 
 const sidebarHidden = window.matchMedia?.('(max-width: 880px)');
-sidebarHidden?.addEventListener?.('change', ({ matches }) => {
-    if (!matches) void loadRightSidebar();
-});
 
 export async function loadRightSidebar() {
     const viewer = getCurrentUser()?.id ?? null;

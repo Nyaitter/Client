@@ -1579,3 +1579,67 @@ html:root .post-account-selector:active {
         white-space: nowrap;
     }
 }
+
+/* Each Home tab's visible rows have their own vertical viewport coordinates.
+   The fixed viewport is stacked below the sticky glass bars, including
+   their moving backdrop, and never changes document scroll height, list
+   width, or the live timeline's rendering context. */
+.home-tab-motion-layer {
+    position: fixed;
+    z-index: 90;
+    overflow: hidden;
+    contain: strict;
+    background: var(--nui-bg);
+    pointer-events: none;
+}
+.home-tab-motion-track {
+    position: absolute;
+    inset: 0;
+    will-change: transform;
+}
+.home-tab-motion-pane {
+    position: absolute;
+    inset-block: 0;
+    width: 100%;
+    overflow: hidden;
+    contain: layout paint style;
+    background: var(--nui-bg);
+}
+.home-tab-motion-pane > .spinner {
+    margin: 1.25rem auto;
+}
+.home-tab-motion-rows {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+.home-tab-motion-rows > .post {
+    content-visibility: visible;
+    box-sizing: border-box;
+}
+#main-screen .timeline-tabs {
+    position: relative;
+}
+#main-screen .home-tab-motion-indicator {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 48px;
+    height: 3.2px;
+    border-radius: 9999px;
+    background: var(--primary-color);
+    pointer-events: none;
+    will-change: transform;
+}
+#main-screen .timeline-tabs:has(> .home-tab-motion-indicator) .timeline-tab-button.active::after {
+    visibility: hidden;
+}
+
+body.home-tab-motion-active #timeline {
+    visibility: hidden;
+}
+@media (prefers-reduced-motion: reduce) {
+    .home-tab-motion-layer, #main-screen .home-tab-motion-indicator { display: none; }
+    #main-screen .timeline-tabs .timeline-tab-button.active::after { visibility: visible; }
+    body.home-tab-motion-active #timeline { visibility: visible; }
+}

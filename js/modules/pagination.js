@@ -313,11 +313,48 @@ function insertRenderedPosts(trigger, posts, state) {
 // A retained timeline may rebind its observer without rebuilding the rows or
 // losing their measured intrinsic heights. Only reuse fully committed pages.
 const retainedPages = new WeakMap();
+function retainedPagesMatch(previous, pageCache) {
+    return Boolean(previous && previous.cache === pageCache
+        && previous.pages.every((page, i) => page === pageCache.pages.get(i)));
+}
 export function canResumePostRows(container, pageCache) {
     const previous = retainedPages.get(container);
-    return Boolean(previous && previous.ids === container._renderedPostIds
-        && previous.cache === pageCache && previous.first?.parentNode === container
-        && previous.pages.every((page, i) => page === pageCache.pages.get(i)));
+    return retainedPagesMatch(previous, pageCache)
+        && previous.ids === container._renderedPostIds && previous.first?.parentNode === container;
+}
+
+// Keep the rendered rows and their exact pagination generation together. A
+// cached tab must not render all its already-measured rows again on return.
+export function takeRetainedPostRows(container, pageCache) {
+    if (!canResumePostRows(container, pageCache)) return null;
+    const state = retainedPages.get(container);
+    retainedPages.delete(container);
+    const rows = document.createDocumentFragment();
+    // Disconnecting a content-visibility:auto row can discard the browser's
+    // remembered height. Retain its measured block size as the fallback so
+    // a later attach does not transiently move the tab's saved anchor.
+    const sizes = Array.from(container.children)
+        .filter(row => row.classList.contains('post'))
+        .map(row => [row, row.getBoundingClientRect().height]);
+    for (const [row, height] of sizes) {
+        if (height > 0) row.style.containIntrinsicBlockSize = `auto ${height}px`;
+    }
+    rows.append(...Array.from(container.childNodes));
+    return { state, rows };
+}
+
+export function matchesDetachedPostRows(retained, pageCache) {
+    return retainedPagesMatch(retained?.state, pageCache)
+        && retained.state.first?.parentNode === retained.rows;
+}
+
+export function restoreRetainedPostRows(container, retained, pageCache) {
+    if (!matchesDetachedPostRows(retained, pageCache)) return false;
+    container.replaceChildren(retained.rows);
+    container._renderedPostIds = retained.state.ids;
+    retainedPages.set(container, retained.state);
+    finalizePostSizes(container);
+    return true;
 }
 export async function loadPostsWithPagination(container, type, options = {}) {
     options = bindPaginationOptionsToRoute(options);
@@ -376,20 +413,21 @@ export async function loadPostsWithPagination(container, type, options = {}) {
                 if (!isActive()) return false;
             }
 
-            if (pageNumber === 0) {
+            const replaceHead = () => {
+                if (pageNumber !== 0) return;
                 retainedPages.delete(container);
-                // 描画の直前に古い投稿と入れ替える。読み込み中は古い投稿を表示したままにする。
                 for (const child of [...container.childNodes]) {
                     if (child !== trigger) child.remove();
                 }
-            }
-
+            };
+            const pendingRows = [];
             if (posts && posts.length > 0) {
                 for (const user of pageContext?.users || []) {
                     cacheUser(user);
                 }
                 posts = filterBlockedPosts(posts);
                 const renderedPostIds = container._renderedPostIds;
+                const pendingIds = new Set();
 
                 await ensureMentionedUsersCached(posts.map((p) => p.content));
                 if (!isActive()) return false;
@@ -406,12 +444,8 @@ export async function loadPostsWithPagination(container, type, options = {}) {
                             groupModerator: Boolean(options.groupModerator),
                         });
                         if (!isActive()) return false;
-                        if (postEl) {
-                            const advertisingState = await advertisingStatePromise;
-                            if (!isActive()) return false;
-                            insertRenderedPosts(trigger, [postEl], advertisingState);
-                        }
-                        if (Number.isInteger(Number(pinPost.id))) renderedPostIds.add(Number(pinPost.id));
+                        if (postEl) pendingRows.push(postEl);
+                        if (Number.isInteger(Number(pinPost.id))) pendingIds.add(Number(pinPost.id));
                     }
                 }
 
@@ -422,8 +456,8 @@ export async function loadPostsWithPagination(container, type, options = {}) {
                     .filter((post) => {
                         const id = Number(post?.id);
                         if (!Number.isInteger(id)) return true;
-                        if (renderedPostIds.has(id)) return false;
-                        renderedPostIds.add(id);
+                        if (renderedPostIds.has(id) || pendingIds.has(id)) return false;
+                        pendingIds.add(id);
                         return true;
                     });
 
@@ -442,7 +476,11 @@ export async function loadPostsWithPagination(container, type, options = {}) {
                 }
                 const advertisingState = await advertisingStatePromise;
                 if (!isActive()) return false;
-                insertRenderedPosts(trigger, renderedPosts, advertisingState);
+                replaceHead();
+                for (const id of pendingIds) renderedPostIds.add(id);
+                insertRenderedPosts(trigger, [...pendingRows, ...renderedPosts], advertisingState);
+            } else {
+                replaceHead();
             }
 
             if (pageNumber === 0 && type === 'timeline') {
