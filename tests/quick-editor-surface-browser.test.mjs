@@ -57,7 +57,7 @@ test('WebKit quick composer surface uses vertical intent without stealing taps, 
     await gesture('.modern-dock-composer #post-content',0,-90);
     const modal=page.locator('#post-modal:not(.hidden)');
     await modal.waitFor();
-    await modal.locator('.post-form-tools-row[data-full-toolbar]').waitFor();
+    await modal.locator('.post-composer-header > .post-composer-options').waitFor();
     assert.equal(await modal.locator('#post-content').evaluate(e=>e===window._quickIdentity),true);
     assert.match(await modal.locator('#post-content').evaluate(e=>e.value??e.innerText),/Typed draft/);
     assert.equal(await modal.locator('.post-options-button').isVisible(),false);

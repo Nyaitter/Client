@@ -503,13 +503,13 @@ test('Analytics renders daily metrics and ignores an older period response', { s
 });
 
 for (const [width, engine] of [[320, 'chromium'], [390, 'chromium'], [540, 'chromium'], [390, 'webkit'], [540, 'webkit']]) {
-    test(`Full composer has a scrollable toolbar and unframed close control at ${width}px in ${engine}`, {
+    test(`Full composer has a scrollable header options row, separate writing tools and unframed close control at ${width}px in ${engine}`, {
         skip: !deps || (engine === 'webkit' && !process.env.NYAITTER_WEBKIT_PATH),
     }, async t => {
         const { page, errors } = await openClient(t, '#', width, engine);
         assert.equal(await page.locator('#main-screen .post-form').count(), 0);
         const composer = await openNewPostComposer(page);
-        const row = composer.locator('.post-form-tools-row[data-full-toolbar]');
+        const row = composer.locator('.post-composer-header > .post-composer-options');
         await row.waitFor();
         await composer.locator('.markdown-preview-button').waitFor();
         assert.equal(await composer.locator('.post-options-button').isVisible(), false);
@@ -525,11 +525,25 @@ for (const [width, engine] of [[320, 'chromium'], [390, 'chromium'], [540, 'chro
         assert.equal(toolbar.wrap, 'nowrap');
         assert.equal(toolbar.overflow, 'auto');
         assert.ok(toolbar.x >= 0 && toolbar.right <= width+1, JSON.stringify(toolbar));
-        assert.ok(toolbar.buttons.length >= 8, JSON.stringify(toolbar));
+        assert.ok(toolbar.buttons.length >= 9, JSON.stringify(toolbar));
         assert.equal(new Set(toolbar.buttons.map(b=>Math.round(b.top))).size, 1);
         assert.ok(toolbar.buttons.every(b => b.label && b.width >=40 && b.height >=40));
         if(width < 400) assert.ok(toolbar.scroll>toolbar.client, JSON.stringify(toolbar));
-        else assert.ok(toolbar.scroll <= toolbar.client+1, JSON.stringify(toolbar));
+        else assert.ok(toolbar.buttons.at(-1).right <= toolbar.right+1 || toolbar.scroll>toolbar.client, JSON.stringify(toolbar));
+        const headerLayout=await composer.locator('.post-composer-header').evaluate(header=>{
+            const close=header.querySelector('.modal-close-btn').getBoundingClientRect();
+            const submit=header.querySelector('#post-submit-button').getBoundingClientRect();
+            const options=header.querySelector('.post-composer-options').getBoundingClientRect();
+            const bottom=header.closest('.post-form').querySelector('.post-form-tools-row');
+            const writing=[...bottom.querySelectorAll('button')].filter(b=>b.getClientRects().length);
+            return {close:close.toJSON(),submit:submit.toJSON(),options:options.toJSON(),bottom:bottom.getBoundingClientRect().toJSON(),writing:writing.map(b=>b.matches('.attachment-button')?'attach':b.matches('.emoji-pic-button')?'emoji':b.className),buttons:header.querySelectorAll('#post-submit-button,.modal-close-btn').length};
+        });
+        assert.ok(headerLayout.close.right <= headerLayout.options.left+1
+            && headerLayout.options.right <= headerLayout.submit.left+1, JSON.stringify(headerLayout));
+        assert.ok(headerLayout.options.top < 60 && headerLayout.bottom.top > 740, JSON.stringify(headerLayout));
+        assert.deepEqual(headerLayout.writing,['attach','emoji']);
+        assert.equal(headerLayout.buttons,2);
+        assert.equal(await composer.locator('.post-composer-options').count(),1);
         const close = composer.locator('.modal-close-btn');
         const closeStyle=await close.evaluate(b=>{const s=getComputedStyle(b), r=b.getBoundingClientRect();return {border:s.borderTopWidth,bg:s.backgroundColor,shadow:s.boxShadow,width:r.width,height:r.height,label:b.getAttribute('aria-label')};});
         assert.equal(closeStyle.border,'0px');
@@ -550,7 +564,8 @@ for (const [width, engine] of [[320, 'chromium'], [390, 'chromium'], [540, 'chro
             }
             await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
             await cdp.detach();
-            await page.waitForFunction(()=>document.querySelector('#post-modal [data-full-toolbar]').scrollLeft>20);
+            await page.waitForFunction(expected=>document.querySelector('#post-modal .post-composer-header > .post-composer-options').scrollLeft>=expected,
+                Math.min(20, Math.max(1,(toolbar.scroll-toolbar.client)/2)));
         }
         // Horizontally reveal the final tool itself, not another overflow menu.
         const groupButton=composer.locator('.post-group-button');
@@ -558,7 +573,7 @@ for (const [width, engine] of [[320, 'chromium'], [390, 'chromium'], [540, 'chro
         await row.evaluate(el=>{el.scrollLeft=el.scrollWidth;});
         await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
         assert.ok(await groupButton.evaluate(b=>{
-            const r=b.getBoundingClientRect(), row=b.closest('[data-full-toolbar]').getBoundingClientRect();
+            const r=b.getBoundingClientRect(), row=b.closest('.post-composer-options').getBoundingClientRect();
             const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
             return r.right<=row.right+1 && r.left>=row.left-1 && b.contains(hit);
         }));
@@ -621,14 +636,14 @@ for (const width of [390, 1440]) {
         const closed = await layout();
         if(width!==390) await options.click();
         await panel.waitFor();
-        await assertInViewport(width===390?composer.locator('.post-form-tools-row'):panel);
+        await assertInViewport(panel);
         assert.deepEqual(await layout(), closed);
         const scheduleButton = composer.locator('.post-schedule-button');
         await scheduleButton.click();
         await schedule.waitFor();
         await page.waitForFunction(() => {
             const menu = document.querySelector('#post-modal .post-schedule-menu');
-            const toolbar = document.querySelector('#post-modal .post-form-tools-row[data-full-toolbar],#post-modal .post-composer-options');
+            const toolbar = document.querySelector('#post-modal .post-composer-options');
             if (!menu || !toolbar || menu.classList.contains('hidden')) return false;
             const scheduleBox = menu.getBoundingClientRect();
             const panelBox = toolbar.getBoundingClientRect();
@@ -638,7 +653,7 @@ for (const width of [390, 1440]) {
             );
         });
         const scheduleBox = await assertInViewport(schedule);
-        const panelBox = await (width===390?composer.locator('.post-form-tools-row'):panel).boundingBox();
+        const panelBox = await (panel).boundingBox();
         assert.ok(scheduleBox.y >= panelBox.y + panelBox.height + 4
             || scheduleBox.y + scheduleBox.height <= panelBox.y - 4);
         assert.deepEqual(await layout(), closed);
@@ -770,10 +785,10 @@ for (const engine of ['chromium', 'webkit']) {
         assert.ok(form.height <= 471 && tools.y + tools.height <= 470 && tools.y >= 380 && post.y < 60,
             JSON.stringify({ form, tools, post }));
         assert.equal(await modal.locator('.post-options-button').isVisible(),false);
-        const panel = modal.locator('.post-form-tools-row[data-full-toolbar]');
+        const panel = modal.locator('.post-composer-header > .post-composer-options');
         await panel.waitFor();
         const panelBox = await panel.boundingBox();
-        assert.ok(panelBox.y >= 0 && panelBox.y + panelBox.height <= 471, JSON.stringify(panelBox));
+        assert.ok(panelBox.y >= 0 && panelBox.y + panelBox.height <= 65, JSON.stringify(panelBox));
         assert.deepEqual(errors, []);
     });
 }
@@ -785,7 +800,7 @@ test('Full composer retains one set of controls when resizing across mobile brea
     const more=modal.locator('.post-options-button');
     const group=modal.locator('.post-group-button');
     const editor=modal.locator('#post-content');
-    await modal.locator('.post-form-tools-row[data-full-toolbar]').waitFor();
+    await modal.locator('.post-composer-header > .post-composer-options').waitFor();
     await editor.fill('A retained draft');
     await group.evaluate(e=>{window._retainedTool=e;});
     await page.setViewportSize({width:800,height:844});
@@ -795,7 +810,7 @@ test('Full composer retains one set of controls when resizing across mobile brea
     await group.click();
     await modal.locator('.post-group-menu').waitFor();
     await page.setViewportSize({width:390,height:844});
-    await modal.locator('.post-form-tools-row[data-full-toolbar]').waitFor();
+    await modal.locator('.post-composer-header > .post-composer-options').waitFor();
     await modal.locator('.post-group-menu').waitFor({state:'hidden'});
     assert.equal(await modal.locator('.post-composer-options').evaluate(el=>getComputedStyle(el).position),'static');
     assert.equal(await modal.locator('.post-composer-options').evaluate(el=>el.style.position),'');

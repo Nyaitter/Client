@@ -302,16 +302,18 @@ test('quick editor promotes the live composer by swiping its editor body', { ski
     const submit = await modal.locator('#post-submit-button').boundingBox();
     const tools = await modal.locator('.post-form-tools-row').boundingBox();
     assert.ok(submit.y < 65 && tools.y > 740, JSON.stringify({ submit, tools }));
-    const row = await modal.locator('.post-form-tools-row[data-full-toolbar]').evaluate(el=>{
-        const panel=el.querySelector('.post-composer-options'), buttons=[...el.querySelectorAll('button')].filter(b=>b.getClientRects().length);
-        const r=el.getBoundingClientRect();
-        return {position:getComputedStyle(panel).position,inlinePosition:panel.style.position,layout:buttons.map(b=>b.getBoundingClientRect().top-r.top),scroll:el.scrollWidth,client:el.clientWidth};
+    const row = await modal.locator('.post-composer-header > .post-composer-options').evaluate(el=>{
+        const buttons=[...el.querySelectorAll('button')].filter(b=>b.getClientRects().length);
+        const r=el.getBoundingClientRect(), header=el.parentElement;
+        const close=header.querySelector('.modal-close-btn').getBoundingClientRect(), submit=header.querySelector('#post-submit-button').getBoundingClientRect();
+        return {position:getComputedStyle(el).position,inlinePosition:el.style.position,layout:buttons.map(b=>b.getBoundingClientRect().top-r.top),scroll:el.scrollWidth,client:el.clientWidth,top:r.top,left:r.left,right:r.right,closeRight:close.right,submitLeft:submit.left};
     });
     assert.equal(row.position,'static',JSON.stringify(row));
     assert.equal(row.inlinePosition,'');
-    assert.ok(row.layout.length>=11 && row.layout.every(y=>Math.abs(y-row.layout[0])<1 && y>=0),JSON.stringify(row));
-    assert.ok(row.scroll>row.client);
-
+    assert.ok(row.layout.length>=9 && row.layout.every(y=>Math.abs(y-row.layout[0])<1 && y>=0),JSON.stringify(row));
+    assert.ok(row.scroll>row.client && row.top<60 && row.left>=row.closeRight && row.right<=row.submitLeft,JSON.stringify(row));
+    const writing=await modal.locator('.post-form-tools-row button:visible').evaluateAll(nodes=>nodes.map(b=>b.matches('.attachment-button')?'attach':b.matches('.emoji-pic-button')?'emoji':b.className));
+    assert.deepEqual(writing,['attach','emoji']);
     await modal.locator('.modal-close-btn').click();
     await modal.waitFor({ state: 'hidden' });
     assert.equal(await page.locator('#main-screen .post-form').count(), 0);

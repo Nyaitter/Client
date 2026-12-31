@@ -43,12 +43,12 @@ for (const engine of ['chromium','webkit']) for (const reducedMotion of ['no-pre
                     detailTop:Math.round(detail.getBoundingClientRect().top),detailOpacity:Number(s.opacity),
                     content:!!content,post:!!p,detailAnim:s.animationName,animate:detail.getAnimations().some(a=>a.effect?.target===detail),
                     mainLayer:main.dataset.detailLayer,detailLayer:detail.dataset.detailLayer,
-                    headerAlpha:detail.dataset.detailLayer ? headerAlpha() : null, animations:detail.getAnimations().map(a=>[a.constructor.name,a.transitionProperty,a.animationName]), mainVisibility:getComputedStyle(main).visibility, mainTransitions:main.getAnimations().map(a=>[a.constructor.name,a.transitionProperty,a.animationName]),underTop:main.getBoundingClientRect().top
+                    headerAlpha:detail.dataset.detailLayer ? headerAlpha() : null, handoff:document.body.dataset.detailHandoff, animations:detail.getAnimations().map(a=>[a.constructor.name,a.transitionProperty,a.animationName]), mainVisibility:getComputedStyle(main).visibility, mainTransitions:main.getAnimations().map(a=>[a.constructor.name,a.transitionProperty,a.animationName]),underTop:main.getBoundingClientRect().top
                 });
                 if(window.sampling) requestAnimationFrame(sample);
             }
             requestAnimationFrame(sample);
-            return {top:Math.round(main.querySelector('.post[data-post-id="'+id+'"]').getBoundingClientRect().top),y:Math.round(scrollY)};
+            return {top:Math.round(main.querySelector('.post[data-post-id="'+id+'"]').getBoundingClientRect().top),y:Math.round(scrollY),headerAlpha:headerAlpha()};
         },id);
         await tap(clicked);
         const detail=page.locator('#post-detail-screen');
@@ -83,7 +83,8 @@ for (const engine of ['chromium','webkit']) for (const reducedMotion of ['no-pre
         assert.ok(a>=0 && forward.length>0 && back.length>0);
         assert.equal(stats.blankFrames,0,'do not paint a blank surface while the focused post enters');
         assert.ok(back[0]?.mainShown,'retained timeline must be visible on first frame of Back');
-        assert.ok(result.frames.filter(f=>f.headerAlpha!==null).every(f=>f.headerAlpha===255),'header must be opaque throughout detail handoff');
+        assert.ok(result.frames.filter(f=>f.handoff==='opening').every(f=>f.headerAlpha===255),'header must be opaque during detail opening');
+        assert.ok(result.frames.filter(f=>f.handoff==='closing').every(f=>f.headerAlpha===before.headerAlpha),'Back preserves timeline header material');
         assert.ok(stats.maxBackAnchorDelta<=2,'restore the retained timeline on its first visible frame: '+stats.maxBackAnchorDelta);
         assert.ok(stats.rapidBackAnchorDelta<=2,'rapid reversal must not expose a different row: '+stats.rapidBackAnchorDelta);
         if(reducedMotion==='reduce'){assert.equal(stats.zoomFrames,0);assert.equal(stats.overlaidBackFrames,0);assert.deepEqual(result.motions,[]);}

@@ -31,7 +31,7 @@ export function prepareDetailHandoff({ from, to, rect, tabsTop, origin, opening,
         delete document.body.dataset.detailHandoff;
         active = null;
     };
-    document.body.dataset.detailHandoff = "";
+    document.body.dataset.detailHandoff = opening ? 'opening' : 'closing';
     from.inert = true;
     from.style.setProperty('--detail-scene-top', rect.top+'px');
     from.style.setProperty('--detail-scene-left', rect.left+'px');

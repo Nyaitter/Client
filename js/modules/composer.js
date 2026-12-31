@@ -30,7 +30,7 @@ export function getPostingAccountId(container) {
 
 export function positionPostOptionsMenu(menu, button, margin = 8) {
     const options = button.closest('.post-composer-options');
-    const anchor = options?.closest('.post-form-tools-row[data-full-toolbar]') || options || button;
+    const anchor = options || button;
     positionElementRelativeToAnchor(menu, anchor, {
         placement: 'bottom-end',
         margin,
@@ -200,24 +200,36 @@ export function updatePostToolsOverflow(container) {
     const toolsRow = container.querySelector('.post-form-tools-row');
     const submitRow = container.querySelector('.post-form-submit-row');
     if (!actions || !toolsRow || !submitRow) return;
-    const options = actions.querySelector('.post-composer-options');
+    const options = container.querySelector('.post-composer-options');
     const more = toolsRow.querySelector('.post-options-button');
-    const full = Boolean(options && more && container.closest('#post-modal')
+    const form = actions.closest('.post-form');
+    const close = form?.querySelector('.modal-close-btn');
+    let header = form?.querySelector('.post-composer-header');
+    const full = Boolean(options && more && close && container.closest('#post-modal')
         && window.matchMedia('(max-width: 544px)').matches);
-    if (options && more && full !== toolsRow.hasAttribute('data-full-toolbar')) {
-        const focusInOptions = options.contains(document.activeElement);
-        const focusOnMore = document.activeElement === more;
+    if (options && more && full !== Boolean(header)) {
+        const focused = document.activeElement;
+        const focusInOptions = options.contains(focused);
+        const focusOnMore = focused === more;
+        const focusOnHeaderControl = focused === close || submitRow.contains(focused);
         closePostOptions(container);
         clearAnchoredElementPosition(options);
-        toolsRow.toggleAttribute('data-full-toolbar', full);
         more.classList.toggle('hidden', full);
         options.classList.toggle('hidden', !full);
         if (full) {
-            toolsRow.append(options);
+            header = document.createElement('div');
+            header.className = 'post-composer-header';
+            form.prepend(header);
+            header.append(close, options, submitRow);
             if (focusOnMore) options.querySelector('button:not(.hidden):not([disabled])')?.focus();
+            else if (focusOnHeaderControl || focusInOptions) focused.focus({ preventScroll: true });
         } else {
+            form.insertBefore(close, form.querySelector('.form-content'));
+            toolsRow.after(submitRow);
             submitRow.after(options);
-            if (focusInOptions) more.focus();
+            header.remove();
+            if (focusInOptions) more.focus({ preventScroll: true });
+            else if (focusOnHeaderControl) focused.focus({ preventScroll: true });
         }
     }
     if (full) {
@@ -600,7 +612,7 @@ function closePostOptionChildren(container, restoreFocus = false) {
 
 export function closePostOptions(container) {
     closeOptionsByComposer.get(container)?.();
-    if (container?.querySelector('.post-form-tools-row[data-full-toolbar]')) closePostOptionChildren(container);
+    if (container?.querySelector('.post-composer-header')) closePostOptionChildren(container);
 }
 
 export function setupPostOptions(container) {
@@ -620,7 +632,7 @@ export function setupPostOptions(container) {
     };
     form.addEventListener('keydown', event => {
         if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing
-            || !panel.closest('.post-form-tools-row[data-full-toolbar]')) return;
+            || !panel.closest('.post-composer-header')) return;
         if (closePostOptionChildren(container, true)) event.preventDefault();
     });
     button.addEventListener('click', () => {

@@ -443,11 +443,11 @@
     border-radius: 50%;
 }
 
-.post-composer-actions :is(.post-form-tools-row, .post-composer-options) {
+:is(.post-composer-actions, .post-composer-header) :is(.post-form-tools-row, .post-composer-options) {
     gap: 8px;
 }
 
-.post-composer-actions :is(.post-form-tools-row, .post-composer-options) > button {
+:is(.post-composer-actions, .post-composer-header) :is(.post-form-tools-row, .post-composer-options) > button {
     position: relative;
     box-sizing: border-box;
     display: inline-grid;
@@ -461,16 +461,17 @@
     padding: 0;
 }
 
-.post-composer-actions :is(.post-form-tools-row, .post-composer-options) > button::after {
+:is(.post-composer-actions, .post-composer-header) :is(.post-form-tools-row, .post-composer-options) > button::after {
     content: '';
     position: absolute;
     inset: -8px -4px;
 }
 
-.post-composer-actions .post-composer-options > button::after {
+:is(.post-composer-actions, .post-composer-header) .post-composer-options > button::after {
     inset-block: -4px;
 }
 
+.post-composer-header #post-submit-button,
 .post-composer-actions #post-submit-button,
 .post-form-actions #post-submit-button,
 .post-composer-actions #update-post-button,
@@ -486,7 +487,7 @@ html:root .post-composer-actions .post-form-tools-row {
     align-items: center;
 }
 
-html:root .post-composer-actions :is(.post-form-tools-row, .post-composer-options) svg {
+html:root :is(.post-composer-actions, .post-composer-header) :is(.post-form-tools-row, .post-composer-options) svg {
     width: 20px;
     height: 20px;
 }

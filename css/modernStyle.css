@@ -692,7 +692,7 @@ html:root .group-ui-page-heading {
     box-shadow: inset 0 0.8px 0 var(--nui-rim-top);
 }
 
-html:root[data-nyaitter-ui="nui"] body[data-detail-handoff] #page-header {
+html:root[data-nyaitter-ui="nui"] body[data-detail-handoff="opening"] #page-header {
     background-color: var(--nui-bg);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
@@ -765,6 +765,7 @@ html:root .mobile-sidebar-menu .nav-item-post {
     box-sizing: border-box;
 }
 
+html:root .post-composer-header #post-submit-button,
 html:root .post-composer-actions #post-submit-button,
 html:root .post-form-actions #post-submit-button,
 html:root .post-composer-actions #update-post-button,
@@ -1032,6 +1033,7 @@ html:root .login-modal-content {
 
 /* 投稿欄のツールボタンは、押したときに少し縮む。 */
 html:root .post-form-tools-row button,
+html:root .post-composer-header .post-composer-options button,
 html:root .post-account-selector {
     transition:
         transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1),
@@ -1040,6 +1042,7 @@ html:root .post-account-selector {
 }
 
 html:root .post-form-tools-row button:active,
+html:root .post-composer-header .post-composer-options button:active,
 html:root .post-account-selector:active {
     transform: scale(0.88);
 }
@@ -1345,6 +1348,7 @@ html:root .post-account-selector:active {
     html:root #left-nav,
     html:root .modern-tab-scroll-strip,
     html:root .post-form-tools-row button,
+    html:root .post-composer-header .post-composer-options button,
     html:root .post-account-selector {
         transition: none;
     }
@@ -1497,45 +1501,55 @@ html:root .post-account-selector:active {
         flex-wrap: nowrap;
     }
 
-    html:root #post-modal .post-form-tools-row[data-full-toolbar] {
-        box-sizing: border-box;
-        padding: 4px;
-        gap: 4px;
-        overflow-x: auto;
-        overflow-y: hidden;
-        overscroll-behavior-inline: contain;
-        touch-action: pan-x;
+    html:root #post-modal .post-composer-header {
+        position: absolute;
+        top: var(--composer-header-top);
+        inset-inline: var(--composer-gutter);
+        z-index: 4;
+        display: flex;
         align-items: center;
-        scrollbar-width: none;
+        gap: 4px;
+        min-height: 48px;
     }
 
-    html:root #post-modal .post-form-tools-row[data-full-toolbar]::-webkit-scrollbar {
-        display: none;
+    html:root #post-modal .post-composer-header > .modal-close-btn {
+        position: static;
+        flex: 0 0 auto;
     }
 
-    html:root #post-modal .post-form-tools-row[data-full-toolbar] .post-composer-options {
+    html:root #post-modal .post-composer-header > .post-composer-options {
         position: static;
         display: flex;
-        flex: 0 0 auto;
+        flex: 1 1 0;
+        min-width: 0;
         flex-wrap: nowrap;
         gap: 4px;
         width: auto;
         max-width: none;
         max-height: none;
-        padding: 0;
+        box-sizing: border-box;
+        padding: 4px;
         border: 0;
         border-radius: 0;
         background: transparent;
         box-shadow: none;
         -webkit-backdrop-filter: none;
         backdrop-filter: none;
-        overflow: visible;
+        overflow-x: auto;
+        overflow-y: hidden;
+        overscroll-behavior-inline: contain;
+        touch-action: pan-x;
+        scrollbar-width: none;
         animation: none;
         transition: none;
     }
 
-    html:root #post-modal .post-form-tools-row[data-full-toolbar] .post-composer-options > button,
-    html:root #post-modal .post-form-tools-row[data-full-toolbar] > button {
+    html:root #post-modal .post-composer-header > .post-composer-options::-webkit-scrollbar {
+        display: none;
+    }
+
+    html:root #post-modal .post-composer-header .post-composer-options > button,
+    html:root #post-modal .post-form-tools-row > button {
         margin: 0;
         flex: 0 0 auto;
         width: 40px;
@@ -1544,16 +1558,24 @@ html:root .post-account-selector:active {
         min-height: 40px;
     }
 
-    html:root #post-modal .post-form-tools-row[data-full-toolbar] button::after {
+    html:root #post-modal .post-composer-header .post-composer-options > button::after,
+    html:root #post-modal .post-form-tools-row > button::after {
         inset: -4px -2px;
     }
 
-    html:root #post-modal .post-form-actions .post-form-submit-row {
-        position: absolute;
-        top: var(--composer-header-top);
-        right: var(--composer-gutter);
+    html:root #post-modal .post-composer-header > .post-form-submit-row {
+        position: static;
+        flex: 0 1 auto;
+        min-width: 0;
+        max-width: 45%;
         min-height: 40px;
         margin: 0;
-        z-index: 4;
+    }
+
+    html:root #post-modal .post-composer-header #post-submit-button {
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
     }
 }
