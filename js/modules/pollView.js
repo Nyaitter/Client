@@ -3,6 +3,9 @@ import { getCurrentUser } from '../state.js';
 import { getActiveScreenContext } from '../screenManager.js';
 import { escapeHTML, showAppAlert } from '../utils/helpers.js';
 
+const pollViews = new WeakMap();
+let nextPollFormId = 0;
+
 export function formatPollRemainingTime(expiresAt) {
     if (!expiresAt) return t('post.poll_no_expiry');
     const diff = new Date(expiresAt).getTime() - Date.now();
@@ -30,7 +33,16 @@ export function renderPostPoll(parentContainer, poll, post = null, attachment = 
         parentContainer.appendChild(pollContainer);
     }
 
+    let view = pollViews.get(pollContainer);
+    if (!view) {
+        view = { inputName: 'poll_choice_' + nextPollFormId++ };
+        pollViews.set(pollContainer, view);
+    }
     const currentUser = getCurrentUser();
+    const viewerId = currentUser?.id;
+    view.poll = poll;
+    view.post = post;
+    view.attachment = attachment;
     const isExpired = Boolean(poll.is_expired);
     const hasVoted = Boolean(poll.has_voted);
     const showResultsBeforeVoting = Boolean(poll.show_results_before_voting);
@@ -47,7 +59,7 @@ export function renderPostPoll(parentContainer, poll, post = null, attachment = 
 
     if (!showResults) {
         const inputType = poll.allow_multiple ? 'checkbox' : 'radio';
-        const inputName = `poll_choice_${escapeHTML(poll.id)}_${Math.random().toString(36).slice(2, 7)}`;
+        const { inputName } = view;
 
         html += `<form class="post-poll-form">`;
         for (const opt of (poll.options || [])) {
@@ -151,7 +163,11 @@ export function renderPostPoll(parentContainer, poll, post = null, attachment = 
         </div>
     `;
 
+    if (view.html === html && view.viewerId === viewerId) return;
+    view.html = html;
+    view.viewerId = viewerId;
     pollContainer.innerHTML = html;
+    const renderCurrentPoll = () => renderPostPoll(parentContainer, view.poll, view.post, view.attachment);
 
     // イベント設定
     if (!showResults) {
@@ -161,24 +177,20 @@ export function renderPostPoll(parentContainer, poll, post = null, attachment = 
         const otherInput = form?.querySelector('.post-poll-other-input');
         const viewResultsBtn = form?.querySelector('.post-poll-view-results-btn');
         let submitting = false;
-        const sameFormAndViewer = () => form.isConnected && getCurrentUser()?.id === currentUser?.id;
+        const sameFormAndViewer = () => form.isConnected && getCurrentUser()?.id === viewerId;
 
+        const choiceInputs = [...form.querySelectorAll('.poll-option-input')];
         const updateVoteButtonState = () => {
-            const checkedInputs = Array.from(form.querySelectorAll('.poll-option-input:checked'));
+            const count = choiceInputs.reduce((sum, input) => sum + Number(input.checked), 0);
             const isOtherChecked = otherRadio?.checked;
             const otherVal = otherInput?.value.trim() || '';
 
-            if (isOtherChecked) {
-                otherInput.classList.remove('hidden');
-                voteBtn.disabled = submitting || checkedInputs.length === 0 || (checkedInputs.length === 1 && !otherVal);
-            } else {
-                if (otherInput) otherInput.classList.add('hidden');
-                voteBtn.disabled = submitting || checkedInputs.length === 0;
-            }
+            otherInput?.classList.toggle('hidden', !isOtherChecked);
+            voteBtn.disabled = submitting || count === 0 || (isOtherChecked && count === 1 && !otherVal);
         };
 
-        form.querySelectorAll('.poll-option-input').forEach((input) => {
-            input.addEventListener('change', updateVoteButtonState);
+        form.addEventListener('change', (event) => {
+            if (event.target.matches('.poll-option-input')) updateVoteButtonState();
         });
         otherInput?.addEventListener('input', updateVoteButtonState);
 
@@ -187,7 +199,7 @@ export function renderPostPoll(parentContainer, poll, post = null, attachment = 
             e.stopPropagation();
             if (submitting) return;
             pollContainer._isViewingResults = true;
-            renderPostPoll(parentContainer, poll, post, attachment);
+            renderCurrentPoll();
         });
 
         form.addEventListener('submit', async (e) => {
@@ -199,8 +211,7 @@ export function renderPostPoll(parentContainer, poll, post = null, attachment = 
             const isCurrent = () => !signal?.aborted && sameFormAndViewer();
             if (!isCurrent()) return;
 
-            const checkedInputs = Array.from(form.querySelectorAll('.poll-option-input:checked'));
-            const selectedOptionIds = checkedInputs.map((i) => Number(i.value));
+            const selectedOptionIds = choiceInputs.filter(input => input.checked).map(input => Number(input.value));
             const otherText = otherRadio?.checked ? otherInput?.value.trim() : null;
 
             if (selectedOptionIds.length === 0) return;
@@ -219,9 +230,9 @@ export function renderPostPoll(parentContainer, poll, post = null, attachment = 
                 const updatedPoll = data?.poll;
                 if (!isCurrent()) return;
                 if (!updatedPoll) throw new Error(t('post.unknown_error'));
-                if (attachment) attachment.poll = updatedPoll;
+                if (view.attachment) view.attachment.poll = updatedPoll;
                 pollContainer._isViewingResults = false;
-                renderPostPoll(parentContainer, updatedPoll, post, attachment);
+                renderPostPoll(parentContainer, updatedPoll, view.post, view.attachment);
             } catch (err) {
                 if (isCurrent()) showAppAlert(t('post.poll_vote_failed', { message: err.message || t('post.unknown_error') }));
             } finally {
@@ -240,7 +251,7 @@ export function renderPostPoll(parentContainer, poll, post = null, attachment = 
             e.preventDefault();
             e.stopPropagation();
             pollContainer._isViewingResults = false;
-            renderPostPoll(parentContainer, poll, post, attachment);
+            renderCurrentPoll();
         });
     }
 }
