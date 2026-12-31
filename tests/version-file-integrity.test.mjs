@@ -20,6 +20,7 @@ function loadServiceWorker() {
         TextDecoder,
         Uint8Array,
         ArrayBuffer,
+        AbortController,
         crypto: globalThis.crypto,
         setTimeout,
         clearTimeout,
@@ -44,13 +45,10 @@ function loadServiceWorker() {
 }
 
 function fakeVersionCache(entries) {
-    const map = new Map(Object.entries(entries).map(([key, value]) => [key, typeof value === 'string' ? new TextEncoder().encode(value) : value]));
+    const map = new Map(Object.entries(entries).map(([key, value]) => [key, value instanceof Response ? value : new Response(value)]));
     return {
-        match: async (key) => {
-            const bytes = map.get(key);
-            return bytes === undefined ? undefined : new Response(bytes.slice());
-        },
-        put: async (key, response) => { map.set(key, new Uint8Array(await response.arrayBuffer())); },
+        match: async key => map.get(key)?.clone(),
+        put: async (key, response) => { map.set(key, response.clone()); },
     };
 }
 
@@ -116,10 +114,11 @@ test('記録された版が旧形式の ID のときは版として扱わない'
     const legacy = 'e3f408c2de3efcb81e1f3c6ceeddac5c63458c302b326f19dbb35e6ad8d8d29b';
     const byName = new Map([['nyaitter-version-record', fakeVersionCache({ 'https://version.record/selected': legacy })]]);
     sw.caches = fakeCaches(byName);
-    const recorded = await vm.runInNewContext('readRecordedVersionId()', sw);
-    assert.equal(recorded, '');
+    const recorded = await sw.readRecordedVersion();
+    assert.equal(recorded, null);
     byName.set('nyaitter-version-record', fakeVersionCache({ 'https://version.record/selected': COMMIT }));
-    assert.equal(await vm.runInNewContext('readRecordedVersionId()', sw), COMMIT);
+    assert.equal((await sw.readRecordedVersion()).versionId, COMMIT);
+    assert.equal((await sw.readRecordedVersion()).source, '');
 });
 
 test('push notification previews omit truncated URL attachment metadata', async () => {
@@ -202,4 +201,97 @@ test('複数タブが起動用ファイルを同時に保存しても照合と�
     assert.deepEqual([matches, downloads, writes], [1, 1, 1]);
     await sw.cacheStartupAssets(assets);
     assert.deepEqual([matches, downloads, writes], [2, 1, 1]);
+});
+
+test('slow or offline manifest must not block a cached selected commit', async () => {
+    const sw=loadServiceWorker();
+    sw.NyaitterClientConfig.ready=new Promise(()=>{});
+    sw.NyaitterClientConfig.clientNap='';
+    const name=`client-version:nyantorusabu/client:${COMMIT}`;
+    const versions=new Map([[name,fakeVersionCache({'index.html':'<html>selected</html>'})]]);
+    sw.caches=fakeCaches(versions);
+    const result=await sw.matchVersionResponse(new URL('https://client.test/'),true,COMMIT);
+    assert.equal(await result?.response.text(),'<html>selected</html>');
+});
+
+test('recorded source and client pin stay exact even with an ambiguous cache and blocked config', async () => {
+    const sw = loadServiceWorker();
+    sw.NyaitterClientConfig.ready = new Promise(() => {});
+    sw.NyaitterClientConfig.clientNap = '';
+    const source = 'fixture/right';
+    sw.caches = fakeCaches(new Map([
+        ['nyaitter-version-record', fakeVersionCache({
+            'https://version.record/selected': new Response(COMMIT, {headers: {'X-Nyaitter-Client-Source': source}}),
+        })],
+        [`client-version:fixture/wrong:${COMMIT}`, fakeVersionCache({'index.html': 'wrong source', 'lazy.js': 'wrong source'})],
+        [`client-version:${source}:${COMMIT}`, fakeVersionCache({'index.html': 'right source', 'lazy.js': 'right source'})],
+    ]));
+    let received;
+    sw.listeners.get('fetch')({
+        request: {method:'GET',mode:'navigate',url:'https://client.test/'},
+        resultingClientId:'fixture-client',
+        respondWith(promise) {received=promise;},
+        waitUntil() {},
+    });
+    assert.equal(await (await received).text(), 'right source');
+    const selected = await sw.readRecordedVersion();
+    assert.equal(selected.source, source);
+    const pin = await sw.pinnedVersionFor('fixture-client');
+    assert.equal(pin.source, source);
+    assert.equal(pin.versionId, COMMIT);
+    let lazy;
+    sw.listeners.get('fetch')({
+        request: new Request('https://client.test/lazy.js'), clientId: 'fixture-client',
+        respondWith(promise) {lazy=promise;}, waitUntil() {},
+    });
+    assert.equal(await (await lazy).text(), 'right source');
+    const pinResponse = await (await sw.caches.open('nyaitter-version-record')).match('https://version.record/clients');
+    assert.deepEqual(await pinResponse.json(), {'fixture-client':COMMIT});
+    assert.deepEqual(JSON.parse(pinResponse.headers.get('X-Nyaitter-Client-Pin-Sources')), {'fixture-client':source});
+});
+
+test('ambiguous legacy same-commit caches wait for configured source; never choose by enumeration order', async () => {
+    const sw = loadServiceWorker();
+    let ready;
+    sw.NyaitterClientConfig.ready = new Promise(resolve => {ready=resolve;});
+    sw.NyaitterClientConfig.clientNap = '';
+    sw.caches = fakeCaches(new Map([
+        [`client-version:fixture/wrong:${COMMIT}`, fakeVersionCache({'index.html':'wrong'})],
+        [`client-version:fixture/right:${COMMIT}`, fakeVersionCache({'index.html':'right'})],
+    ]));
+    const task = sw.matchVersionResponse(new URL('https://client.test/'), true, COMMIT);
+    let settled = false;
+    task.then(()=>{settled=true;});
+    await new Promise(resolve=>setTimeout(resolve,20));
+    assert.equal(settled,false);
+    sw.NyaitterClientConfig.clientNap='fixture/right';
+    ready();
+    assert.equal(await (await task).response.text(),'right');
+});
+
+test('selected version fetch failure returns retry page without switching or clearing the record', async () => {
+    const sw=loadServiceWorker();
+    const source='fixture/right';
+    const record=new Response(COMMIT,{headers:{'X-Nyaitter-Client-Source':source}});
+    sw.caches=fakeCaches(new Map([
+        ['nyaitter-version-record',fakeVersionCache({'https://version.record/selected':record})],
+        [`client-version:fixture/wrong:${COMMIT}`,fakeVersionCache({'index.html':'wrong'})],
+        ['nyaitter-client-static-v1',fakeVersionCache({'https://client.test/index.html':'unselected'})],
+    ]));
+    sw.fetch=async url=>{assert.match(String(url), /fixture\/right/);return new Response('not available',{status:503});};
+    let received;
+    sw.listeners.get('fetch')({
+        request:{method:'GET',mode:'navigate',url:'https://client.test/?post=17'},
+        resultingClientId:'retry-client',respondWith(p){received=p;},waitUntil(){},
+    });
+    const response=await received;
+    assert.equal(response.status,503);
+    assert.match(response.headers.get('Content-Type'),/text\/html/);
+    assert.equal(response.headers.get('Cache-Control'),'no-store');
+    const html=await response.text();
+    assert.match(html,/location\.reload\(\)/);
+    assert.doesNotMatch(html,/unselected|wrong\s*<|clear\(|unregister\(/);
+    const selected=await sw.readRecordedVersion();
+    assert.equal(selected.versionId,COMMIT);
+    assert.equal(selected.source,source);
 });

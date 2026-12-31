@@ -15,10 +15,18 @@ const configReady = self.NyaitterClientConfig.ready.then(() => {
 const CLIENT_CDN_BASE = 'https://cdn.nyaitter.jp';
 const GIT_VERSION_PATTERN = /^[0-9a-f]{40}$/;
 
-function networkUnavailable() {
-  return new Response('Network unavailable', {
+function networkUnavailable(navigation = false) {
+  const japanese = /^ja(?:-|$)/i.test(self.navigator?.language || '');
+  const title = japanese ? '接続できませんでした' : 'Network unavailable';
+  const retry = japanese ? '再試行' : 'Retry';
+  return new Response(navigation
+    ? `<!doctype html><html lang="${japanese ? 'ja' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Nyaitter</title><style>:root{color-scheme:light dark}body{margin:0;display:grid;place-items:center;min-height:100vh;font:1rem system-ui,sans-serif}main{text-align:center;padding:1rem}h1{font-size:1.35rem}button{font:inherit;padding:.7rem 1.5rem;border-radius:.75rem;cursor:pointer}</style></head><body><main><h1>${title}</h1><button type="button" onclick="location.reload()">${retry}</button></main></body></html>`
+    : 'Network unavailable', {
     status: 503,
-    headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+    headers: {
+      'Content-Type': `${navigation ? 'text/html' : 'text/plain'}; charset=utf-8`,
+      'Cache-Control': 'no-store',
+    },
   });
 }
 
@@ -286,20 +294,28 @@ self.addEventListener('activate', (event) => {
 // 実際に配信した版 (コミット) の記録。版キャッシュの列挙順に頼らず、今の版を特定するために使う。
 const VERSION_RECORD_CACHE = 'nyaitter-version-record';
 const VERSION_RECORD_KEY = 'https://version.record/selected';
+const VERSION_SOURCE_HEADER = 'X-Nyaitter-Client-Source';
 
 function isVersionCommit(value) {
   return GIT_VERSION_PATTERN.test(String(value || ''));
 }
 
-async function readRecordedVersionId() {
+function normalizeVersionSource(value) {
+  const source = String(value || '').trim().toLowerCase();
+  return /^[a-z0-9_.-]+\/[a-z0-9_.-]+$/.test(source) && source.split('/').every(part => part !== '.' && part !== '..') ? source : '';
+}
+
+async function readRecordedVersion() {
   try {
     const cache = await caches.open(VERSION_RECORD_CACHE);
     const response = await cache.match(VERSION_RECORD_KEY);
-    if (!response) return '';
-    const value = (await response.text()).trim();
-    return isVersionCommit(value) ? value : '';
+    if (!response) return null;
+    const versionId = (await response.text()).trim();
+    return isVersionCommit(versionId)
+      ? { versionId, source: normalizeVersionSource(response.headers?.get(VERSION_SOURCE_HEADER)) }
+      : null;
   } catch (_) {
-    return '';
+    return null;
   }
 }
 
@@ -307,7 +323,9 @@ async function readRecordedVersionId() {
 // 波及させない。遅延読み込みが新版から来ると、読み込み済みの旧版の
 // モジュールと組み合わさって壊れるため。
 const CLIENT_PINS_KEY = 'https://version.record/clients';
+const CLIENT_PIN_SOURCES_HEADER = 'X-Nyaitter-Client-Pin-Sources';
 let clientPinsPromise = null;
+let pinSavePromise = Promise.resolve();
 
 function loadClientPins() {
   if (!clientPinsPromise) {
@@ -317,7 +335,11 @@ function loadClientPins() {
         const stored = await cache.match(CLIENT_PINS_KEY);
         if (stored) {
           const parsed = await stored.json().catch(() => null);
-          if (parsed && typeof parsed === 'object') return new Map(Object.entries(parsed));
+          let sources = {};
+          try { sources = JSON.parse(stored.headers.get(CLIENT_PIN_SOURCES_HEADER) || '{}') || {}; } catch (_) {}
+          if (parsed && typeof parsed === 'object') return new Map(Object.entries(parsed)
+            .filter(([, versionId]) => isVersionCommit(versionId))
+            .map(([id, versionId]) => [id, { versionId, source: normalizeVersionSource(sources[id]) }]));
         }
       } catch (_) {}
       return new Map();
@@ -326,34 +348,38 @@ function loadClientPins() {
   return clientPinsPromise;
 }
 
-async function saveClientPins(pins) {
+async function saveClientPins(pins, keepId) {
   try {
     if (pins.size > 32 && self.clients?.matchAll) {
       const alive = new Set((await self.clients.matchAll({ type: 'window' })).map((c) => c.id));
       for (const id of [...pins.keys()]) {
-        if (!alive.has(id)) pins.delete(id);
+        if (id !== keepId && !alive.has(id)) pins.delete(id);
       }
     }
     const cache = await caches.open(VERSION_RECORD_CACHE);
-    await cache.put(CLIENT_PINS_KEY, new Response(JSON.stringify(Object.fromEntries(pins)), {
-      headers: { 'Content-Type': 'application/json; charset=utf-8' },
+    const records = [...pins];
+    await cache.put(CLIENT_PINS_KEY, new Response(JSON.stringify(Object.fromEntries(records.map(([id, pin]) => [id, pin.versionId]))), {
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        [CLIENT_PIN_SOURCES_HEADER]: JSON.stringify(Object.fromEntries(records.map(([id, pin]) => [id, pin.source]))),
+      },
     }));
   } catch (_) {}
 }
 
-async function pinClientVersion(clientId, versionId) {
+async function pinClientVersion(clientId, versionId, source) {
   if (!clientId || !isVersionCommit(versionId)) return;
   const pins = await loadClientPins();
-  if (pins.get(clientId) === versionId) return;
-  pins.set(clientId, versionId);
-  await saveClientPins(pins);
+  const existing = pins.get(clientId);
+  if (existing?.versionId === versionId && existing.source === source) return;
+  pins.set(clientId, { versionId, source });
+  pinSavePromise = pinSavePromise.then(() => saveClientPins(pins, clientId));
+  await pinSavePromise;
 }
 
 async function pinnedVersionFor(clientId) {
-  if (!clientId) return '';
-  const pins = await loadClientPins();
-  const value = pins.get(clientId) || '';
-  return isVersionCommit(value) ? value : '';
+  if (!clientId) return null;
+  return (await loadClientPins()).get(clientId) || null;
 }
 
 const VERSION_FILE_TYPES = {
@@ -381,6 +407,8 @@ function versionFileType(filePath) {
 }
 
 const pendingVersionFiles = new Map();
+const legacyVersionSources = new Map();
+const pendingVersionSources = new Map();
 let configWait;
 
 function waitForVersionConfig() {
@@ -388,43 +416,74 @@ function waitForVersionConfig() {
     let timer;
     configWait = Promise.race([
       self.NyaitterClientConfig.ready,
-      new Promise(resolve => {
-        timer = setTimeout(() => {
-          configWait = null;
-          resolve();
-        }, 1000);
-      }),
-    ]).finally(() => clearTimeout(timer));
+      new Promise(resolve => { timer = setTimeout(resolve, 10000); }),
+    ]).finally(() => { clearTimeout(timer); configWait = null; });
   }
   return configWait;
 }
 
+async function resolveVersionSource(versionId, recordedSource) {
+  const source = normalizeVersionSource(recordedSource);
+  if (source) return source;
+  if (legacyVersionSources.has(versionId)) return legacyVersionSources.get(versionId);
+  let pending = pendingVersionSources.get(versionId);
+  if (!pending) {
+    pending = (async () => {
+      const prefix = 'client-version:';
+      const suffix = ':' + versionId;
+      const names = await caches.keys().catch(() => []);
+      const candidates = new Set(names.flatMap(name => {
+        if (!name.startsWith(prefix) || !name.endsWith(suffix)) return [];
+        const cachedSource = normalizeVersionSource(name.slice(prefix.length, -suffix.length));
+        return cachedSource ? [cachedSource] : [];
+      }));
+      if (candidates.size === 1) return [...candidates][0];
+      const configured = normalizeVersionSource(self.NyaitterClientConfig?.clientNap);
+      if (configured) return configured;
+      await waitForVersionConfig();
+      return normalizeVersionSource(self.NyaitterClientConfig?.clientNap);
+    })().finally(() => pendingVersionSources.delete(versionId));
+    pendingVersionSources.set(versionId, pending);
+  }
+  const resolved = await pending;
+  if (resolved) {
+    if (legacyVersionSources.size >= 64) legacyVersionSources.delete(legacyVersionSources.keys().next().value);
+    legacyVersionSources.set(versionId, resolved);
+  }
+  return resolved;
+}
+
 async function readVersionFile(source, versionId, relative) {
-  const cache = await caches.open(`client-version:${source}:${versionId}`);
-  const stored = await cache.match(relative);
+  const cache = await caches.open(`client-version:${source}:${versionId}`).catch(() => null);
+  const stored = await cache?.match(relative).catch(() => null);
   if (stored) return stored;
-  const response = await fetch(`${CLIENT_CDN_BASE}/${source}/${versionId}/${relative}`).catch(() => null);
-  if (!response || !response.ok) return null;
-  const bytes = new Uint8Array(await response.arrayBuffer());
-  const filled = new Response(bytes, { headers: { 'Content-Type': versionFileType(relative) } });
-  await cache.put(relative, filled.clone()).catch(() => {});
-  return filled;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10000);
+  try {
+    const response = await fetch(`${CLIENT_CDN_BASE}/${source}/${versionId}/${relative}`, {
+      credentials: 'omit', signal: controller.signal,
+    });
+    if (!response.ok) return null;
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    const filled = new Response(bytes, { headers: { 'Content-Type': versionFileType(relative) } });
+    await cache?.put(relative, filled.clone()).catch(() => {});
+    return filled;
+  } catch (_) {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 // 選ばれた版 (コミット) のファイルを返す。版キャッシュにあればそこから、
 // 無ければ CDN のコミット固定パスから取得して版キャッシュへ残す。
-async function matchVersionResponse(url, isNavigate, versionId) {
+async function matchVersionResponse(url, isNavigate, versionId, recordedSource = '') {
   try {
     if (!isVersionCommit(versionId)) return null;
     const scopePath = new URL(self.registration.scope).pathname;
     let relative = url.pathname.startsWith(scopePath) ? url.pathname.slice(scopePath.length) : '';
     if (isNavigate || relative === '') relative = 'index.html';
-    let source = '';
-    try {
-      // 設定の解決が遅い回線で終わらなくても、キャッシュから返せる応答を止めない。
-      await waitForVersionConfig();
-      source = String(self.NyaitterClientConfig?.clientNap || '').trim().toLowerCase();
-    } catch (_) {}
+    const source = await resolveVersionSource(versionId, recordedSource);
     if (!source) return null;
     const key = JSON.stringify([source, versionId, relative]);
     let pending = pendingVersionFiles.get(key);
@@ -436,7 +495,7 @@ async function matchVersionResponse(url, isNavigate, versionId) {
     }
     const response = await pending;
     if (!response) return null;
-    return { response: shared ? response.clone() : response, versionId };
+    return { response: shared ? response.clone() : response, versionId, source };
   } catch (_) {
     return null;
   }
@@ -471,12 +530,13 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       (async () => {
         if (relativePath === 'sw.js') return null;
-        versionId = isNavigate ? await readRecordedVersionId() : await pinnedVersionFor(event.clientId);
-        return versionId ? matchVersionResponse(url, isNavigate, versionId) : null;
+        const pin = isNavigate ? await readRecordedVersion() : await pinnedVersionFor(event.clientId);
+        versionId = pin?.versionId || '';
+        return versionId ? matchVersionResponse(url, isNavigate, versionId, pin.source) : null;
       })().then(async (versionResult) => {
         if (versionResult) {
           if (isNavigate && event.resultingClientId && versionResult.versionId) {
-            event.waitUntil(pinClientVersion(event.resultingClientId, versionResult.versionId));
+            await pinClientVersion(event.resultingClientId, versionResult.versionId, versionResult.source);
           }
           if (isNavigate) {
             const html = await versionResult.response.text();
@@ -492,13 +552,13 @@ self.addEventListener('fetch', (event) => {
         const isCodeAsset = request.mode === 'navigate'
           || /\.(?:html|css|js|mjs|json|webmanifest)$/i.test(url.pathname);
         if (isCodeAsset && versionId) {
-          return networkUnavailable();
+          return networkUnavailable(isNavigate);
         }
         if (relativePath === 'sw.js') return fetch(request, { cache: 'no-cache' });
         if (isNavigate || /\.(?:html|webmanifest)$/i.test(relativePath) || relativePath === 'manifest.json' || /^langs\/[^/]+\.json$/.test(relativePath)) {
           const response = await fetchAsset(request, cacheKey, event, 'no-cache').catch(() => null);
           if (response && response.status < 500) return response;
-          return (await matchAsset(cacheKey)) || response || networkUnavailable();
+          return (await matchAsset(cacheKey)) || response || networkUnavailable(isNavigate);
         }
         const cached = await matchAsset(cacheKey);
         if (cached) {
