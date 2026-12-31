@@ -1,6 +1,14 @@
 {
   "versions": [
     {
+      "commit": "58dd01b21248202803a051b6c6e8878d7e9a5ff5",
+      "short": "58dd01b",
+      "date": "2026-12-31T16:57:45Z",
+      "branch": "main",
+      "message": "グループ招待のクリック処理を一覧に集約し、DM入力プレビューの走査を先頭240文字に限定",
+      "dist": "dist/fc3c8c0a6fe39f48"
+    },
+    {
       "commit": "5e9b209d6d9480fc390d723faff92274706afff7",
       "short": "5e9b209",
       "date": "2026-12-31T16:26:48Z",
@@ -391,14 +399,6 @@
       "branch": "main",
       "message": "リクエスト画面のタブ・フィルター切替で画面全体を消さず一覧だけ差し替え、チップの折り返しと一覧の戻るボタンを解消する",
       "dist": "dist/2c5b64c7d8a13c05"
-    },
-    {
-      "commit": "05ddc7218ef0b15b6bede3d3f49aa431032b7f89",
-      "short": "05ddc72",
-      "date": "2026-12-29T23:25:14+09:00",
-      "branch": "main",
-      "message": "ロゴを調整版v2に更新し、表示箇所ごとにclipPath IDを分離する",
-      "dist": "dist/68a0d380cc1cb3d5"
     }
   ]
 }
