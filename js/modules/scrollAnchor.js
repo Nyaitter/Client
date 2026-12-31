@@ -5,7 +5,7 @@ const ANCHOR_POST_SELECTOR = '.post[data-post-id]:not(.post .post)';
 let activeSession = null;
 
 export function getActiveScreenRoot() {
-    return document.querySelector('.screen:not(.hidden)') || document;
+    return document.querySelector('.screen:not(.hidden):not([inert])') || document;
 }
 
 // transform の影響を受けない文書内の位置。画面の入場アニメーション中でも

@@ -85,7 +85,7 @@ export function scrollActiveScreenToTop() {
         window.scrollTo({ top: 0, behavior: 'smooth' });
         return;
     }
-    const screen = document.querySelector('.screen:not(.hidden)');
+    const screen = document.querySelector('.screen:not(.hidden):not([inert])');
     let scroller = null;
     if (screen) {
         for (const element of screen.querySelectorAll('*')) {
@@ -378,7 +378,7 @@ export function claimInitialScrollPosition(routeKey = getScrollRouteKey()) {
     claimedInitialScroll = { routeKey, at: Date.now() };
 }
 
-export function restoreScrollPosition(targetRouteKey = null) {
+export function restoreScrollPosition(targetRouteKey = null, onSettled = null) {
     const routeKey = targetRouteKey || getScrollRouteKey();
     activeScrollRouteKey = routeKey;
     activeScrollHash = window.location.hash;
@@ -395,6 +395,7 @@ export function restoreScrollPosition(targetRouteKey = null) {
                 pendingScrollSaveTimer = null;
             }
             stopScrollAnchorSession();
+            onSettled?.();
             return;
         }
     }
@@ -420,6 +421,7 @@ export function restoreScrollPosition(targetRouteKey = null) {
         }
         scrollRestoreInProgress = false;
         window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+        onSettled?.();
         return;
     }
 
@@ -468,6 +470,7 @@ export function restoreScrollPosition(targetRouteKey = null) {
     const finishPolling = () => {
         removeInterruptListeners();
         if (version !== scrollRestoreVersion || activeScrollRouteKey !== routeKey) return;
+        onSettled?.();
         if (userInterrupted) {
             releaseRestore();
             return;

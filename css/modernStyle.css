@@ -279,6 +279,36 @@ html:root body.modern-peer-pending .screen:is(
     to { transform: translateY(var(--modern-peer-exit, -100%)); }
 }
 
+html:root .screen[data-detail-layer] { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+    html:root :is(#main-screen, #post-detail-screen) {
+        transition-duration: 0s;
+    }
+}
+/* The detail surface moves over a stationary timeline in both directions. */
+[data-detail-layer="underlay-fixed"], [data-detail-layer="detail-fixed"] {
+    position: fixed;
+    top: var(--detail-scene-top);
+    left: var(--detail-scene-left);
+    width: var(--detail-scene-width);
+    pointer-events: none;
+}
+[data-detail-layer="underlay-fixed"] { z-index: 0; }
+[data-detail-layer="underlay-pending"] { visibility: hidden; }
+[data-detail-layer="detail-flow"] { position: relative; }
+[data-detail-layer="detail-flow"], [data-detail-layer="detail-fixed"] {
+    z-index: 1;
+    min-height: calc(100dvh - var(--page-header-height, 49.6px));
+    background-color: var(--nui-bg);
+    transform-origin: var(--detail-scene-origin, center);
+    transform: var(--detail-scene-scale, none);
+    opacity: var(--detail-scene-opacity, 1);
+}
+#main-screen[data-detail-layer="underlay-fixed"] > .timeline-tabs-sticky-container {
+    position: relative;
+    top: var(--detail-scene-tabs, 0px);
+}
+
 /* 詳細から戻るときは、詳細の画面が元のポストの枠へ縮む。出る画面は
    入る画面の上に重ね、縮むあいだは画面の外へはみ出さない。 */
 html:root body.modern-zoom-leaving #content-area {

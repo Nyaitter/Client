@@ -310,6 +310,9 @@ function insertRenderedPosts(trigger, posts, state) {
     finalizePostSizes(posts.filter(Boolean));
 }
 
+// A retained timeline may rebind its observer without rebuilding the rows or
+// losing their measured intrinsic heights. Only reuse fully committed pages.
+const retainedPages = new WeakMap();
 export async function loadPostsWithPagination(container, type, options = {}) {
     options = bindPaginationOptionsToRoute(options);
     if (!container.isConnected || !options.isCurrent()) return;
@@ -325,20 +328,27 @@ export async function loadPostsWithPagination(container, type, options = {}) {
     // 設定の読み込み中に別の一覧へ移った場合も、新しい一覧を上書きしない。
     await globalThis.NyaitterClientConfig?.ready;
     if (getCurrentPagination() !== pagination || !container.isConnected || !options.isCurrent()) return;
+    const previous = retainedPages.get(container);
+    const resume = options.resumeRows && previous && previous.ids === container._renderedPostIds
+        && previous.cache === options.pageCache && previous.first?.parentNode === container
+        && previous.pages.every((page, i) => page === options.pageCache.pages.get(i));
+    retainedPages.delete(container);
     const { trigger, isActive, loadMore, showLoadError, disconnect } =
         createPaginationControls(container, pagination, loadPage);
     const postPageCache = (!options.scopedQuery && options.pageCache) || { pages: new Map() };
     // 広告の読み込みはポスト取得と並行し、差し込む時点で待つ。
-    const advertisingStatePromise = loadAdvertisingState();
+    const advertisingStatePromise = resume ? previous.advertising : loadAdvertisingState();
     // 同じコンテナ要素で再入される（タイムラインのタブ切替・プロフィールのタブ切替・forceRefresh）ため、
     // 描画済みIDはここで必ずリセットする。残すと既出IDが無言に落ち続けて投稿が消える。
-    container._renderedPostIds = new Set();
+    if (!resume) container._renderedPostIds = new Set();
     container.classList.add('post-list');
-    let nextCursor = null;
+    let nextCursor = resume ? previous.nextCursor : null;
+    const committed = resume ? [...previous.pages] : [];
 
     async function loadPage(cachedOnly) {
         let fetching = false;
         try {
+            retainedPages.delete(container);
             const pageNumber = pagination.page;
             let optimizedPage = postPageCache.pages.get(pageNumber);
             if (!optimizedPage && cachedOnly) return false;
@@ -452,6 +462,14 @@ export async function loadPostsWithPagination(container, type, options = {}) {
                     ? t('pagination.all_posts_loaded')
                     : t(options.scopedQuery ? 'pagination.empty_search' : emptyMessages[key]);
             }
+            if (options.rememberRows && optimizedPage) {
+                committed[pageNumber] = optimizedPage;
+                retainedPages.set(container, {
+                    cache: postPageCache, pages: committed, ids: container._renderedPostIds,
+                    first: container.querySelector(':scope > .post'), advertising: advertisingStatePromise,
+                    nextCursor, hasMore: pagination.hasMore, tailLabel: trigger.textContent,
+                });
+            }
             return true;
         } catch (error) {
             if (!isActive()) return false;
@@ -478,6 +496,13 @@ export async function loadPostsWithPagination(container, type, options = {}) {
         }
     }
 
+    if (resume) {
+        pagination.page = committed.length;
+        pagination.hasMore = previous.hasMore;
+        if (!previous.hasMore) { trigger.textContent = previous.tailLabel; disconnect(); }
+        retainedPages.set(container, previous);
+        return { loadMore, isActive, disconnect };
+    }
     const loadedFirstPage = await loadMore({ cachedOnly: Boolean(options.cachedOnly) });
 
     // スクロール位置が保存されており、かつキャッシュが存在する場合、

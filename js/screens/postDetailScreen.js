@@ -34,6 +34,7 @@ import {
     clearSavedScrollPosition,
     isHistoryTraversalNavigation,
 } from '../modules/scroll.js';
+import { getLayoutTop } from '../modules/scrollAnchor.js';
 import { createViewportObserver } from '../utils/viewport.js';
 import { positionElementRelativeToAnchor } from '../utils/anchorPosition.js';
 import { setUserAvatarSource } from '../utils/userAvatar.js';
@@ -75,7 +76,7 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
     // 詳細から詳細への遷移では、注目ポストを出すまで前画面をそのまま見せる。
     const keepPreviousDetail = document.body.dataset.activeScreen === 'post-detail-screen'
         && Boolean(contentDiv.querySelector('.post-detail-main'));
-    showScreenCompat('post-detail-screen', showScreenFn);
+    const context = showScreenCompat('post-detail-screen', showScreenFn);
 
     const generation = ++detailGeneration;
     const isCurrent = () => generation === detailGeneration
@@ -97,6 +98,7 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             const spinner = document.createElement('div');
             spinner.className = 'spinner';
             contentDiv.appendChild(spinner);
+            context?.present?.();
         }, 300);
     }
     const clearSpinnerTimer = () => {
@@ -124,8 +126,7 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
     };
     const scrollMainPostToTop = (mainPostEl) => {
         if (!mainPostEl || hasSavedScroll) return;
-        const rect = mainPostEl.getBoundingClientRect();
-        scrollWindowTo(Math.max(0, window.scrollY + rect.top - headerOffset()));
+        scrollWindowTo(Math.max(0, getLayoutTop(mainPostEl) - headerOffset()));
         claimInitialScrollPosition(detailRouteKey);
     };
 
@@ -215,6 +216,7 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
         swapped = true;
         if (mainPostEl) finalizePostSizes(mainPostEl);
         scrollMainPostToTop(mainPostEl);
+        context?.present?.();
 
         // ── 親ポストツリーは後から差し込む ──────────────
         const renderAncestors = async (list) => {
@@ -262,12 +264,12 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             if (ancestorsContainerEl) {
                 // 親を差し込んでも注目ポストの画面位置が跳ねないよう、
                 // 増えた高さの分だけスクロールを進める。
-                const mainTopBefore = mainPostEl.getBoundingClientRect().top;
+                const mainTopBefore = getLayoutTop(mainPostEl);
                 staging.insertBefore(ancestorsContainerEl, mainPostEl);
                 finalizePostSizes(ancestorsContainerEl);
                 mainPostEl.classList.add('thread-line-up');
                 mainPostEl.querySelector(':scope > .post-main > .replying-to')?.remove();
-                const mainTopAfter = mainPostEl.getBoundingClientRect().top;
+                const mainTopAfter = getLayoutTop(mainPostEl);
                 const delta = mainTopAfter - mainTopBefore;
                 if (Math.abs(delta) > 0.5) {
                     scrollWindowTo(Math.max(0, window.scrollY + delta));
@@ -1275,6 +1277,7 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
         // 注目ポストが出た後の失敗で、表示済みの画面を消さない。
         if (!swapped) {
             contentDiv.innerHTML = `<p class="error-message nui-empty-text">${t('pagination.post_load_failed')}</p>`;
+            context?.present?.();
         }
     } finally {
         clearSpinnerTimer();

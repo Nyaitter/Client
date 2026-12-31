@@ -40,6 +40,7 @@ import {
     restoreScrollPosition,
     getScrollRouteKey,
     getSavedScrollTargetY,
+    isHistoryTraversalNavigation,
     scrollWindowTo,
     clearSavedScrollPosition,
 } from '../modules/scroll.js';
@@ -413,6 +414,8 @@ export async function switchTimelineTab(
         listId,
         mode: groupMode,
         pageCache,
+        rememberRows: true,
+        resumeRows: Boolean(keepPreviousView),
         freshRecommendation: tab === 'foryou' && forceRefresh,
         signal,
         isCurrent,
@@ -459,7 +462,7 @@ export async function switchTimelineTab(
 export async function showMainScreen(showScreenFn) {
     renderHeader();
     showScreenCompat('main-screen', showScreenFn);
-    const returningToTimeline = document.getElementById('main-screen')?.classList.contains('screen-enter-peer-push');
+    const returningToTimeline = isHistoryTraversalNavigation() || document.getElementById('main-screen')?.classList.contains('screen-enter-peer-push');
 
     const screenSignal = getActiveScreenContext()?.signal;
 

@@ -198,6 +198,7 @@ for (const width of [390, 1440]) {
         await post.waitFor();
 
         const tapAbove = async button => {
+            await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
             const bounds = await button.boundingBox();
             const point = { x: bounds.x + bounds.width / 2, y: bounds.y - 6 };
             assert.ok(await button.evaluate((node, { x, y }) => node.contains(document.elementFromPoint(x, y)), point));
@@ -387,6 +388,7 @@ test('More contains Lists and Analytics with distinct icons, and Lists supports 
     await page.waitForURL('**/#lists/added/manage');
     await checkBackHeader();
     const nameInput = screen.locator('.lists-name-editor input');
+    await nameInput.waitFor();
     assert.equal(await screen.locator('.post').count(), 0);
     assert.equal(await nameInput.inputValue(), 'Weekend');
     const privacy = screen.getByRole('switch', { name: 'Private' });

@@ -5,6 +5,8 @@
  * cancel requests and unsubscribe listeners consistently.
  */
 
+import { interruptDetailHandoff, prepareDetailHandoff } from './modules/detailHandoff.js';
+
 let activeScreenId = null;
 let activeContext = null;
 
@@ -231,7 +233,7 @@ function computeDockSpaceNeeds() {
             area.getBoundingClientRect().bottom + appliedPad > dockTop + 1;
     }
     if (!needs) {
-        const screen = area.querySelector('.screen:not(.hidden)');
+        const screen = area.querySelector('.screen:not(.hidden):not([inert])');
         if (screen) {
             // 画面の中でスクロールする要素も見る。DM の一覧のように、
             // 中でスクロールする画面ではそちらがドックに隠れる。
@@ -383,6 +385,7 @@ export function playScreenZoom(screenId, originRect = null) {
 // 種類はルーターが決めて渡す。
 export function activateScreen(screenId, { restart = false, transition = 'peer' } = {}) {
     const changed = restart || activeScreenId !== screenId;
+    const interrupted = changed ? interruptDetailHandoff() : null;
     const outgoing =
         changed && activeScreenId ? document.getElementById(activeScreenId) : null;
     // 入る画面は描画前で高さ 0 のことがある。ズームの基準は、出る画面の枠を
@@ -457,6 +460,28 @@ export function activateScreen(screenId, { restart = false, transition = 'peer' 
     // 潜り込みで画面を進めるたびに、その段へ入る起点を積む。
     if (changed && kind === 'zoom') {
         zoomOriginStack.push(zoomOrigin ? { ...zoomOrigin } : null);
+    }
+
+    const openingDetail = kind === 'zoom' && outgoing?.id === 'main-screen' && incoming?.id === 'post-detail-screen';
+    const closingDetail = kind === 'zoom-out' && outgoing?.id === 'post-detail-screen' && incoming?.id === 'main-screen';
+    if (changed && (openingDetail || closingDetail)) {
+        ++enterGeneration;
+        const tabsTop = openingDetail ? outgoing.querySelector('.timeline-tabs-sticky-container')?.getBoundingClientRect().top : null;
+        for (const screen of document.querySelectorAll('.screen')) {
+            screen.classList.toggle('hidden', screen !== incoming && screen !== outgoing);
+            screen.classList.remove(...SCREEN_ENTER_CLASSES);
+        }
+        document.body.dataset.activeScreen = screenId;
+        activeContext.present = prepareDetailHandoff({
+            from: outgoing, to: incoming, rect: outgoingRect, tabsTop, origin: zoomOrigin,
+            opening: openingDetail, interrupted, reduced: prefersReducedMotion(),
+        });
+        if (closingDetail) {
+            zoomOriginStack.pop();
+            zoomOrigin = zoomOriginStack.at(-1) || null;
+        }
+        scheduleDockSpaceSync();
+        return activeContext;
     }
 
     document.querySelectorAll('.screen').forEach((screen) => {
