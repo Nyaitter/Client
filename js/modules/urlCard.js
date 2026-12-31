@@ -130,15 +130,8 @@ function scanUrlCardOccurrences(content, maskCode) {
         if (before === '<' && after === '>') continue;
 
         const safeUrl = getSafeHttpUrl(candidate);
-        if (!safeUrl) continue;
-        try {
-            const parsed = new URL(safeUrl);
-            if (parsed.protocol === 'https:' && !parsed.username && !parsed.password) {
-                targets.push({ url: parsed.href, start: match.index, end: match.index + candidate.length });
-            }
-        } catch (_) {
-            // 次の候補を検査する。
-        }
+        if (!safeUrl.startsWith('https://')) continue;
+        targets.push({ url: safeUrl, start: match.index, end: match.index + candidate.length });
     }
     return targets;
 }

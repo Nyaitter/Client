@@ -33,3 +33,54 @@ for (const mobile of [true,false]) {
         assert.deepEqual(c.errors,[]);
     });
 }
+
+test('URL card discovery parses each candidate once and keeps canonical URLs and body offsets', async t => {
+    const client = await openClient();
+    t.after(client.close);
+    const result = await client.page.evaluate(async () => {
+        const { getUrlCardOccurrences, getUrlCardTargets } = await import('/js/modules/urlCard.js');
+        const first = 'https://EXAMPLE.com:443/old/../article?x=1&amp;y=2';
+        const second = 'https://EXAMPLE.org';
+        const content = [
+            '`https://example.com/inline-code`',
+            '```\nhttps://example.com/fenced-code\n```',
+            '<https://example.com/no-preview>',
+            'https://viewer:secret@example.com/private',
+            'https://example.com/encoded%0Acontrol',
+            first,
+            second,
+            first,
+        ].join('\n');
+
+        const NativeURL = globalThis.URL;
+        let parses = 0;
+        globalThis.URL = new Proxy(NativeURL, {
+            construct(target, args, newTarget) {
+                parses += 1;
+                return Reflect.construct(target, args, newTarget);
+            },
+        });
+        try {
+            const occurrences = getUrlCardOccurrences(content).map(({ url, start, end }) => ({
+                url, start, end, source: content.slice(start, end),
+            }));
+            const occurrenceParses = parses;
+            parses = 0;
+            const targets = getUrlCardTargets(content);
+            return { occurrences, occurrenceParses, targets, targetParses: parses };
+        } finally {
+            globalThis.URL = NativeURL;
+        }
+    });
+
+    assert.deepEqual(result.occurrences, [
+        { url: 'https://example.com/article?x=1&y=2', start: 187, end: 237, source: 'https://EXAMPLE.com:443/old/../article?x=1&amp;y=2' },
+        { url: 'https://example.org/', start: 238, end: 257, source: 'https://EXAMPLE.org' },
+        { url: 'https://example.com/article?x=1&y=2', start: 258, end: 308, source: 'https://EXAMPLE.com:443/old/../article?x=1&amp;y=2' },
+    ]);
+    assert.deepEqual(result.targets, result.occurrences.map(({ url }) => url));
+    // The encoded control character is rejected before parsing.
+    assert.equal(result.occurrenceParses, 4);
+    assert.equal(result.targetParses, 4);
+    assert.deepEqual(client.errors, []);
+});

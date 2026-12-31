@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import {
     URL_ATTACH_MODE,
     getUrlAttachments,
+    postTextWithoutUrlAttachments,
     serializePostUrlAttachments,
     urlAttachmentSource,
 } from '../js/utils/urlAttachment.js';
@@ -23,4 +24,17 @@ test('encoded URL cards are recognized outside fenced code', () => {
     const fenced = '```\n' + card + '\n```';
     assert.deepEqual(getUrlAttachments(fenced), []);
     assert.equal(serializePostUrlAttachments(fenced), fenced);
+});
+
+test('カードの行だけを取り除き、空行、改行コード、コードブロックを保つ', () => {
+    const card = urlAttachmentSource('https://example.com/');
+    const text = postTextWithoutUrlAttachments;
+    assert.equal(text(URL_ATTACH_MODE + '本文'), '本文');
+    assert.equal(text(card + '\n' + card), '');
+    assert.equal(text('前\n\n' + card + '\n' + card + '\n後\n'), '前\n\n後\n');
+    assert.equal(text('前\n' + card + '\n' + card), '前');
+    assert.equal(text('前\r\n' + card + '\r\n後'), '前\r\n後');
+    const code = '```\n' + card + '\n```';
+    assert.equal(text(code + '\n' + card), code);
+    assert.equal(text(null), '');
 });

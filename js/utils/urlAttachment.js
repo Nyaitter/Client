@@ -53,14 +53,18 @@ export function createUrlCardSkeletonElement() {
 
 export function postTextWithoutUrlAttachments(value) {
     const { content } = splitUrlAttachmentMode(String(value ?? ''));
-    const starts = new Set(getUrlAttachments(content).map(card => card.start));
-    if (!starts.size) return content;
+    const cards = getUrlAttachments(content);
+    if (!cards.length) return content;
+    let result = '';
     let offset = 0;
-    return content.split('\n').filter(line => {
-        const keep = !starts.has(offset);
-        offset += line.length + 1;
-        return keep;
-    }).join('\n');
+    for (const { start, end } of cards) {
+        if (start > 0 && content[start - 1] !== '\n') continue;
+        result += content.slice(offset, start);
+        const newline = content.indexOf('\n', end);
+        if (newline === -1) return result.slice(0, -1);
+        offset = newline + 1;
+    }
+    return result + content.slice(offset);
 }
 
 export function serializePostUrlAttachments(content, explicit = false) {
