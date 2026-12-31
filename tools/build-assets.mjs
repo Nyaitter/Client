@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, readdirSync, s
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import bundles, { compatibilityStylesheets } from './stylesheetBundles.mjs';
-import { CLIENT_VERSIONS_PATH, retainedBuilds, shellAssetPriority, writeClientVersions } from './clientVersions.mjs';
+import { retainedBuilds, retainedGitBuilds, shellAssetPriority } from './buildRetention.mjs';
 
 process.chdir(fileURLToPath(new URL('../', import.meta.url)));
 const index = readFileSync('index.html', 'utf8');
@@ -128,10 +128,7 @@ try {
         .filter(file => /^[a-f0-9]{16}$/.test(file) && `dist/${file}` !== directory)
         .map(file => `dist/${file}`)
         .sort((a, b) => statSync(`${b}/startup.js`).mtimeMs - statSync(`${a}/startup.js`).mtimeMs);
-    const published = existsSync(CLIENT_VERSIONS_PATH)
-        ? JSON.parse(readFileSync(CLIENT_VERSIONS_PATH, 'utf8')).versions : [];
-    const keptBuilds = retainedBuilds(directory, previousBuilds,
-        index, published, RETAIN_PREVIOUS_BUILDS);
+    const keptBuilds = retainedBuilds(directory, previousBuilds, index, RETAIN_PREVIOUS_BUILDS, retainedGitBuilds(process.cwd()));
     for (const file of readdirSync('dist')) {
         const path = `dist/${file}`;
         if (/^[a-f0-9]{16}$/.test(file) && !keptBuilds.has(path)) {
@@ -172,5 +169,4 @@ for (const list of cssByBundle.values()) {
     list.sort((a, b) => prioritizePreviousAsset(`css/${a}`, `css/${b}`) || statSync(`css/${b}`).mtimeMs - statSync(`css/${a}`).mtimeMs);
     for (const file of list.slice(RETAIN_PREVIOUS_BUILDS)) unlinkSync(`css/${file}`);
 }
-writeClientVersions(process.cwd());
 console.table(sizes);

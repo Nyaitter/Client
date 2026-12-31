@@ -2481,5 +2481,8 @@
   "settings.group.resources.title": "리소스·크레딧",
   "settings.group.resources.description": "크레딧과 Nyaitter 리소스 링크",
   "settings.category.manage.title": "연동·개발·앱 정보",
-  "settings.category.manage.description": "연동 앱, API 키, 클라이언트 버전, 리소스 설정"
+  "settings.category.manage.description": "연동 앱, API 키, 클라이언트 버전, 리소스 설정",
+  "settings.client.tab.beta": "beta",
+  "settings.client.tab.dev": "dev",
+  "settings.client.branch_empty": "이 브랜치에 표시할 수 있는 버전이 없습니다."
 }

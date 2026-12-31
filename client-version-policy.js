@@ -1,10 +1,112 @@
 const ALWAYS_LATEST_KEY = 'nyaitter-always-latest';
+const ALWAYS_LATEST_BRANCH_KEY = 'nyaitter-always-latest-branch';
 const CURRENT_VERSION_KEY = 'nyaitter-current-version';
 const VERSION_RECORD_CACHE = 'nyaitter-version-record';
 const VERSION_RECORD_KEY = 'https://version.record/selected';
+const CLIENT_CDN_BASE = 'https://cdn.nyaitter.jp';
 const COMMIT = /^[0-9a-f]{40}$/;
 const DIST = /^dist\/[0-9a-f]{16}$/;
+const GIT_API = 'https://api.github.com/repos';
+const HISTORY_TTL = 60_000;
+const HISTORY_LIMIT = 50;
+export const VERSION_BRANCHES = Object.freeze(['main', 'beta', 'dev']);
 const state = globalThis[Symbol.for('nyaitter.client-version-policy')] ||= { checkInFlight: null, initialized: false, reloading: false, lastCheck: 0 };
+
+const histories = state.histories ||= new Map();
+const snapshots = state.snapshots ||= new Map();
+
+export function getClientSource() {
+    const source = String(globalThis.NyaitterClientConfig?.clientNap || '').trim();
+    return /^[a-z0-9_.-]+\/[a-z0-9_.-]+$/i.test(source) ? source.toLowerCase() : '';
+}
+
+export function normalizeGitHistory(data, branch) {
+    if (!Array.isArray(data)) throw new Error('Invalid Git history');
+    const seen = new Set();
+    return data.flatMap(item => {
+        const commit = item?.sha;
+        const date = item?.commit?.committer?.date;
+        const message = item?.commit?.message;
+        if (!COMMIT.test(commit || '') || !Number.isFinite(Date.parse(date)) ||
+            typeof message !== 'string' || seen.has(commit)) return [];
+        seen.add(commit);
+        return [{ commit, short: commit.slice(0, 7), date, branch, message: message.split('\n')[0] }];
+    });
+}
+
+export async function fetchGitVersions(branch, { fresh = false } = {}) {
+    await globalThis.NyaitterClientConfig?.ready;
+    const source = getClientSource();
+    if (!source || !VERSION_BRANCHES.includes(branch)) throw new Error('Invalid Git source');
+    const key = source + ':' + branch;
+    const cached = histories.get(key);
+    if (cached?.promise) return cached.promise;
+    if (!fresh && cached?.entries && Date.now() - cached.at < HISTORY_TTL) return cached.entries;
+    const task = (async () => {
+        const url = new URL(GIT_API + '/' + source + '/commits');
+        url.searchParams.set('sha', branch);
+        url.searchParams.set('per_page', String(HISTORY_LIMIT));
+        const resp = await fetch(url, { cache: fresh ? 'no-store' : 'no-cache', credentials: 'omit', signal: AbortSignal.timeout(12_000) });
+        if (resp.status === 404 || resp.status === 409 || resp.status === 422) {
+            // A missing branch is empty, not an error on an unrelated branch.
+            const check = await fetch(GIT_API + '/' + source + '/branches/' + encodeURIComponent(branch),
+                { credentials: 'omit', cache: 'no-cache', signal: AbortSignal.timeout(10_000) });
+            if (check.status === 404) return [];
+        }
+        if (!resp.ok) throw new Error('Git history HTTP ' + resp.status);
+        const rows = normalizeGitHistory(await resp.json(), branch);
+        return rows;
+    })();
+    histories.set(key, { ...cached, promise: task });
+    try {
+        const entries = await task;
+        histories.set(key, { entries, at: Date.now() });
+        return entries;
+    } catch (error) {
+        histories.delete(key);
+        throw error;
+    }
+}
+
+export async function resolveGitVersion(entry) {
+    if (!COMMIT.test(entry?.commit || '')) throw new Error('Invalid version');
+    await globalThis.NyaitterClientConfig?.ready;
+    const source = getClientSource();
+    if (!source) throw new Error('Invalid Git source');
+    const key = source + ':' + entry.commit;
+    if (snapshots.has(key)) return { ...entry, dist: await snapshots.get(key) };
+    const task = (async () => {
+        const prefix = CLIENT_CDN_BASE + '/' + source + '/' + entry.commit + '/';
+        const options = { credentials: 'omit', signal: AbortSignal.timeout(10_000) };
+        const [index, config] = await Promise.all([fetch(prefix + 'index.html', options), fetch(prefix + 'manifest.json', options)]);
+        if (!index.ok || !config.ok) throw new Error('Version unavailable');
+        const dist = (await index.text()).match(/id="boot-module"\s+src="\.\/(dist\/[0-9a-f]{16})\/startup\.js"/)?.[1];
+        const manifest = await config.json();
+        if (!DIST.test(dist || '') || String(manifest.client_nap || '').toLowerCase() !== source)
+            throw new Error('Incompatible version source');
+        const currentApi = globalThis.NyaitterClientConfig?.apiEndpoint;
+        if (currentApi && new URL(manifest.api_url, document.baseURI).href.replace(/\/$/, '') !==
+            new URL(currentApi, document.baseURI).href.replace(/\/$/, ''))
+            throw new Error('Incompatible version endpoint');
+        return dist;
+    })();
+    snapshots.set(key, task);
+    try { return { ...entry, dist: await task }; }
+    catch (error) { snapshots.delete(key); throw error; }
+}
+
+function normalizeVersionBranch(branch) {
+    return VERSION_BRANCHES.includes(branch) ? branch : 'main';
+}
+
+export function readAlwaysLatestBranch() {
+    try { return normalizeVersionBranch(localStorage.getItem(ALWAYS_LATEST_BRANCH_KEY) || 'main'); }
+    catch { return 'main'; }
+}
+
+export function writeAlwaysLatestBranch(branch) {
+    localStorage.setItem(ALWAYS_LATEST_BRANCH_KEY, normalizeVersionBranch(branch));
+}
 
 export function readAlwaysLatest() {
     try { return localStorage.getItem(ALWAYS_LATEST_KEY) !== '0'; }
@@ -44,8 +146,24 @@ export async function clearSelectedVersion() {
     localStorage.removeItem(CURRENT_VERSION_KEY);
 }
 
+export function entryBranches(entry) {
+    const branches = [];
+    const add = (branch) => {
+        if (typeof branch === 'string' && branch && !branches.includes(branch)) branches.push(branch);
+    };
+    if (Array.isArray(entry?.branches)) entry.branches.forEach(add);
+    add(entry?.branch);
+    return branches;
+}
+
+export function latestForBranch(entries, branch) {
+    const name = normalizeVersionBranch(branch);
+    return (Array.isArray(entries) ? entries : []).find(entry =>
+        entryBranches(entry).includes(name) && COMMIT.test(entry.commit));
+}
+
 export function latestMain(entries) {
-    return entries.find(entry => entry?.branch === 'main' && COMMIT.test(entry.commit) && DIST.test(entry.dist));
+    return latestForBranch(entries, 'main');
 }
 
 const protectedRoute = hash => /login|oauth|call|stage/i.test(hash)
@@ -85,39 +203,50 @@ function safeToReload() {
 
 export async function checkForLatest(entries, { explicit = false } = {}) {
     if (state.reloading || !readAlwaysLatest() || navigator.onLine === false || !runningDist()) return false;
-    if (state.checkInFlight) return state.checkInFlight;
+    if (state.checkInFlight) {
+        if (!explicit) return state.checkInFlight;
+        await state.checkInFlight;
+        if (state.reloading) return true;
+        return checkForLatest(entries, {explicit});
+    }
     const operation = (async () => {
         try {
-            if (!entries) {
+            const branch = readAlwaysLatestBranch();
+            if (!entries || !entries.some(entry => entryBranches(entry).includes(branch))) {
                 if (!explicit && Date.now() - state.lastCheck < 60000) return false;
                 state.lastCheck = Date.now();
-                const response = await fetch(new URL('client-versions.json', document.baseURI), {
-                    cache:'no-store', signal:AbortSignal.timeout(10000),
-                });
-                if (!response.ok) return false;
-                entries = (await response.json()).versions;
+                entries = await fetchGitVersions(branch, { fresh: explicit });
             }
-            const latest = latestMain(Array.isArray(entries) ? entries : []);
-            if (!latest || !readAlwaysLatest()) return false;
+            const candidate = latestForBranch(entries, branch);
+            if (!candidate || !readAlwaysLatest()) return false;
+            const latest = await resolveGitVersion(candidate);
             const selected = await readVersionRecord();
             // 確認中に手動選択した場合も変更しない。
-            if (!readAlwaysLatest()) return false;
+            if (!readAlwaysLatest() || readAlwaysLatestBranch() !== branch) return false;
             if (selected && !COMMIT.test(selected)) return false;
-            if (latest.dist === runningDist()) {
-                if (selected) await clearSelectedVersion();
+            if (latest.dist === runningDist() && (branch === 'main' || selected === latest.commit)) {
+                if (branch === 'main' && selected) await clearSelectedVersion();
                 return false;
             }
             if (!safeToReload()) return false;
             // 配信元の実際のHTMLが一覧の版と一致してから切り替える。
-            const response = await fetch(new URL('index.html?nyaitter_latest_probe=1', document.baseURI), {
-                cache:'no-store', signal:AbortSignal.timeout(10000),
-            });
-            if (!response.ok || !(await response.text()).includes(latest.dist + '/startup.js')) return false;
-            if (!readAlwaysLatest() || !safeToReload()) return false;
+            if (branch === 'main') {
+                const response = await fetch(new URL('index.html?nyaitter_latest_probe=1', document.baseURI), {
+                    cache:'no-store', signal:AbortSignal.timeout(10000),
+                });
+                if (!response.ok || !(await response.text()).includes(latest.dist + '/startup.js')) return false;
+            }
+            if (!readAlwaysLatest() || readAlwaysLatestBranch() !== branch || !safeToReload()) return false;
             const attempt = JSON.parse(sessionStorage.getItem('nyaitter-auto-update-attempt') || 'null');
-            if (attempt?.dist === latest.dist && Date.now() - attempt.at < 60000) return false;
-            sessionStorage.setItem('nyaitter-auto-update-attempt', JSON.stringify({dist:latest.dist,at:Date.now()}));
-            if (selected) await clearSelectedVersion();
+            if (attempt?.commit === latest.commit && Date.now() - attempt.at < 60000) return false;
+            sessionStorage.setItem('nyaitter-auto-update-attempt', JSON.stringify({commit:latest.commit,dist:latest.dist,at:Date.now()}));
+            if (branch === 'main') {
+                if (selected) await clearSelectedVersion();
+            } else {
+                await selectManualVersion(latest.commit);
+                writeAlwaysLatest(true);
+                writeAlwaysLatestBranch(branch);
+            }
             state.reloading = true;
             location.reload();
             return true;

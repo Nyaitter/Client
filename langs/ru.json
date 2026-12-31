@@ -2481,5 +2481,8 @@
   "settings.group.resources.title": "Ресурсы и кредиты",
   "settings.group.resources.description": "Кредиты и ссылки на ресурсы Nyaitter",
   "settings.category.manage.title": "Интеграции, разработка и сведения о приложении",
-  "settings.category.manage.description": "Подключённые приложения, ключи API, версии клиента и ресурсы"
+  "settings.category.manage.description": "Подключённые приложения, ключи API, версии клиента и ресурсы",
+  "settings.client.tab.beta": "beta",
+  "settings.client.tab.dev": "dev",
+  "settings.client.branch_empty": "В этой ветке нет версий для отображения."
 }

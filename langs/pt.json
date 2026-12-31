@@ -2481,5 +2481,8 @@
   "settings.group.resources.title": "Recursos e créditos",
   "settings.group.resources.description": "Créditos e links para os recursos do Nyaitter",
   "settings.category.manage.title": "Integrações, desenvolvimento e informações do app",
-  "settings.category.manage.description": "Apps conectados, chaves de API, versões do cliente e recursos"
+  "settings.category.manage.description": "Apps conectados, chaves de API, versões do cliente e recursos",
+  "settings.client.tab.beta": "beta",
+  "settings.client.tab.dev": "dev",
+  "settings.client.branch_empty": "Não há versões para mostrar nesta ramificação."
 }

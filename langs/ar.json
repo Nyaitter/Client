@@ -2481,5 +2481,8 @@
   "settings.group.resources.title": "الموارد والأرصدة",
   "settings.group.resources.description": "الأرصدة وروابط موارد Nyaitter",
   "settings.category.manage.title": "التكامل والتطوير ومعلومات التطبيق",
-  "settings.category.manage.description": "التطبيقات المتصلة ومفاتيح API وإصدارات العميل والموارد"
+  "settings.category.manage.description": "التطبيقات المتصلة ومفاتيح API وإصدارات العميل والموارد",
+  "settings.client.tab.beta": "beta",
+  "settings.client.tab.dev": "dev",
+  "settings.client.branch_empty": "لا توجد إصدارات قابلة للعرض في هذا الفرع."
 }

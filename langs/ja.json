@@ -2481,5 +2481,8 @@
   "settings.group.resources.title": "リソース・クレジット",
   "settings.group.resources.description": "クレジットとNyaitterのリソースへのリンク",
   "settings.category.manage.title": "連携・開発・アプリ情報",
-  "settings.category.manage.description": "連携アプリ、APIキー、クライアントの版、リソースの設定"
+  "settings.category.manage.description": "連携アプリ、APIキー、クライアントの版、リソースの設定",
+  "settings.client.tab.beta": "beta",
+  "settings.client.tab.dev": "dev",
+  "settings.client.branch_empty": "このブランチには表示できるバージョンがありません。"
 }

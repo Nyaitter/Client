@@ -2481,5 +2481,8 @@
   "settings.group.resources.title": "Ressources et crédits",
   "settings.group.resources.description": "Crédits et liens vers les ressources de Nyaitter",
   "settings.category.manage.title": "Intégrations, développement et infos de l'app",
-  "settings.category.manage.description": "Applications connectées, clés d'API, versions du client et ressources"
+  "settings.category.manage.description": "Applications connectées, clés d'API, versions du client et ressources",
+  "settings.client.tab.beta": "beta",
+  "settings.client.tab.dev": "dev",
+  "settings.client.branch_empty": "Aucune version à afficher pour cette branche."
 }

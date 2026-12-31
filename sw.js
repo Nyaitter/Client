@@ -470,7 +470,7 @@ self.addEventListener('fetch', (event) => {
     let versionId = '';
     event.respondWith(
       (async () => {
-        if (relativePath === 'sw.js' || relativePath === 'client-versions.json') return null;
+        if (relativePath === 'sw.js') return null;
         versionId = isNavigate ? await readRecordedVersionId() : await pinnedVersionFor(event.clientId);
         return versionId ? matchVersionResponse(url, isNavigate, versionId) : null;
       })().then(async (versionResult) => {
@@ -486,10 +486,6 @@ self.addEventListener('fetch', (event) => {
             return new Response(html.replace(/<head(?:\s[^>]*)?>/i, '$&' + bridge), {headers});
           }
           return versionResult.response;
-        }
-        // 版の一覧は、切り替え中でも配信元の最新を返す。
-        if (relativePath === 'client-versions.json') {
-          return fetch(request, { cache: 'no-cache' }).catch(() => networkUnavailable());
         }
         // 記録された版があるとき、コードと設定はその版のものだけを返す。
         // 版の外のキャッシュや配信元で補うと、別版のコードが混ざる。

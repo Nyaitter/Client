@@ -2481,5 +2481,8 @@
   "settings.group.resources.title": "資源與點數",
   "settings.group.resources.description": "點數與 Nyaitter 資源連結",
   "settings.category.manage.title": "連動、開發與應用程式資訊",
-  "settings.category.manage.description": "連動應用程式、API 金鑰、用戶端版本與資源設定"
+  "settings.category.manage.description": "連動應用程式、API 金鑰、用戶端版本與資源設定",
+  "settings.client.tab.beta": "beta",
+  "settings.client.tab.dev": "dev",
+  "settings.client.branch_empty": "此分支沒有可顯示的版本。"
 }
