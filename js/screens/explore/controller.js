@@ -32,13 +32,18 @@ const EXPLORE_TABS = [
 ];
 
 function normalizeTrends(data) {
+    const explicitHashtags = Array.isArray(data?.hashtags) && data.hashtags.length ? data.hashtags : null;
+    const explicitTags = Array.isArray(data?.tags) && data.tags.length ? data.tags : null;
+    if (explicitHashtags && explicitTags) return { hashtags: explicitHashtags, tags: explicitTags };
+
+    const fallbackHashtags = explicitHashtags ? null : [];
+    const fallbackTags = explicitTags ? null : [];
     const all = Array.isArray(data?.trends) ? data.trends : (Array.isArray(data) ? data : []);
-    return {
-        hashtags: Array.isArray(data?.hashtags) && data.hashtags.length
-            ? data.hashtags : all.filter((item) => String(item.tag_name || '').startsWith('#')),
-        tags: Array.isArray(data?.tags) && data.tags.length
-            ? data.tags : all.filter((item) => !String(item.tag_name || '').startsWith('#')),
-    };
+    all.forEach((item) => {
+        const list = String(item.tag_name || '').startsWith('#') ? fallbackHashtags : fallbackTags;
+        list?.push(item);
+    });
+    return { hashtags: explicitHashtags ?? fallbackHashtags, tags: explicitTags ?? fallbackTags };
 }
 
 export async function mountExploreScreen(showScreenFn) {

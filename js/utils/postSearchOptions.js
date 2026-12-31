@@ -43,3 +43,24 @@ export function parseSearchHash(hash) {
     });
     return { query: decodeURIComponent(path.slice(0, split)), ...filters };
 }
+
+export function removePostOnlyFilters(query) {
+    if (!/has:/i.test(query)) return query;
+    const branches = [];
+    let words = [];
+    let removed = false;
+    const tokens = String(query).match(/(?:-?\w+:)?"(?:\\.|[^"\\])*"|\S+/g) || [];
+    for (const token of tokens) {
+        if (token === 'OR') {
+            if (words.length) branches.push(words.join(' '));
+            words = [];
+        } else if (/^-?has:(?:"(?:media|links?)"|media|links?)$/i.test(token)) {
+            removed = true;
+        } else {
+            words.push(token);
+        }
+    }
+    if (!removed) return query;
+    if (words.length) branches.push(words.join(' '));
+    return branches.join(' OR ');
+}

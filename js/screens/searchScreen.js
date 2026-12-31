@@ -1,5 +1,5 @@
 
-import { postSearchParams, searchHash, takePostSearchFocus } from '../utils/postSearchOptions.js';
+import { postSearchParams, removePostOnlyFilters, searchHash, takePostSearchFocus } from '../utils/postSearchOptions.js';
 import { t } from '../modules/i18n.js';
 
 import { DOM } from '../dom.js';
@@ -372,35 +372,6 @@ export function buildAdvancedSearch(values) {
     // 複数の投稿者は OR でつなぎ、他の条件は各枝へ配る。
     const shared = parts.filter(Boolean).join(' ');
     return included.map(value => `${shared}${shared ? ' ' : ''}from:${token(value)}`).join(' OR ');
-}
-
-const postOnlyFilters = ['media', 'links'];
-
-function splitSearchBranches(query) {
-    const branches = [[]];
-    const tokens = String(query).match(/(?:-?\w+:)?"(?:\\.|[^"\\])*"|\S+/g) || [];
-    for (const token of tokens) {
-        if (token === 'OR') branches.push([]);
-        else branches.at(-1).push(token);
-    }
-    return branches.filter(branch => branch.length);
-}
-
-function matchPostFilter(token, kind) {
-    const filter = /^(-?)has:(?:"(media|links?)"|(media|links?))$/i.exec(token);
-    if (!filter) return null;
-    const type = (filter[2] || filter[3]).toLowerCase();
-    return (type === 'link' ? 'links' : type) === kind ? (filter[1] ? 'exclude' : 'include') : null;
-}
-
-function removePostOnlyFilters(query) {
-    let removed = false;
-    const branches = splitSearchBranches(query).map(branch => branch.filter(token => {
-        if (!postOnlyFilters.some(kind => matchPostFilter(token, kind))) return true;
-        removed = true;
-        return false;
-    }).join(' '));
-    return removed ? branches.filter(Boolean).join(' OR ') : query;
 }
 
 const ADVANCED_ORDER_OPTIONS = [
