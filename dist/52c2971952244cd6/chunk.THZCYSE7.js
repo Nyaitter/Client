@@ -1,0 +1,2 @@
+function u(t,n,e){if(!(Number(t)>0)||!Number.isFinite(Number(t)))return null;let i=[n,e].map(r=>Number(r??0));return i.some(r=>!Number.isFinite(r)||r<0)?null:(i[0]+i[1])*50/Number(t)}var m=new Map;function o(t,n){if(!Number.isFinite(t)||t<0)return"\u2014";let e=n==="emoji"?"ja":n;return m.has(e)||m.set(e,new Intl.NumberFormat(e,{style:"percent",maximumFractionDigits:2})),m.get(e).format(t/100)}export{u as a,o as b};
+//# sourceMappingURL=chunk.THZCYSE7.js.map

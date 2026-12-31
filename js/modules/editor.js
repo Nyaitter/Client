@@ -2485,10 +2485,10 @@ export function setupMarkdownEditorPreviewButton(container, editor) {
         previewButton.title = t('editor.show_preview');
         previewButton.setAttribute('aria-label', t('editor.show_preview'));
         previewButton.setAttribute('aria-pressed', 'false');
-        const composerOptions = container.querySelector('.post-composer-options');
+        const editTools = container.querySelector('.post-edit-tools');
         const emojiButton = container.querySelector('.emoji-pic-button');
-        if (composerOptions) {
-            composerOptions.prepend(previewButton);
+        if (editTools) {
+            editTools.append(previewButton);
         } else if (emojiButton) {
             emojiButton.insertAdjacentElement('afterend', previewButton);
         } else {

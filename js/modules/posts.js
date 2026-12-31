@@ -1472,21 +1472,25 @@ export function createPostFormHTML(isModal = false, { draftScope = null } = {}) 
                 ${isModal ? '<div id="quoting-preview-container"></div>' : ''}
                 <div class="post-form-actions post-composer-actions">
                     <div class="post-form-tools-row">
-                        ${composerToolButton('attachment-button', 'attachment', t('composer.attach'))}
-                        ${composerToolButton('emoji-pic-button', 'emoji', t('composer.emoji'))}
-                        ${composerToolButton('post-tool-btn post-options-button', 'more', t('composer.options'), 'expand')}
-                    </div>
-                    <div class="post-form-submit-row">
-                        <button id="post-submit-button" class="nui-button" data-nui="button">${t('composer.submit')}</button>
-                    </div>
-                    <div class="post-tools-group post-composer-options hidden" role="group" aria-label="${t('composer.options')}">
-                        ${composerToolButton('post-poll-button', 'poll', t('composer.poll'))}
+                        <div class="post-edit-tools">
+                            ${composerToolButton('attachment-button', 'attachment', t('composer.attach'), 'menu')}
+                            ${composerToolButton('emoji-pic-button', 'emoji', t('composer.emoji'))}
+                        </div>
+                        <div class="post-tools-group post-tools-right-start post-composer-options" role="group" aria-label="${t('composer.options')}">
                         ${composerToolButton('post-tool-btn post-announcement-button hidden', 'megaphone', t('composer.announcement'), 'toggle')}
                         ${composerToolButton('post-tool-btn post-lock-button', 'lock', t('group.visibility.open'), 'toggle')}
                         ${composerToolButton('post-tool-btn post-mask-button', 'mask', t('composer.mask'), 'menu')}
                         ${composerToolButton('post-tool-btn post-reply-control-button', 'reply_control', t('composer.reply_control.everyone'), 'menu')}
                         ${composerToolButton('post-tool-btn post-schedule-button', 'schedule', t('composer.schedule'), 'dialog')}
                         ${composerToolButton('post-tool-btn post-group-button', 'group', t('composer.destination', { name: 'Nyaitter' }), 'menu')}
+                        </div>
+                    </div>
+                    <div class="post-form-submit-row">
+                        <button id="post-submit-button" class="nui-button" data-nui="button">${t('composer.submit')}</button>
+                    </div>
+                    <div class="post-attachment-menu hidden" role="menu" aria-label="${t('composer.attach')}">
+                        <button type="button" class="post-attach-file-button" role="menuitem">${ICONS.attachment}<span>${escapeHTML(t('composer.attach'))}</span></button>
+                        <button type="button" class="post-poll-button" role="menuitem">${ICONS.poll}<span>${escapeHTML(t('composer.poll'))}</span></button>
                     </div>
                     <input type="file" id="file-input" class="hidden" multiple>
                     <div id="emoji-picker" class="hidden"></div>

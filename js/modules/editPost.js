@@ -177,17 +177,18 @@ export async function openEditPostModal(postId, onSaved = null) {
                     <div class="file-preview-container">${renderAttachments()}</div>
                     <div class="post-form-actions post-composer-actions">
                         <div class="post-form-tools-row">
-                            <button type="button" class="attachment-button" title="${t('post.add_file')}" aria-label="${t('post.add_file')}">${ICONS.attachment}</button>
-                            <button type="button" class="emoji-pic-button" title="${t('composer.emoji')}" aria-label="${t('composer.emoji')}">${ICONS.emoji}</button>
-                            <button type="button" class="post-tool-btn post-options-button" title="${t('composer.options')}" aria-label="${t('composer.options')}" aria-expanded="false">${ICONS.more}</button>
-                        </div>
-                        <div class="post-form-submit-row">
-                            <button id="update-post-button" class="nui-button" data-nui="button">${t('common.save')}</button>
-                        </div>
-                        <div class="post-tools-group post-composer-options hidden" role="group" aria-label="${t('composer.options')}">
+                            <div class="post-edit-tools">
+                                <button type="button" class="attachment-button" title="${t('post.add_file')}" aria-label="${t('post.add_file')}">${ICONS.attachment}</button>
+                                <button type="button" class="emoji-pic-button" title="${t('composer.emoji')}" aria-label="${t('composer.emoji')}">${ICONS.emoji}</button>
+                            </div>
+                            <div class="post-tools-group post-tools-right-start post-composer-options" role="group" aria-label="${t('composer.options')}">
                             <button type="button" class="post-tool-btn post-lock-button ${post.lock ? 'active' : ''}" title="${post.lock ? t('composer.private') : t('group.visibility.open')}" aria-label="${post.lock ? t('composer.private') : t('group.visibility.open')}" aria-pressed="${post.lock ? 'true' : 'false'}">${ICONS.lock}</button>
                             <button type="button" class="post-tool-btn post-mask-button ${post.mask ? 'active' : ''}" title="${t('post.mask_title')}" aria-label="${t('post.mask_title')}" aria-haspopup="menu" aria-expanded="false">${ICONS.mask}</button>
                             ${!isReply ? `<button type="button" class="post-tool-btn post-reply-control-button" title="${t('composer.reply_control.everyone')}" aria-label="${t('composer.reply_control.everyone')}" aria-haspopup="menu" aria-expanded="false">${ICONS.reply_control}</button>` : ''}
+                            </div>
+                        </div>
+                        <div class="post-form-submit-row">
+                            <button id="update-post-button" class="nui-button" data-nui="button">${t('common.save')}</button>
                         </div>
                         <input type="file" id="edit-file-input" class="hidden" multiple>
                         <div id="emoji-picker" class="hidden"></div>

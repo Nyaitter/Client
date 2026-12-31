@@ -611,7 +611,7 @@ html:root.modern-vt-root::view-transition-new(root) {
 /* 画面上に浮く面は、ただの不透明色では置かない。半液体ガラスにする。
    面はほぼ不透明に保ち、縁だけが背景へ溶ける。 */
 html:root .post-menu,
-html:root .post-composer-options,
+html:root .post-attachment-menu,
 html:root .post-drafts-menu,
 html:root .post-reply-control-menu,
 html:root .post-mask-menu,
@@ -1499,6 +1499,15 @@ html:root .post-account-selector:active {
     html:root #post-modal .post-form-actions .post-form-tools-row {
         min-height: 48px;
         flex-wrap: nowrap;
+        overflow-x: auto;
+        overflow-y: hidden;
+        overscroll-behavior-inline: contain;
+        touch-action: pan-x;
+        scrollbar-width: none;
+    }
+
+    html:root #post-modal .post-form-actions .post-form-tools-row::-webkit-scrollbar {
+        display: none;
     }
 
     html:root #post-modal .post-composer-header {
@@ -1549,7 +1558,7 @@ html:root .post-account-selector:active {
     }
 
     html:root #post-modal .post-composer-header .post-composer-options > button,
-    html:root #post-modal .post-form-tools-row > button {
+    html:root #post-modal .post-edit-tools > button {
         margin: 0;
         flex: 0 0 auto;
         width: 40px;
@@ -1559,7 +1568,7 @@ html:root .post-account-selector:active {
     }
 
     html:root #post-modal .post-composer-header .post-composer-options > button::after,
-    html:root #post-modal .post-form-tools-row > button::after {
+    html:root #post-modal .post-edit-tools > button::after {
         inset: -4px -2px;
     }
 

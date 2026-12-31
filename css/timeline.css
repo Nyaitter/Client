@@ -403,9 +403,15 @@
 
 .post-form-actions.post-composer-actions .post-form-tools-row {
     order: 0;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     padding-top: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-inline: contain;
+    touch-action: pan-x;
+    scrollbar-width: none;
 }
+.post-form-actions.post-composer-actions .post-form-tools-row::-webkit-scrollbar { display: none; }
 
 .post-form-actions.post-composer-actions .post-form-submit-row {
     order: 0;
@@ -417,37 +423,28 @@
     align-items: center;
 }
 
+/* Edit controls and publication settings are distinct, direct-access groups.
+   The compact row scrolls if necessary; the fullscreen header reuses the
+   same publication group, not another set of controls. */
+.post-edit-tools,
 .post-composer-options {
-    position: fixed;
-    z-index: 39;
-    box-sizing: border-box;
-    width: max-content;
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    padding: 6px;
-    border: 0.8px solid var(--border-color);
-    border-radius: 12px;
-    background: var(--bg-color);
-    box-shadow: 0 8px 22.4px rgb(0 0 0 / 18%);
-    overflow: auto;
-    overscroll-behavior: contain;
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+    gap: 8px;
 }
-
-.post-options-button {
-    display: inline-grid;
-    place-items: center;
-    padding: 0.5rem;
-    background: transparent;
-    color: var(--text-color);
-    border-radius: 50%;
+.post-form-tools-row > .post-composer-options {
+    margin-inline-start: auto;
+    padding-inline-start: 8px;
 }
-
+.post-edit-tools {
+    min-width: max-content;
+}
 :is(.post-composer-actions, .post-composer-header) :is(.post-form-tools-row, .post-composer-options) {
     gap: 8px;
 }
-
-:is(.post-composer-actions, .post-composer-header) :is(.post-form-tools-row, .post-composer-options) > button {
+:is(.post-composer-actions, .post-composer-header) :is(.post-edit-tools, .post-composer-options) > button {
     position: relative;
     box-sizing: border-box;
     display: inline-grid;
@@ -460,16 +457,40 @@
     min-height: 32px;
     padding: 0;
 }
-
-:is(.post-composer-actions, .post-composer-header) :is(.post-form-tools-row, .post-composer-options) > button::after {
+:is(.post-composer-actions, .post-composer-header) :is(.post-edit-tools, .post-composer-options) > button::after {
     content: '';
     position: absolute;
-    inset: -8px -4px;
+    inset: -4px -2px;
 }
-
-:is(.post-composer-actions, .post-composer-header) .post-composer-options > button::after {
-    inset-block: -4px;
+.post-attachment-menu {
+    position: fixed;
+    z-index: 39;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 6px;
+    border: 0.8px solid var(--border-color);
+    border-radius: 12px;
+    background: var(--bg-color);
+    color: var(--text-color);
+    box-shadow: 0 8px 22.4px rgb(0 0 0 / 18%);
+    overflow: auto;
 }
+.post-attachment-menu > button {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 40px;
+    padding: 6px 10px;
+    text-align: start;
+    white-space: nowrap;
+    color: inherit;
+    background: transparent;
+    border: 0;
+    border-radius: 8px;
+}
+.post-attachment-menu > button:hover,
+.post-attachment-menu > button:focus-visible { background: var(--hover-color, var(--main-bg-color)); }
 
 .post-composer-header #post-submit-button,
 .post-composer-actions #post-submit-button,
@@ -490,11 +511,6 @@ html:root .post-composer-actions .post-form-tools-row {
 html:root :is(.post-composer-actions, .post-composer-header) :is(.post-form-tools-row, .post-composer-options) svg {
     width: 20px;
     height: 20px;
-}
-
-.post-options-button:hover,
-.post-options-button[aria-expanded="true"] {
-    background-color: var(--bg-color);
 }
 
 .post-form-actions svg,

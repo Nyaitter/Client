@@ -30,7 +30,7 @@ export function getPostingAccountId(container) {
 
 export function positionPostOptionsMenu(menu, button, margin = 8) {
     const options = button.closest('.post-composer-options');
-    const anchor = options || button;
+    const anchor = options?.closest('.post-composer-header') ? options : button;
     positionElementRelativeToAnchor(menu, anchor, {
         placement: 'bottom-end',
         margin,
@@ -194,69 +194,39 @@ export function updateEditPostLimitIndicator(container) {
     );
 }
 
+// The same edit-tool and publication-tool groups exist in every composer.
+// Fullscreen changes only the placement of the publication group, not its
+// contents or the live editor/controls.
 export function updatePostToolsOverflow(container) {
     if (!container) return;
     const actions = container.querySelector('.post-form-actions');
     const toolsRow = container.querySelector('.post-form-tools-row');
     const submitRow = container.querySelector('.post-form-submit-row');
-    if (!actions || !toolsRow || !submitRow) return;
     const options = container.querySelector('.post-composer-options');
-    const more = toolsRow.querySelector('.post-options-button');
+    if (!actions || !toolsRow || !submitRow || !options) return;
     const form = actions.closest('.post-form');
     const close = form?.querySelector('.modal-close-btn');
     let header = form?.querySelector('.post-composer-header');
-    const full = Boolean(options && more && close && container.closest('#post-modal')
-        && window.matchMedia('(max-width: 544px)').matches);
-    if (options && more && full !== Boolean(header)) {
+    const full = Boolean(close && container.closest('#post-modal') && window.matchMedia('(max-width: 544px)').matches);
+    if (full !== Boolean(header)) {
         const focused = document.activeElement;
-        const focusInOptions = options.contains(focused);
-        const focusOnMore = focused === more;
-        const focusOnHeaderControl = focused === close || submitRow.contains(focused);
+        const restoreFocus = options.contains(focused) || submitRow.contains(focused) || focused === close;
         closePostOptions(container);
         clearAnchoredElementPosition(options);
-        more.classList.toggle('hidden', full);
-        options.classList.toggle('hidden', !full);
         if (full) {
             header = document.createElement('div');
             header.className = 'post-composer-header';
             form.prepend(header);
             header.append(close, options, submitRow);
-            if (focusOnMore) options.querySelector('button:not(.hidden):not([disabled])')?.focus();
-            else if (focusOnHeaderControl || focusInOptions) focused.focus({ preventScroll: true });
         } else {
             form.insertBefore(close, form.querySelector('.form-content'));
+            toolsRow.append(options);
             toolsRow.after(submitRow);
-            submitRow.after(options);
             header.remove();
-            if (focusInOptions) more.focus({ preventScroll: true });
-            else if (focusOnHeaderControl) focused.focus({ preventScroll: true });
         }
+        if (restoreFocus) focused.focus({ preventScroll: true });
     }
-    if (full) {
-        actions.classList.remove('post-form-stacked');
-        return;
-    }
-
-    const visibleToolButtons = Array.from(toolsRow.querySelectorAll('button:not(.hidden)'));
-    let toolsRequiredWidth = 0;
-    visibleToolButtons.forEach((btn) => {
-        const w = Math.max(btn.getBoundingClientRect?.().width || btn.offsetWidth || 0, 36);
-        toolsRequiredWidth += w + 6;
-    });
-
-    const submitBtn = submitRow.querySelector('#post-submit-button, #update-post-button');
-    const submitRequiredWidth = Math.max(submitBtn?.getBoundingClientRect?.().width || submitBtn?.offsetWidth || 0, 72) + 8;
-    const totalRequired = toolsRequiredWidth + submitRequiredWidth;
-
-    const availableWidth = actions.clientWidth || container.clientWidth || 0;
-
-    if (availableWidth > 0) {
-        if (availableWidth < totalRequired) {
-            actions.classList.add('post-form-stacked');
-        } else if (availableWidth >= totalRequired + 10) {
-            actions.classList.remove('post-form-stacked');
-        }
-    }
+    actions.classList.remove('post-form-stacked');
 }
 
 const postToolsOverflowContainers = new Set();
@@ -598,8 +568,6 @@ export function revokeFilePreviewUrl(file) {
     }
 }
 
-const closeOptionsByComposer = new WeakMap();
-
 function closePostOptionChildren(container, restoreFocus = false) {
     const button = container?.querySelector(':is(.post-group-button, .post-reply-control-button, .post-mask-button, .post-schedule-button)[aria-expanded="true"]');
     closePostGroupMenu(container);
@@ -610,67 +578,68 @@ function closePostOptionChildren(container, restoreFocus = false) {
     return Boolean(button);
 }
 
+function closePostAttachmentMenu(container, restoreFocus = false) {
+    const menu = container?.querySelector('.post-attachment-menu');
+    const button = container?.querySelector('.attachment-button');
+    if (!menu || menu.classList.contains('hidden')) return false;
+    container._postAttachmentMenuController?.abort();
+    container._postAttachmentMenuController = null;
+    menu.classList.add('hidden');
+    button?.setAttribute('aria-expanded', 'false');
+    if (restoreFocus) button?.focus({ preventScroll: true });
+    return true;
+}
+
 export function closePostOptions(container) {
-    closeOptionsByComposer.get(container)?.();
-    if (container?.querySelector('.post-composer-header')) closePostOptionChildren(container);
+    closePostAttachmentMenu(container);
+    closePostOptionChildren(container);
 }
 
 export function setupPostOptions(container) {
-    const button = container.querySelector('.post-options-button');
-    const panel = container.querySelector('.post-composer-options');
-    const actions = container.querySelector('.post-composer-actions');
-    const form = actions.closest('.post-form');
-    let controller;
-    const close = (restoreFocus = false) => {
-        controller.abort();
-        controller = null;
-        closeOptionsByComposer.delete(container);
-        panel.classList.add('hidden');
-        button.setAttribute('aria-expanded', 'false');
-        closePostOptionChildren(container);
-        if (restoreFocus) button.focus({ preventScroll: true });
-    };
-    form.addEventListener('keydown', event => {
-        if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing
-            || !panel.closest('.post-composer-header')) return;
-        if (closePostOptionChildren(container, true)) event.preventDefault();
+    const form = container.querySelector('.post-form');
+    form?.addEventListener('keydown', event => {
+        if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
+        if (closePostAttachmentMenu(container, true) || closePostOptionChildren(container, true)) event.preventDefault();
     });
+}
+
+function setupPostAttachmentMenu(container) {
+    const button = container.querySelector('.attachment-button');
+    const menu = container.querySelector('.post-attachment-menu');
+    if (!button || !menu) return;
     button.addEventListener('click', () => {
-        if (button.classList.contains('hidden')) return;
-        if (controller) {
-            close();
-            return;
-        }
+        if (closePostAttachmentMenu(container)) return;
+        closePostOptionChildren(container);
+        closePostAccountMenu(container);
         closeComposerDrafts(container);
-        controller = new AbortController();
+        const controller = new AbortController();
+        container._postAttachmentMenuController = controller;
         const { signal } = controller;
-        closeOptionsByComposer.set(container, close);
-        panel.classList.remove('hidden');
+        menu.classList.remove('hidden');
         button.setAttribute('aria-expanded', 'true');
-        const position = () => positionElementRelativeToAnchor(panel, actions, {
-            placement: 'bottom-start',
-            useFixed: true,
-            signal,
-        });
-        trackAnchoredElement(position, signal);
-        const observer = new ResizeObserver(position);
-        observer.observe(form);
-        observer.observe(panel);
-        signal.addEventListener('abort', () => observer.disconnect(), { once: true });
+        trackAnchoredElement(() => positionElementRelativeToAnchor(menu, button, {
+            placement: 'bottom-start', useFixed: true, avoidAnchor: true, signal,
+        }), signal);
         document.addEventListener('pointerdown', event => {
-            if (!form.contains(event.target) && !event.target.closest?.('.markdown-syntax-panel')) close();
+            if (!button.contains(event.target) && !menu.contains(event.target)) closePostAttachmentMenu(container);
         }, { capture: true, signal });
-        container.addEventListener('keydown', event => {
-            if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
-            event.preventDefault();
-            const child = actions.querySelector('.post-schedule-menu:not(.hidden), .post-mask-menu:not(.hidden), .post-reply-control-menu:not(.hidden), .post-group-menu:not(.hidden)');
-            if (child) {
-                closePostOptionChildren(container, true);
-            } else {
-                close(true);
-            }
-        }, { signal });
-        getActiveScreenContext()?.signal.addEventListener('abort', () => close(), { once: true, signal });
+        getActiveScreenContext()?.signal.addEventListener('abort', () => closePostAttachmentMenu(container), { once: true, signal });
+        menu.querySelector('button')?.focus({ preventScroll: true });
+    });
+    menu.addEventListener('keydown', event => {
+        if (!['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+        event.preventDefault();
+        const items = [...menu.querySelectorAll('button')];
+        const index = items.indexOf(document.activeElement);
+        items[(index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
+    });
+    menu.querySelector('.post-attach-file-button')?.addEventListener('click', () => {
+        closePostAttachmentMenu(container, true);
+        container.querySelector('#file-input')?.click();
+    });
+    menu.querySelector('.post-poll-button')?.addEventListener('click', () => {
+        closePostAttachmentMenu(container, true);
+        openCreatePollModal(container);
     });
 }
 
@@ -681,12 +650,7 @@ export function attachPostFormListeners(container, onPostSuccess = null) {
         void openPostAccountMenu(container);
     });
     setupPostOptions(container);
-    container.querySelector('.attachment-button')?.addEventListener('click', () => {
-        container.querySelector('#file-input')?.click();
-    });
-    container.querySelector('.post-poll-button')?.addEventListener('click', () => {
-        openCreatePollModal(container);
-    });
+    setupPostAttachmentMenu(container);
     container.querySelector('#file-input')?.addEventListener('change', (e) => {
         handleFileSelection(e, container);
     });
@@ -796,6 +760,7 @@ export function attachPostFormListeners(container, onPostSuccess = null) {
                     const attached = attachMarkdownContentEditor(editor) || editor;
                     if (attached !== editor) bindEditorEvents(attached);
                     setupMarkdownEditorPreviewButton(container, attached);
+                    updatePostToolsOverflow(container);
                     setupComposerAttach(container, attached);
                     updatePostLimitIndicator(container);
                     if (hadFocus) attached.focus();

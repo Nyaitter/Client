@@ -215,9 +215,7 @@ test('quick editor promotes the live composer by swiping its editor body', { ski
     const chosen = quick.locator('#file-input');
     await chosen.setInputFiles({ name: 'note.txt', mimeType: 'text/plain', buffer: Buffer.from('attachment') });
     await quick.locator('.file-preview-container').getByText('note.txt', { exact: false }).first().waitFor();
-    await quick.locator('.post-options-button').click();
     await quick.locator('.post-lock-button').click();
-    await quick.locator('.post-options-button').click();
     await editor.evaluate(el => { el.dataset.testIdentity = 'same-node'; });
     await page.evaluate(() => {
         window.__composerFrames = [];
@@ -310,10 +308,10 @@ test('quick editor promotes the live composer by swiping its editor body', { ski
     });
     assert.equal(row.position,'static',JSON.stringify(row));
     assert.equal(row.inlinePosition,'');
-    assert.ok(row.layout.length>=9 && row.layout.every(y=>Math.abs(y-row.layout[0])<1 && y>=0),JSON.stringify(row));
-    assert.ok(row.scroll>row.client && row.top<60 && row.left>=row.closeRight && row.right<=row.submitLeft,JSON.stringify(row));
-    const writing=await modal.locator('.post-form-tools-row button:visible').evaluateAll(nodes=>nodes.map(b=>b.matches('.attachment-button')?'attach':b.matches('.emoji-pic-button')?'emoji':b.className));
-    assert.deepEqual(writing,['attach','emoji']);
+    assert.ok(row.layout.length>=5 && row.layout.every(y=>Math.abs(y-row.layout[0])<1 && y>=0),JSON.stringify(row));
+    assert.ok(row.scroll>=row.client && row.top<60 && row.left>=row.closeRight && row.right<=row.submitLeft,JSON.stringify(row));
+    const writing=await modal.locator('.post-form-tools-row button:visible').evaluateAll(nodes=>nodes.map(b=>['attachment-button','emoji-pic-button','markdown-preview-button','nyaitter-ime-button','markdown-decoration-button'].find(role=>b.classList.contains(role))));
+    assert.deepEqual(writing,['attachment-button','emoji-pic-button','markdown-preview-button','nyaitter-ime-button','markdown-decoration-button']);
     await modal.locator('.modal-close-btn').click();
     await modal.waitFor({ state: 'hidden' });
     assert.equal(await page.locator('#main-screen .post-form').count(), 0);

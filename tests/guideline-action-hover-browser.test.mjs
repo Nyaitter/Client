@@ -33,7 +33,6 @@ for (const engine of ['chromium','webkit']) for (const theme of ['light','dark']
         t.after(c.close);
         const {page,errors}=c;
         await openNewPostComposer(page);
-        await page.locator('#post-modal .post-options-button').first().click();
         await page.locator('#post-modal .post-schedule-button').first().click();
         await assertForegroundPreserved(page,page.locator('#post-modal .post-schedule-apply').first(),'rgb(255, 255, 255)');
         await assertForegroundPreserved(page,page.locator('#post-modal .post-schedule-clear').first());
