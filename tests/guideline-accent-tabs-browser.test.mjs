@@ -29,7 +29,7 @@ for(const options of cases)test(`white accent foreground and one-row scrollable 
     assert.equal(editStyle.background,'rgb(128, 224, 208)');
     await page.locator('.advanced-search-editor-overlay [data-editor-close]').click();
     await page.locator('.advanced-search-close').click();
-    await page.evaluate(()=>location.hash='#settings/home');
+    await page.evaluate(()=>location.hash='#settings/menu');
     const tabs=page.locator('.side-menu-outlet-tabs');
     await tabs.waitFor();
     const check=()=>tabs.evaluate(el=>({wrap:getComputedStyle(el).flexWrap,overflow:getComputedStyle(el).overflowX,width:el.clientWidth,scroll:el.scrollWidth,buttons:[...el.querySelectorAll('button')].map(x=>({y:x.offsetTop,w:x.clientWidth,sw:x.scrollWidth}))}));

@@ -41,7 +41,7 @@ function filterMenuItemsHTML(active, pendingCount) {
         <span class="mcs-msg-filterdivider" role="separator"></span>
         ${item('requests')}
         <span class="mcs-msg-filterdivider" role="separator"></span>
-        <a class="mcs-msg-filteritem" role="menuitem" href="#settings/privacy" data-msg-action="filter-settings">
+        <a class="mcs-msg-filteritem" role="menuitem" href="#settings/dm" data-msg-action="filter-settings">
             <span class="mcs-msg-filteritem-icon" aria-hidden="true">${ICONS.settings}</span>
             <span class="mcs-msg-filteritem-label">${escapeHTML(t('nav.settings'))}</span>
         </a>`;

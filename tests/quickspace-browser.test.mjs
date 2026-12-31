@@ -135,7 +135,7 @@ async function openClient(t, { width = 1920, height = 1080, hash = '', search = 
 }
 
 async function enableQuickSpace(page) {
-    await page.goto(origin + '/#settings/ui');
+    await page.goto(origin + '/#settings/controls');
     await page.locator('#settings-screen:not(.hidden)').waitFor();
     await page.locator('#setting-quickspace').waitFor({ state: 'visible' });
     await page.waitForFunction(() => document.getElementById('setting-theme')?.options?.length > 0);
@@ -252,7 +252,7 @@ test('QuickSpace stays hidden on a mobile viewport', {
     await page.reload();
     await page.locator('#timeline .post').first().waitFor();
     assert.equal(await page.locator('#quickspace').isVisible(), false);
-    await page.goto(origin + '/#settings/ui');
+    await page.goto(origin + '/#settings/controls');
     await page.locator('#settings-screen').waitFor();
     assert.equal(await page.locator('.settings-quickspace').isVisible(), false);
     assert.deepEqual(errors, []);

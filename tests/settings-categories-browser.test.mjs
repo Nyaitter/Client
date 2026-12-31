@@ -11,22 +11,38 @@ const mime = { '.html': 'text/html', '.js': 'application/javascript', '.css': 't
 const privacyKey = 'nyaitter_mcs_message_privacy_v1';
 const draftKey = 'nyaitter_mcs_message_drafts_v1';
 const messageItems = [
-    ['Enterキーで送信', 'messages', '[data-privacy-key="enterToSend"]'],
-    ['画像を自動で読み込む', 'messages', '[data-privacy-key="autoLoadImages"]'],
-    ['リンクのプレビューを表示', 'messages', '[data-privacy-key="linkPreviews"]'],
+    ['Enterキーで送信', 'dm', '[data-privacy-key="enterToSend"]'],
+    ['画像を自動で読み込む', 'dm', '[data-privacy-key="autoLoadImages"]'],
+    ['リンクのプレビューを表示', 'dm', '[data-privacy-key="linkPreviews"]'],
     ['下書きをこの端末に保存', 'storage', '[data-privacy-key="saveDrafts"]'],
     ['この端末のメッセージデータを消去', 'storage', '[data-privacy-action="erase"]'],
-    ['既読を送る', 'messages', '[data-privacy-key="sendReadReceipts"]'],
-    ['入力中を送る', 'messages', '[data-privacy-key="sendTyping"]'],
-    ['追跡パラメータを外す', 'messages', '[data-privacy-key="stripTracking"]'],
-    ['メッセージの会話中も下部メニューを表示する', 'messages', '#setting-show-mobile-dm-dock'],
+    ['既読を送る', 'dm', '[data-privacy-key="sendReadReceipts"]'],
+    ['入力中を送る', 'dm', '[data-privacy-key="sendTyping"]'],
+    ['追跡パラメータを外す', 'dm', '[data-privacy-key="stripTracking"]'],
+    ['メッセージの会話中も下部メニューを表示する', 'dm', '#setting-show-mobile-dm-dock'],
 ];
 const displayItems = [
     ['ランクを表示する', 'status', '#setting-show-ranks'],
-    ['コミュニティノートを表示する', 'privacy', '#setting-show-community-notes'],
+    ['コミュニティノートを表示する', 'community-notes', '#setting-show-community-notes'],
+];
+const categoryGroups = {
+    'cat-account': ['profile', 'presence', 'imposter', 'status', 'verification', 'account'],
+    'cat-privacy': ['privacy', 'filters', 'community-notes', 'login', 'sessions'],
+    'cat-display': ['appearance', 'fonts', 'language', 'home', 'menu', 'editor', 'controls'],
+    'cat-notifications': ['dm', 'dm-key', 'notifications', 'sound'],
+    'cat-data': ['usage', 'datasaver', 'storage'],
+    'cat-manage': ['apps', 'api', 'client', 'resources'],
+};
+const groups = [
+    'profile', 'presence', 'imposter', 'status', 'verification', 'account',
+    'privacy', 'filters', 'community-notes', 'login', 'sessions',
+    'appearance', 'fonts', 'language', 'home', 'menu', 'editor', 'controls',
+    'dm', 'dm-key', 'notifications', 'sound',
+    'usage', 'datasaver', 'storage',
+    'apps', 'api', 'client', 'resources',
 ];
 
-async function openClient(t, initialHash = '#settings', mobile = true) {
+async function openClient(t, initialHash = '#settings', mobile = true, settings = {}) {
     const { chromium } = await import(pathToFileURL(join(deps, 'playwright-core/index.mjs')));
     const browser = await chromium.launch({
         executablePath: process.env.NYAITTER_CHROMIUM_PATH,
@@ -38,7 +54,7 @@ async function openClient(t, initialHash = '#settings', mobile = true) {
         isMobile: mobile, hasTouch: mobile, locale: 'ja', serviceWorkers: 'block', reducedMotion: 'reduce',
     });
     page.setDefaultTimeout(8_000);
-    const viewer = { id: 17, name: 'テストユーザー', handle_id: 'fixture', settings: {} };
+    const viewer = { id: 17, name: 'テストユーザー', handle_id: 'fixture', settings: { ...settings } };
     const saves = [];
     await page.route('**/*', async route => {
         const request = route.request();
@@ -79,7 +95,16 @@ async function openClient(t, initialHash = '#settings', mobile = true) {
     return { page, saves };
 }
 
-test('Settings places each message and display control in one category', { skip: !deps }, async t => {
+async function waitForSave(saves, count, toastDuration = null) {
+    for (let attempt = 0; attempt < 50; attempt += 1) {
+        const last = saves.at(-1)?.settings?.toast_duration;
+        if (saves.length >= count && (toastDuration === null || last === toastDuration)) return;
+        await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    assert.fail(`expected save #${count} toast_duration=${toastDuration}, got ${JSON.stringify(saves.at(-1)?.settings?.toast_duration)} (${saves.length} saves)`);
+}
+
+test('Settings places each message and display control in one panel', { skip: !deps }, async t => {
     const { page } = await openClient(t);
     for (const [, group, selector] of [...messageItems, ...displayItems]) {
         const control = page.locator('#settings-form').locator(selector);
@@ -89,12 +114,34 @@ test('Settings places each message and display control in one category', { skip:
     for (const selector of ['#setting-lock', '#setting-show-like', '#setting-show-follow', '#setting-show-follower', '#setting-show-star']) {
         assert.equal(await page.locator(`[data-settings-panel="privacy"] ${selector}`).count(), 1);
     }
-    for (const selector of ['#setting-dm-invitation', '#setting-dm-realtime-send', '#setting-dm-key-code-change-btn']) {
-        assert.equal(await page.locator(`[data-settings-panel="messages"] ${selector}`).count(), 1);
+    for (const selector of ['#setting-dm-invitation', '#setting-dm-realtime-send', '#setting-show-mobile-dm-dock']) {
+        assert.equal(await page.locator(`[data-settings-panel="dm"] ${selector}`).count(), 1);
     }
-    assert.equal(await page.locator('[data-settings-panel="messages"] .settings-message-privacy legend').innerText(), 'メッセージ設定');
-    assert.equal(await page.locator('[data-settings-panel="messages"] .mcs-msg-toggle').count(), 7);
+    assert.equal(await page.locator('[data-settings-panel="dm-key"] #setting-dm-key-code-change-btn').count(), 1);
+    assert.equal(await page.locator('[data-settings-panel="dm"] .settings-message-privacy legend').innerText(), 'メッセージ設定');
+    assert.equal(await page.locator('[data-settings-panel="dm"] .mcs-msg-toggle').count(), 7);
     assert.ok(await page.locator('#setting-show-mobile-dm-dock').evaluate(node => node.closest('label').classList.contains('mcs-msg-toggle')));
+    assert.equal(await page.locator('[data-settings-panel="imposter"] #settings-imposter-create-btn').count(), 1);
+    assert.equal(await page.locator('[data-settings-panel="account"] #settings-logout-btn').count(), 1);
+    assert.equal(await page.locator('[data-settings-panel="sessions"] #settings-sessions-list').count(), 1);
+    assert.equal(await page.locator('[data-settings-panel="login"] #setting-reject-unknown-login').count(), 1);
+    assert.equal(await page.locator('[data-settings-panel="appearance"] #setting-theme').count(), 1);
+    assert.equal(await page.locator('[data-settings-panel="fonts"] #setting-emoji-kind').count(), 1);
+    assert.equal(await page.locator('[data-settings-panel="language"] #setting-language').count(), 1);
+    assert.equal(await page.locator('[data-settings-panel="controls"] #setting-quickspace').count(), 1);
+    assert.equal(await page.locator('[data-settings-panel="usage"] .settings-network-usage').count(), 1);
+    assert.equal(await page.locator('[data-settings-panel="datasaver"] #setting-data-saver').count(), 1);
+    assert.equal(await page.locator('[data-settings-panel="resources"] #settings-credits-content').count(), 1);
+    assert.equal(await page.locator('[data-settings-panel="client"] .settings-client').count(), 1);
+
+    for (const [category, expected] of Object.entries(categoryGroups)) {
+        const links = await page.locator(`[data-settings-panel="${category}"] a[data-settings-destination]`).evaluateAll(nodes => nodes.map(node => node.dataset.settingsDestination));
+        assert.deepEqual(links, expected, category);
+        assert.equal(await page.locator(`[data-settings-panel="overview"] a[href="#settings/${category}"]`).count(), 1, category);
+    }
+    for (const group of groups) {
+        assert.equal(await page.locator(`.settings-group-panel[data-settings-panel="${group}"]`).count(), 1, group);
+    }
 
     const avatar = page.locator('#page-header > #account-button');
     const back = page.locator('#settings-back-btn');
@@ -109,6 +156,23 @@ test('Settings places each message and display control in one category', { skip:
     await back.click();
     await avatar.waitFor();
     assert.ok(await back.isHidden());
+});
+
+test('Settings search box appears only on the settings top page', { skip: !deps }, async t => {
+    for (const mobile of [true, false]) {
+        const { page } = await openClient(t, '#settings', mobile);
+        const search = page.locator('#settings-search-input');
+        assert.equal(await search.isVisible(), true, `top visible (${mobile})`);
+        for (const hash of ['#settings/cat-display', '#settings/home', '#settings/notifications', '#settings/dm']) {
+            await page.evaluate(next => { location.hash = next; }, hash);
+            await page.waitForTimeout(250);
+            assert.equal(await page.locator('#settings-screen').getAttribute('data-settings-group'), hash.slice('#settings/'.length));
+            assert.equal(await search.isVisible(), false, `${hash} hidden (${mobile})`);
+        }
+        await page.evaluate(() => { location.hash = '#settings'; });
+        await page.waitForTimeout(250);
+        assert.equal(await search.isVisible(), true, `top visible again (${mobile})`);
+    }
 });
 
 test('Settings search opens and focuses moved and retained settings', { skip: !deps }, async t => {
@@ -129,8 +193,8 @@ test('Settings search opens and focuses moved and retained settings', { skip: !d
     }
 });
 
-test('Direct category links use existing device preferences and erase only message data', { skip: !deps }, async t => {
-    const { page, saves } = await openClient(t, '#settings/messages', false);
+test('Direct links use existing device preferences and erase only message data', { skip: !deps }, async t => {
+    const { page, saves } = await openClient(t, '#settings/dm', false);
     const enter = page.locator('[data-privacy-key="enterToSend"]');
     const preview = page.locator('[data-privacy-key="linkPreviews"]');
     assert.ok(await enter.isChecked());
@@ -159,4 +223,30 @@ test('Direct category links use existing device preferences and erase only messa
     assert.deepEqual(await page.evaluate(key => JSON.parse(localStorage.getItem(key)), privacyKey), saved);
     assert.deepEqual(saves, []);
     assert.ok(await page.locator('#left-nav #account-button').isVisible());
+});
+
+test('Toast display time stays in sync between notifications and controls', { skip: !deps }, async t => {
+    const { page, saves } = await openClient(t, '#settings/notifications', true, { toast_duration: 3 });
+    const primary = page.locator('#setting-toast-duration');
+    const mirror = page.locator('#setting-toast-duration-controls');
+    await primary.waitFor({ state: 'visible' });
+    assert.equal(await primary.inputValue(), '3');
+    assert.equal(await mirror.inputValue(), '3');
+
+    await primary.fill('6');
+    assert.equal(await mirror.inputValue(), '6');
+    await primary.dispatchEvent('change');
+    await waitForSave(saves, 1, 6);
+    assert.equal(saves.at(-1).settings.toast_duration, 6);
+
+    await page.evaluate(() => { location.hash = '#settings/controls'; });
+    await mirror.waitFor({ state: 'visible' });
+    assert.equal(await mirror.inputValue(), '6');
+    await mirror.fill('9');
+    assert.equal(await primary.inputValue(), '9');
+    await mirror.dispatchEvent('change');
+    await waitForSave(saves, 2, 9);
+    assert.equal(saves.at(-1).settings.toast_duration, 9);
+    assert.deepEqual(Object.keys(saves.at(-1).settings).filter(key => key.includes('toast')), ['toast_duration']);
+    assert.deepEqual(saves.at(-1).settings.toast_duration, 9);
 });

@@ -1069,7 +1069,7 @@ function setupLoginModalNow(getCurrentUser) {
         writeLinkIntent({
           provider: name,
           githubReturn: name === 'github' && !extensionLink
-            ? (linkPurpose === 'login' ? '#settings/login' : '#settings/developer') : undefined,
+            ? (linkPurpose === 'login' ? '#settings/login' : '#settings/apps') : undefined,
           linkPurpose,
           displayName: provider?.displayName || resolveProviderDisplayName(name),
         });
@@ -2298,7 +2298,7 @@ function setupLoginModalNow(getCurrentUser) {
           throw new Error(data.error || modeFailedMessage());
         }
         if (!data.success) throw new Error(modeFailedMessage());
-        const githubReturn = ['#settings/login', '#settings/developer'].includes(linkIntent.githubReturn) ? linkIntent.githubReturn : '#';
+        const githubReturn = ['#settings/login', '#settings/apps'].includes(linkIntent.githubReturn) ? linkIntent.githubReturn : '#';
         window.location.hash = provider === 'github' ? githubReturn : '#';
         finishModeAction({
           name: provider,

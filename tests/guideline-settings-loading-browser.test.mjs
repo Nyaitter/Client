@@ -101,7 +101,7 @@ for (const engine of ['chromium', 'webkit']) {
         assert.equal(await more.getAttribute('aria-label'), null);
         assert.equal(await page.locator(factorsBase + ' [data-role="factor-list"] > li').count(), 2);
 
-        await check({key: '/imposters', hash: '#settings/developer', selector: '#settings-imposter-limit', name: 'imposter list'});
+        await check({key: '/imposters', hash: '#settings/imposter', selector: '#settings-imposter-limit', name: 'imposter list'});
         await page.waitForFunction(() => document.getElementById('settings-imposter-limit')?.textContent.includes('5'));
         await check({key: '/uploads/storage', hash: '#settings/storage', selector: '#settings-storage-summary', name: 'storage summary'});
         await page.waitForFunction(() => document.getElementById('settings-storage-summary')?.textContent.includes(' / '));
