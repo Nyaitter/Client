@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["../../js/modules/replyControlOptions.js"],
+  "sourcesContent": ["import { t } from './i18n.js';\nimport { ICONS } from '../icons.js';\nimport '../iconsExtra.js';\n\nexport const REPLY_CONTROL_OPTIONS = [\n    {\n        id: 'everyone',\n        title: t('post.reply_all_title'),\n        description: t('post.reply_all_desc'),\n        icon: ICONS.globe,\n        buttonTitle: t('composer.reply_control.everyone'),\n    },\n    {\n        id: 'following',\n        title: t('post.reply_follow_mention_title'),\n        description: t('post.reply_follow_mention_desc'),\n        icon: ICONS.user_check,\n        buttonTitle: t('post.reply_follow_mention_button'),\n    },\n    {\n        id: 'mentioned',\n        title: t('post.reply_mention_title'),\n        description: t('post.reply_mention_desc'),\n        icon: ICONS.mention,\n        buttonTitle: t('post.reply_mention_button'),\n    },\n];\n\n"],
+  "mappings": "gFAIO,IAAMA,EAAwB,CACjC,CACI,GAAI,WACJ,MAAO,EAAE,sBAAsB,EAC/B,YAAa,EAAE,qBAAqB,EACpC,KAAMC,EAAM,MACZ,YAAa,EAAE,iCAAiC,CACpD,EACA,CACI,GAAI,YACJ,MAAO,EAAE,iCAAiC,EAC1C,YAAa,EAAE,gCAAgC,EAC/C,KAAMA,EAAM,WACZ,YAAa,EAAE,kCAAkC,CACrD,EACA,CACI,GAAI,YACJ,MAAO,EAAE,0BAA0B,EACnC,YAAa,EAAE,yBAAyB,EACxC,KAAMA,EAAM,QACZ,YAAa,EAAE,2BAA2B,CAC9C,CACJ",
+  "names": ["REPLY_CONTROL_OPTIONS", "ICONS"]
+}

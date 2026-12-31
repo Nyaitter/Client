@@ -176,15 +176,14 @@ function applyPostLimitIndicator(button, editor, defaultLabel, isEdit = false) {
         : serializePostUrlAttachments(content);
     const used = countEffectiveCharacters(serialized);
     const remaining = range.max - used;
-    button.style.setProperty(
-        '--post-limit-progress',
-        String(Math.min(1, Math.max(0, used / range.max))),
-    );
+    const progress = String(Math.min(1, Math.max(0, used / range.max)));
+    if (button.style.getPropertyValue('--post-limit-progress') !== progress) {
+        button.style.setProperty('--post-limit-progress', progress);
+    }
     button.classList.toggle('post-limit-over', remaining < 0);
     if (button.disabled) return;
-    button.textContent = remaining <= range.max / 10
-        ? String(remaining)
-        : defaultLabel;
+    const label = remaining <= range.max / 10 ? String(remaining) : defaultLabel;
+    if (button.textContent !== label) button.textContent = label;
 }
 
 export function updatePostLimitIndicator(container) {

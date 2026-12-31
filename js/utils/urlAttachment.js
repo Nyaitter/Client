@@ -10,6 +10,7 @@ export function urlAttachmentSource(url, linked = true) {
 }
 
 export function getUrlAttachments(source) {
+    if (!source.includes('[attach=@url')) return [];
     const cards = [];
     const visible = source.replace(/^```[^\n]*\n[\s\S]*?(?:^```[^\n]*$|(?![\s\S]))/gm, code => code.replace(/[^\n]/g, ' '));
     for (const match of visible.matchAll(new RegExp(cardPattern, 'gm'))) {
