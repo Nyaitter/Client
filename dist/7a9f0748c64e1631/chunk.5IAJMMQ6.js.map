@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["../../js/modules/format.js"],
+  "sourcesContent": ["import {\n    customEmojiFormats,\n    customEmojiIds,\n    customEmojiSet,\n    getEmoji,\n} from './nyarkdown.js';\n\nexport {\n    customEmojiFormats,\n    customEmojiIds,\n    customEmojiSet,\n    getEmoji,\n};\n\n// \u7D75\u6587\u5B57\u30D4\u30C3\u30AB\u30FC\u306F\u958B\u304F\u3068\u304D\u306B\u3060\u3051\u5FC5\u8981\u306A\u305F\u3081\u3001\u751F\u6210\u306E\u6642\u70B9\u3067\u8AAD\u307F\u8FBC\u3080\u3002\nexport async function emoji_picker_create(...args) {\n    return (await import('./emojiPicker.js')).emoji_picker_create(...args);\n}\n"],
+  "mappings": "AAeA,eAAsBA,KAAuBC,EAAM,CAC/C,OAAQ,KAAM,QAAO,2BAAkB,GAAG,oBAAoB,GAAGA,CAAI,CACzE",
+  "names": ["emoji_picker_create", "args"]
+}

@@ -17,20 +17,8 @@ import { getActiveScreenContext, showScreenCompat } from '../screenManager.js';
 import { ICONS } from '../icons.js';
 import { createUserInvitePicker } from '../modules/userInvite.js';
 import { trackModalOpen, trackModalClose } from '../modules/modalHistory.js';
+import { NOTIFICATION_FILTER_TYPE_GROUPS, notificationFilterTypes } from '../utils/notificationFilters.js';
 import '../iconsExtra.js';
-
-const NOTIFICATION_FILTER_TYPE_GROUPS = [
-    { id: 'like', types: ['like'] },
-    { id: 'reply', types: ['reply'] },
-    { id: 'repost', types: ['repost'] },
-    { id: 'quote', types: ['quote'] },
-    { id: 'mention', types: ['mention'] },
-    { id: 'follow', types: ['follow'] },
-    { id: 'star', types: ['star'] },
-    { id: 'post', types: ['post'] },
-    { id: 'dm', types: ['dm_invite', 'dm_removed', 'dm_host_transfer', 'dm_call'] },
-    { id: 'group', types: ['group_invite', 'group_join_request', 'group_announcement', 'group_call', 'stage_invite'] },
-];
 
 let notificationFilter = { typeIds: new Set(), users: [] };
 let disposeNotificationView = null;
@@ -43,9 +31,7 @@ function buildNotificationListParams(limit, offset, cursor = null) {
     // offset は cursor 付きでも一緒に送る。サーバーは cursor があるとき
     // offset を無視するため、古い SDK が cursor を落としても offset で辿れる。
     const params = cursor ? { limit, offset, cursor } : { limit, offset };
-    const types = NOTIFICATION_FILTER_TYPE_GROUPS
-        .filter((group) => notificationFilter.typeIds.has(group.id))
-        .flatMap((group) => group.types);
+    const types = notificationFilterTypes(notificationFilter.typeIds);
     if (types.length) params.types = types;
     if (notificationFilter.users.length) {
         params.fromUserIds = notificationFilter.users.map((user) => Number(user.id));
@@ -533,6 +519,7 @@ function bindNotificationSwipe(notice, main) {
 function createNotificationAvatar(notification) {
     const wrap = document.createElement('div');
     wrap.className = 'notification-avatar-wrap';
+    wrap.setAttribute('aria-hidden', 'true');
     const from = notification.from && typeof notification.from === 'object'
         ? notification.from
         : null;

@@ -439,7 +439,7 @@ body[data-active-screen='dm-screen'] #content-area,
 .notification-filter-type input[type='checkbox']:checked::before {
     transform: rotate(-45deg) scale(1);
 }
-.notification-filter-type span { flex: 1; min-width: 0; line-height: 1.5; }
+.notification-filter-type span { flex: 1; min-width: 0; line-height: 1.5; overflow-wrap: anywhere; }
 
 .notification-filter-modal .user-invite-empty { display: none; }
 
@@ -560,7 +560,6 @@ body[data-active-screen='dm-screen'] #content-area,
 .notification-avatar-icon svg {
     width: 16px;
     height: 16px;
-    fill: currentColor;
 }
 
 .notification-type-badge {
@@ -581,7 +580,6 @@ body[data-active-screen='dm-screen'] #content-area,
 .notification-type-badge svg {
     width: 8.8px;
     height: 8.8px;
-    fill: currentColor;
 }
 
 .notification-type-badge[data-type='like'],
