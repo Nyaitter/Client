@@ -1,6 +1,14 @@
 {
   "versions": [
     {
+      "commit": "accd0a62154ab5e4e2ccd218d74f61928d5b8cb9",
+      "short": "accd0a6",
+      "date": "2026-12-31T12:28:13Z",
+      "branch": "main",
+      "message": "下書き要約の走査を短縮し、原文と翻訳の切り替えで表示要素を再利用",
+      "dist": "dist/2393b6411b19aea4"
+    },
+    {
       "commit": "e8829951f429ca72e16fd3f49f801b2b92009a1a",
       "short": "e882995",
       "date": "2026-12-31T11:57:06Z",
@@ -391,14 +399,6 @@
       "branch": "main",
       "message": "設定のクライアント画面をGitの版管理に刷新し、クライアントの版を追跡できるようにする",
       "dist": "dist/2d00c07affcaf21b"
-    },
-    {
-      "commit": "21e8f05610b6aad2a6e66954a0fdf1fc89ab70f7",
-      "short": "21e8f05",
-      "date": "2026-12-29T21:45:46+09:00",
-      "branch": "main",
-      "message": "クライアントを軽量化し、DM新規作成ボタンの白アイコンと通話切断時の復帰導線を修正",
-      "dist": "dist/74b75a2e33368a54"
     }
   ]
 }
