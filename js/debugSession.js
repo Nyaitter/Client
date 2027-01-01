@@ -155,15 +155,15 @@
         const text = window.NyaitterI18n?.t(key);
         return text && text !== key ? text : fallback;
     };
-    function details() {
+    function details(time = new Date()) {
         return {
-            schema: 1, generatedAt: new Date().toISOString(), build: build || 'unknown',
+            format: 1, captured: time.toISOString(), build: build || 'unknown',
             environment: {
                 online: navigator.onLine, touch: navigator.maxTouchPoints > 0,
                 engine: /iPhone|iPad|iPod|AppleWebKit(?!.*Chrome)/.test(navigator.userAgent) ? 'WebKit' :
                     /Chrome/.test(navigator.userAgent) ? 'Blink' : /Firefox/.test(navigator.userAgent) ? 'Gecko' : 'other',
             },
-            incidents,
+            incidents: incidents.map(({ key, ...entry }) => entry),
         };
     }
     function refreshDetails() {
@@ -219,7 +219,15 @@
             // Store only fixed codes and allowlisted source locations, never the
             // thrown message, stack string, page URL, request, or user data.
             code = ['error', 'rejection', 'chunk', 'startup'].includes(code) ? code : 'error';
-            const key = JSON.stringify([type, code, frames]);
+            let chunkHash;
+            if (code === 'chunk' && typeof reason?.message === 'string') {
+                const url = /Failed to fetch dynamically imported module:\s*(https?:\/\/[^\s]+)/i.exec(reason.message)?.[1];
+                if (url?.startsWith(base + 'dist/' + build + '/')) {
+                    const relative = url.slice((base + 'dist/' + build + '/').length);
+                    chunkHash = /^[a-zA-Z0-9_-]{1,64}\.([A-Z0-9]{8})\.js$/.exec(relative)?.[1];
+                }
+            }
+            const key = JSON.stringify([type, code, frames, chunkHash]);
             const last = incidents.at(-1);
             if (last && last.key === key && Date.now() - Date.parse(last.time) < 5000) {
                 last.count++;
@@ -227,7 +235,7 @@
                 if (startup) notify(true);
                 return;
             }
-            incidents.push({ time: new Date().toISOString(), type, code, message: descriptions[code], frames, count: 1, key });
+            incidents.push({ time: new Date().toISOString(), type, code, message: descriptions[code], frames, chunkHash, count: 1, key });
             if (incidents.length > 20) incidents.shift();
             if (node('mainjs-error-dialog').open) refreshDetails();
             notify(startup);
@@ -246,16 +254,10 @@
         node('boot-error-details').onclick = openDetails;
         node('mainjs-error-close').onclick = () => node('mainjs-error-dialog').close();
         node('mainjs-error-reload').onclick = node('boot-retry-btn').onclick = () => location.reload();
-        node('mainjs-error-save').onclick = () => {
-            // Local, explicit export of just the safe error incidents. No
-            // general diagnostics snapshot or screenshot from this path.
-            const data = details();
-            data.incidents = data.incidents.map(({ key, ...entry }) => entry);
-            downloadJson(data);
-        };
+        node('mainjs-error-save').onclick = () => requestExport(false);
     }, { once: true });
     window.addEventListener('keydown', event => {
-        if (node('mainjs-error-dialog')?.open && (event.key === 'Escape' || event.key === 'Tab')) {
+        if (node('mainjs-error-dialog')?.open && !node('debug-export')?.open && (event.key === 'Escape' || event.key === 'Tab')) {
             event.stopImmediatePropagation();
         }
     }, true);
@@ -294,13 +296,37 @@
     for (const name of ['online', 'offline', 'pageshow', 'pagehide', 'nyaitter-bootstrap-error']) {
         window.addEventListener(name, () => record(name, []));
     }
-    function downloadJson(data) {
-        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-        const link = document.createElement('a');
-        link.download = 'Nyaitter_Debug_' + new Date().toISOString().replace(/:/g, '-') + '.json';
-        link.href = URL.createObjectURL(blob);
-        link.click();
-        setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+    function jsonEntry(name, data) {
+        return { name: name + '.json', data: JSON.stringify(data, null, 2) };
+    }
+    async function downloadFallbackZip() {
+        // Startup may have failed before the full exporter could mount. Use
+        // the same ZIP format and safe diagnostics/console members, without
+        // needing a lazy asset or taking a screenshot.
+        try {
+            const time = new Date();
+            if (!globalThis.NyaitterZipWriter) await import(new URL('js/zipWriter.js', base).href);
+            const blob = await globalThis.NyaitterZipWriter([
+                jsonEntry('console', window.NyaitterDebugSession()),
+                jsonEntry('settings', { unavailable: true }),
+                jsonEntry('diagnostics', { ...details(time), screenshot: null,
+                    screenshotMask: 'masked', redactions: ['untrusted log arguments', 'free text', 'account identifiers'] }),
+            ]);
+            const link = document.createElement('a');
+            link.download = 'Nyaitter_Debug_' + time.toISOString().replace(/:/g, '-') + '.zip';
+            link.href = URL.createObjectURL(blob);
+            link.click();
+            setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+        } catch {
+            window.alert(localized('debug.failed', '診断ファイルの保存に失敗しました'));
+        }
+    }
+    function requestExport(confirmFallback = true) {
+        if (node('debug-export')) return;
+        if (!window.dispatchEvent(new Event('nyaitter:debug-export', { cancelable: true }))) return;
+        if (confirmFallback && !window.confirm(localized('debug.logs_only',
+            '診断機能を読み込めません。内容を伏せたログだけをこの端末に保存しますか？'))) return;
+        void downloadFallbackZip();
     }
     Object.defineProperty(window, 'NyaitterDebugSession', {
         value() {
@@ -311,7 +337,9 @@
             };
         },
     });
-    window.NyaitterDebugSession.downloadJson = downloadJson;
+    window.NyaitterDebugSession.details = details;
+    window.NyaitterDebugSession.downloadFallbackZip = downloadFallbackZip;
+    window.NyaitterDebugSession.requestExport = requestExport;
 })();
 
 (() => {
@@ -321,15 +349,7 @@
     let suppress;
     let suppressUntil = 0;
 
-    function request() {
-        if (document.getElementById('debug-export')) return;
-        if (!window.dispatchEvent(new Event('nyaitter:debug-export', { cancelable: true }))) return;
-        // 起動に失敗して書き出しモジュールに届かない場合も、ログは取り出せるようにする。
-        const label = window.NyaitterI18n?.t('debug.logs_only');
-        if (!window.confirm(label && label !== 'debug.logs_only' ? label :
-            '診断機能を読み込めません。内容を伏せたログだけをこの端末に保存しますか？')) return;
-        window.NyaitterDebugSession.downloadJson(window.NyaitterDebugSession());
-    }
+    function request() { window.NyaitterDebugSession.requestExport(); }
     window.addEventListener('nyaitter:request-debug', request);
     window.addEventListener('keydown', event => {
         const dialog = document.getElementById('debug-export');

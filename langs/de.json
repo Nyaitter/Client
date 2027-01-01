@@ -85,7 +85,6 @@
   "dm.tab_requests": "Anfragen",
   "dm.unknown_name": "Unbekannt",
   "dm.user_number": "Nutzer #{id}",
-  "error.app.debug_privacy": "Nur Diagnoseinformationen werden auf diesem Gerät gespeichert. Beiträge, Direktnachrichten und Anmeldedaten sind ausgeschlossen. Nichts wird automatisch gesendet.",
   "error.app.open_details": "Details ansehen",
   "error.app.body": "Bei Nyaitter ist etwas schiefgelaufen",
   "error.app.hint_cache": "Die Ursache kann dein Cache oder Browser-Erweiterungen sein",

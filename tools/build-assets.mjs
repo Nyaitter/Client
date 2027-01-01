@@ -40,7 +40,7 @@ const emojiCatalog = Object.fromEntries(JSON.parse(readFileSync('emoji/list.json
 writeFileSync('js/customEmojiCatalog.js', `export default ${JSON.stringify(emojiCatalog, null, 4)};\n`);
 
 const globals = [
-    'js/debugSession.js', 'config.js', 'i18n.js', 'dm-key-code-store.js',
+    'js/zipWriter.js', 'js/debugSession.js', 'config.js', 'i18n.js', 'dm-key-code-store.js',
     'vendor/nyaitter.js/dist/nyaitter.js', 'vendor/nyaitterui/dist/nyaitter-ui.js',
 ];
 const globalSource = globals.map(file => readFileSync(file, 'utf8')).join('\n;\n') +

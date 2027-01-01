@@ -85,7 +85,6 @@
   "dm.tab_requests": "Richieste",
   "dm.unknown_name": "Sconosciuto",
   "dm.user_number": "Utente #{id}",
-  "error.app.debug_privacy": "Su questo dispositivo vengono salvate solo informazioni diagnostiche, senza post, messaggi diretti o credenziali. Nulla viene inviato automaticamente.",
   "error.app.open_details": "Visualizza dettagli",
   "error.app.body": "Qualcosa è andato storto su Nyaitter",
   "error.app.hint_cache": "La cache o le estensioni del browser potrebbero essere la causa",

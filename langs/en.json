@@ -86,7 +86,6 @@
   "dm.tab_requests": "Requests",
   "dm.unknown_name": "Unknown",
   "dm.user_number": "User #{id}",
-  "error.app.debug_privacy": "Only diagnostic information is saved on this device. Posts, DMs and credentials are excluded. Nothing is sent automatically.",
   "error.app.open_details": "View details",
   "error.app.body": "Something went wrong with Nyaitter",
   "error.app.hint_cache": "It may be caused by your cache or browser extensions",

@@ -85,7 +85,6 @@
   "dm.tab_requests": "요청",
   "dm.unknown_name": "알 수 없음",
   "dm.user_number": "사용자 #{id}",
-  "error.app.debug_privacy": "진단 정보만 이 기기에 저장합니다. 게시물, DM, 인증 정보는 포함되지 않으며 자동으로 전송하지 않습니다.",
   "error.app.open_details": "자세히 보기",
   "error.app.body": "Nyaitter에 문제가 발생했습니다",
   "error.app.hint_cache": "캐시나 브라우저 확장 프로그램이 원인일 수 있습니다",

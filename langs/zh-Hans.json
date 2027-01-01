@@ -85,7 +85,6 @@
   "dm.tab_requests": "请求",
   "dm.unknown_name": "未知",
   "dm.user_number": "用户 #{id}",
-  "error.app.debug_privacy": "仅将诊断信息保存到此设备，不包含帖子、私信或凭据，也不会自动发送。",
   "error.app.open_details": "查看详情",
   "error.app.body": "Nyaitter 出现了问题",
   "error.app.hint_cache": "可能是缓存或浏览器扩展导致的",

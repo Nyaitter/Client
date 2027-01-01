@@ -85,7 +85,6 @@
   "dm.tab_requests": "📩",
   "dm.unknown_name": "👤 ❓",
   "dm.user_number": "👤 #{id}",
-  "error.app.debug_privacy": "🛠️ ➡️ 📱・📝💬🔑🚫・📤🚫",
   "error.app.open_details": "🔎",
   "error.app.body": "🐛 ⚠️ Nyaitter",
   "error.app.hint_cache": "🗄️ 🧩 ❓",

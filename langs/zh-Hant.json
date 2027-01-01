@@ -85,7 +85,6 @@
   "dm.tab_requests": "請求",
   "dm.unknown_name": "未知",
   "dm.user_number": "使用者 #{id}",
-  "error.app.debug_privacy": "僅將診斷資訊儲存到此裝置，不包含貼文、私訊或憑證，也不會自動傳送。",
   "error.app.open_details": "檢視詳細資訊",
   "error.app.body": "Nyaitter 發生了問題",
   "error.app.hint_cache": "可能是快取或瀏覽器擴充功能造成的",

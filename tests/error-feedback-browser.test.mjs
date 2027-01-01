@@ -2,24 +2,35 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { makePosts, openClient } from './support/client-harness.mjs';
+import { readZipEntries } from '../js/utils/zip.js';
 
 const secret = 'private-DM_bearer_token_fixture_75931';
 const activeToast = '.nyaitter-toast.is-error.is-visible:not(.is-leaving)';
-async function downloadReport(page) {
+async function downloadReport(page, { fallback = false } = {}) {
     const downloading = page.waitForEvent('download');
     await page.locator('#mainjs-error-save').click();
+    if (!fallback) {
+        const normal = page.locator('#debug-export');
+        await normal.waitFor();
+        await normal.locator('a[download]').click();
+        await normal.waitFor({state:'hidden'});
+    }
     const download = await downloading;
-    assert.match(download.suggestedFilename(), /^Nyaitter_Debug_.*\.json$/);
-    const raw = await readFile(await download.path(), 'utf8');
-    assert.ok(!raw.includes(secret), 'diagnostic file must not export exception, content, URL or credentials');
-    assert.ok(!raw.includes('http://127.0.0.1'), 'diagnostic file must not include page URLs');
-    return JSON.parse(raw);
+    assert.match(download.suggestedFilename(), /^Nyaitter_Debug_.*\.zip$/);
+    const raw = await readFile(await download.path());
+    assert.ok(!raw.includes(Buffer.from(secret)), 'diagnostic ZIP must not export exception, content, URL or credentials');
+    const entries = new Map((await readZipEntries(raw)).map(entry => [entry.name, Buffer.from(entry.data)]));
+    assert.ok(entries.has('console.json') && entries.has('settings.json') && entries.has('diagnostics.json'));
+    const report = entries.get('diagnostics.json').toString();
+    assert.ok(!report.includes('http://127.0.0.1'), 'diagnostic file must not include page URLs');
+    assert.ok(!entries.get('console.json').toString().includes('http://127.0.0.1'));
+    return JSON.parse(report);
 }
 
 for (const engine of ['chromium','webkit']) {
     test(engine + ': unexpected error/rejection show one actionable toast and safe local report, not a blocking overlay', async t => {
         if (engine === 'webkit' && !process.env.NYAITTER_WEBKIT_PATH) return t.skip('WebKit executable not configured');
-        const {page,close} = await openClient({engine,mobile:true,width:320,height:640,theme:'dark', posts:makePosts(4)});
+        const {page,close} = await openClient({engine,mobile:true,width:320,height:640,theme:'dark', accountSettings:{toast_duration:30}, posts:makePosts(4)});
         t.after(close);
         await page.locator('#timeline > .post').first().waitFor();
         const before = await page.locator('#timeline > .post').count();
@@ -51,7 +62,8 @@ for (const engine of ['chromium','webkit']) {
         assert.ok(bounds.x>=0&&bounds.right<=320&&bounds.close>bounds.title,JSON.stringify(bounds));
         assert.ok(!((await dialog.innerText()).includes(secret)));
         const report=await downloadReport(page);
-        assert.equal(report.schema,1);
+        assert.equal(report.format,1);
+        assert.equal(await dialog.locator('[data-i18n="error.app.debug_privacy"]').count(),0);
         assert.match(report.build,/^[a-f0-9]{16}$/);
         assert.ok(report.incidents.some(e=>e.code==='error'&&e.type==='TypeError'&&e.count===5),JSON.stringify(report));
         assert.ok(report.incidents.some(e=>e.code==='rejection'),JSON.stringify(report));
@@ -67,7 +79,7 @@ for (const engine of ['chromium','webkit']) {
             const boot=document.getElementById('boot-module').src;
             sessionStorage.setItem('nyaitter_stale_chunk_reloaded',/dist\/([^/]+)/.exec(boot)[1]);
             const marker=window.__errorFixtureMarker=performance.now();
-            void import(new URL('missing-error-fixture.js',boot).href);
+            void import(new URL('missing-error-fixture.ABCDEFG2.js',boot).href);
             return marker;
         });
         await page.locator(activeToast).waitFor();
@@ -79,6 +91,7 @@ for (const engine of ['chromium','webkit']) {
         await dialog.waitFor();
         const second=await downloadReport(page);
         assert.ok(second.incidents.some(e=>e.code==='chunk'),JSON.stringify(second));
+        if(engine==='chromium') assert.ok(second.incidents.some(e=>e.chunkHash==='ABCDEFG2'),JSON.stringify(second));
         await page.keyboard.press('Escape');
         await dialog.waitFor({state:'hidden'});
         assert.equal(await page.locator('#timeline > .post').count(),before);
@@ -86,7 +99,7 @@ for (const engine of ['chromium','webkit']) {
 
     test(engine + ': the toast chunk can itself fail without trapping the app or losing error diagnostics', async t=>{
         if (engine === 'webkit' && !process.env.NYAITTER_WEBKIT_PATH) return t.skip('WebKit executable not configured');
-        const {page,close} = await openClient({engine,mobile:true,posts:makePosts(3),transformAsset(file,body){
+        const {page,close} = await openClient({engine,mobile:true,accountSettings:{toast_duration:30},posts:makePosts(3),transformAsset(file,body){
             if (/^dist\/[a-f0-9]{16}\/appFeedback\.[A-Z0-9]{8}\.js$/.test(file)) return "import './missing-feedback-dependency.js';";
             return body;
         }});
@@ -105,6 +118,22 @@ for (const engine of ['chromium','webkit']) {
         assert.equal(await page.locator('#timeline > .post').count(),3);
     });
 
+    test(engine + ': missing full debug exporter still downloads the standard ZIP', async t=>{
+        if (engine === 'webkit' && !process.env.NYAITTER_WEBKIT_PATH) return t.skip('WebKit executable not configured');
+        const {page,close} = await openClient({engine,mobile:true,accountSettings:{toast_duration:30},posts:makePosts(3),transformAsset(file,body){
+            if (/^dist\/[a-f0-9]{16}\/debugExport\.[A-Z0-9]{8}\.js$/.test(file)) return "import './missing-debug-export-dependency.js';";
+            return body;
+        }});
+        t.after(close);
+        await page.locator('#timeline > .post').first().waitFor();
+        await page.evaluate(value=>setTimeout(()=>{throw new Error(value);},0),secret);
+        await page.locator(activeToast+' .nyaitter-toast-content').click();
+        await page.locator('#mainjs-error-dialog').waitFor();
+        const report=await downloadReport(page,{fallback:true});
+        assert.equal(report.format,1);
+        assert.ok(report.incidents.some(e=>e.code==='error'));
+    });
+
     test(engine + ': missing startup chunk provides retry and dismissible downloadable diagnostics', async t=>{
         if (engine === 'webkit' && !process.env.NYAITTER_WEBKIT_PATH) return t.skip('WebKit executable not configured');
         const {page,close} = await openClient({engine,mobile:true,width:320,height:640,transformAsset(file,body){
@@ -118,7 +147,8 @@ for (const engine of ['chromium','webkit']) {
         assert.equal(await page.locator('#mainjs-error-dialog').isVisible(),false);
         await page.locator('#boot-error-details').click();
         await page.locator('#mainjs-error-dialog').waitFor();
-        const report=await downloadReport(page);
+        const report=await downloadReport(page,{fallback:true});
+        assert.equal(report.format,1);
         assert.ok(report.incidents.some(e=>e.code==='startup'));
         await page.locator('#mainjs-error-close').click();
         await page.locator('#mainjs-error-dialog').waitFor({state:'hidden'});

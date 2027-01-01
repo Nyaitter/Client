@@ -85,7 +85,6 @@
   "dm.tab_requests": "Demandes",
   "dm.unknown_name": "Inconnu",
   "dm.user_number": "Utilisateur #{id}",
-  "error.app.debug_privacy": "Seules les informations de diagnostic sont enregistrées sur cet appareil, sans publications, messages privés ni identifiants de connexion. Aucun envoi automatique.",
   "error.app.open_details": "Voir les détails",
   "error.app.body": "Un problème est survenu avec Nyaitter",
   "error.app.hint_cache": "Cela peut être dû à votre cache ou aux extensions du navigateur",

@@ -85,7 +85,6 @@
   "dm.tab_requests": "الطلبات",
   "dm.unknown_name": "غير معروف",
   "dm.user_number": "المستخدم #{id}",
-  "error.app.debug_privacy": "تُحفظ معلومات التشخيص فقط على هذا الجهاز، دون المنشورات أو الرسائل الخاصة أو بيانات الاعتماد. لا يُرسل شيء تلقائيًا.",
   "error.app.open_details": "عرض التفاصيل",
   "error.app.body": "حدث خطأ ما في Nyaitter",
   "error.app.hint_cache": "قد يكون السبب ذاكرة التخزين المؤقت أو إضافات المتصفح",

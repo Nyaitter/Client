@@ -172,7 +172,7 @@ function openExport(snapshot) {
     if (document.getElementById('debug-export')) return;
     // フォーカス移動でキーボードやメニューが閉じる前の位置と構造を固定する。
     const time = new Date();
-    const report = diagnostics(time);
+    const report = { ...diagnostics(time), ...window.NyaitterDebugSession?.details?.(time) };
     const fixedFiles = [entry('console', snapshot), entry('settings', settingsSnapshot())];
     let screen;
     try {
@@ -282,6 +282,6 @@ export function showDebugExport() {
         openExport(window.NyaitterDebugSession?.() ?? { unavailable: true });
     } catch {
         document.getElementById('debug-export')?.remove();
-        window.alert(t('debug.failed'));
+        void window.NyaitterDebugSession?.downloadFallbackZip?.();
     }
 }

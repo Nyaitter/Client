@@ -279,6 +279,6 @@ export function mountAppShell() {
         event.preventDefault();
         void import('./modules/debugExport.js')
             .then(({ showDebugExport }) => showDebugExport())
-            .catch(() => window.alert(t('debug.failed')));
+            .catch(() => window.NyaitterDebugSession?.downloadFallbackZip?.());
     });
 }
