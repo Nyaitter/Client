@@ -3,6 +3,8 @@ import { convertTextareaToDirectEditor } from './editorElement.js';
 import { buildTableSource, splitTableRowCells, isTableDelimiterLine, findMarkdownTableBlock, canRenderTableBlockAtCaret } from './editorTableSource.js';
 import {
     ensureNyaitterImeReady,
+    ensureNyaitterImeCoreReady,
+    nyaitterImeCore,
     nyaitterIme,
     readNyaitterImePreference,
     saveNyaitterImePreference,
@@ -1599,20 +1601,26 @@ function removeNyaitterImeSelection(editor, start, end) {
     autoResizeMarkdownEditor(editor);
 }
 
+const NYAITTER_IME_OPTIONS = {
+    ignoredTexts: ['*', '#', '_', '~', '`', '[', ']', '(', ')', '{', '}', '>', '|', '\\'],
+    customDictionary: [
+        { reading: 'にゃいったー', surface: 'Nyaitter' },
+        { reading: 'あってん', surface: 'Atten' },
+        { reading: 'すくらっちゃー', surface: 'Scratcher' },
+        { reading: 'ぶいあーるちゃっと', surface: 'VRChat' },
+        { reading: 'ゔいあーるちゃっと', surface: 'VRChat' },
+        { reading: 'ちゃっぴー', surface: 'ChatGPT' },
+    ],
+};
+
 function applyNyaitterImeComposition(editor, composition, ime) {
     if (editor._nyaitterImeComposition !== composition || !composition.active) return;
-    if (ime && !composition.session) composition.session = ime.createSession({
-        ignoredTexts: ['*', '#', '_', '~', '`', '[', ']', '(', ')', '{', '}', '>', '|', '\\'],
-        customDictionary: [
-            { reading: 'にゃいったー', surface: 'Nyaitter' },
-            { reading: 'あってん', surface: 'Atten' },
-            { reading: 'すくらっちゃー', surface: 'Scratcher' },
-            { reading: 'ぶいあーるちゃっと', surface: 'VRChat' },
-            { reading: 'ゔいあーるちゃっと', surface: 'VRChat' },
-            { reading: 'ちゃっぴー', surface: 'ChatGPT' },
-        ],
-    });
-    const converted = composition.source ? (ime ? composition.session.convert(composition.source) : composition.source) : '';
+    if (ime && !composition.session) composition.session = ime.createSession(NYAITTER_IME_OPTIONS);
+    const converted = composition.source ? (
+        ime ? composition.session.convert(composition.source)
+            : nyaitterImeCore ? nyaitterImeCore.toHiragana(composition.source, NYAITTER_IME_OPTIONS)
+                : composition.source
+    ) : '';
     const previousEnd = composition.end;
     composition.converted = converted;
     composition.end = composition.start + converted.length;
@@ -1675,35 +1683,23 @@ function handleNyaitterImeBeforeInput(editor, event) {
     composition.source += event.data;
     editor._nyaitterImeComposition = composition;
 
-    if (nyaitterIme) {
-        applyNyaitterImeComposition(editor, composition, nyaitterIme);
-        return;
-    }
+    applyNyaitterImeComposition(editor, composition, nyaitterIme);
+    if (nyaitterIme || composition.waitingForIme) return;
+    composition.waitingForIme = true;
 
-    const previousEnd = composition.end;
-    composition.converted = composition.source;
-    composition.end = composition.start + composition.source.length;
-    replaceMarkdownEditorRange(
-        editor,
-        composition.source,
-        composition.start,
-        previousEnd,
-        'select',
-    );
-    void ensureNyaitterImeReady()
-        .then((ime) => applyNyaitterImeComposition(editor, composition, ime))
+    // Only the current composition may be updated by a later dictionary load.
+    void ensureNyaitterImeCoreReady().then(() => {
+        if (!nyaitterIme) applyNyaitterImeComposition(editor, composition, null);
+        return ensureNyaitterImeReady();
+    }).then(ime => applyNyaitterImeComposition(editor, composition, ime))
         .catch(() => {
-            editor._nyaitterImeEnabled = false;
-            delete editor._nyaitterImeComposition;
-            const button = editor
-                .closest('.markdown-textarea-editor')
+            if (editor._nyaitterImeComposition !== composition || !composition.active) return;
+            const button = editor.closest('.markdown-textarea-editor')
                 ?.parentElement?.querySelector('.nyaitter-ime-button');
             if (button) {
-                updateNyaitterImeButton(button, false);
                 button.title = t('editor.ime_load_failed');
                 button.setAttribute('aria-label', button.title);
             }
-            renderDirectContentEditor(editor);
         });
 }
 
@@ -2585,24 +2581,29 @@ export function setupMarkdownEditorPreviewButton(container, editor) {
     imeButton.innerHTML = ICONS.ime;
     editor._nyaitterImeEnabled = readNyaitterImePreference();
     updateNyaitterImeButton(imeButton, editor._nyaitterImeEnabled);
-    const loadImeAssets = async () => {
+    let editorImeLoadPromise = null;
+    const loadImeAssets = () => {
+        if (nyaitterIme || editorImeLoadPromise) return editorImeLoadPromise;
         imeButton.setAttribute('aria-busy', 'true');
         imeButton.innerHTML = '<span class="nyaitter-ime-spinner" aria-hidden="true"></span>';
-        try {
-            const ime = await ensureNyaitterImeReady();
-            if (editor._nyaitterImeComposition?.active) {
-                applyNyaitterImeComposition(editor, editor._nyaitterImeComposition, ime);
+        editorImeLoadPromise = ensureNyaitterImeReady().then(() => {
+            if (editor._nyaitterImeEnabled) updateNyaitterImeButton(imeButton, true);
+        }).catch(() => {
+            if (editor._nyaitterImeEnabled) {
+                imeButton.title = t('editor.ime_load_failed');
+                imeButton.setAttribute('aria-label', imeButton.title);
             }
-        } catch (_) {
-            editor._nyaitterImeEnabled = false;
-            updateNyaitterImeButton(imeButton, false);
-            imeButton.title = t('editor.ime_load_failed');
-            imeButton.setAttribute('aria-label', imeButton.title);
-        } finally {
+        }).finally(() => {
+            editorImeLoadPromise = null;
             imeButton.removeAttribute('aria-busy');
             imeButton.innerHTML = ICONS.ime;
-        }
+        });
+        return editorImeLoadPromise;
     };
+    editor.addEventListener('focus', () => {
+        if (editor._nyaitterImeEnabled) void loadImeAssets();
+    });
+    if (editor._nyaitterImeEnabled && editor === document.activeElement) void loadImeAssets();
     imeButton.addEventListener('pointerdown', (event) => event.preventDefault());
     imeButton.addEventListener('click', async () => {
         const enabled = !editor._nyaitterImeEnabled;
@@ -2617,10 +2618,6 @@ export function setupMarkdownEditorPreviewButton(container, editor) {
     });
     previewButton.insertAdjacentElement('afterend', imeButton);
     imeButton.insertAdjacentElement('afterend', decorationButton);
-    // The IME engine (~830KB plus its dictionary) is intentionally not
-    // preloaded when an editor is built: it loads on demand when the user
-    // toggles the IME button or starts a conversion (the composition path
-    // replays the in-progress composition once the engine is ready).
 }
 
 export function updateMarkdownEditorPreview(
