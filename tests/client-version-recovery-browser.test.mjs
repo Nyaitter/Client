@@ -21,7 +21,7 @@ const startup = commit => `document.body.dataset.running='${commit}';`;
 async function serve(t) {
     const cdnRequests = [];
     const waiting = new Set();
-    let manifestRequests = 0, available = false, blockBootFiles = false, recoverDefault = false, origin;
+    let manifestRequests = 0, bridgeRequests = 0, available = false, blockBootFiles = false, recoverDefault = false, origin;
     const rewriteSource = file => readFileSync(new URL(file, ROOT), 'utf8')
         .replace("'https://cdn.nyaitter.jp'", JSON.stringify(origin+'/cdn'));
     const server = createServer((req, res) => {
@@ -29,16 +29,22 @@ async function serve(t) {
         const path = url.pathname;
         const write = (type, body, status=200) => res.writeHead(status, {'Content-Type':type,'Cache-Control':'no-store'}).end(body);
         if (path === '/app/' || path === '/app/index.html') {
-            const html = recoverDefault ? startingHtml.replace('</head>', '<script id="client-version-bridge" data-default type="module" src="./client-version-policy.js"></script><script id="boot-module" type="module" src="./'+defaultDist+'/startup.js"></script></head>') : startingHtml;
+            const html = recoverDefault ? startingHtml.replace('</head>', '<script defer src="./boot-globals.js"></script><script id="boot-module" type="module" src="./'+defaultDist+'/startup.js"></script></head>') : startingHtml;
             return write('text/html',html);
         }
-        if (path === '/app/'+defaultDist+'/startup.js') return write('text/javascript',`navigator.serviceWorker.register(new URL('../../sw.js',import.meta.url),{scope:new URL('../../',import.meta.url).href}); import('../../client-version-policy.js?bundled').then(m=>m.startAutomaticVersionChecks());`);
+        if (path === '/app/boot-globals.js') return write('text/javascript',readFileSync(new URL('config.js',ROOT),'utf8'));
+        if (path === '/app/'+defaultDist+'/startup.js') return write('text/javascript',`
+            const policy=globalThis[Symbol.for('nyaitter.client-version-policy')] ||= {initialized:false};
+            if (!policy.initialized) {policy.initialized=true;document.body.dataset.bundledStarted='true';}
+            navigator.serviceWorker.register(new URL('../../sw.js',import.meta.url),{scope:new URL('../../',import.meta.url).href});
+        `);
         if (path === '/app/sw.js') return write('text/javascript',rewriteSource('sw.js'));
-        if (path === '/app/client-version-policy.js') return write('text/javascript',rewriteSource('client-version-policy.js'));
+        if (path === '/app/client-version-policy.js') {bridgeRequests++;return write('text/javascript',rewriteSource('client-version-policy.js'));}
         if (path === '/app/config.js') return write('text/javascript',deferredConfig);
         if (path === '/app/dm-key-code-store.js' || path === '/app/vendor/nyaitter.js/dist/nyaitter.js') return write('text/javascript','');
         if (path === '/app/manifest.json') {
             manifestRequests++;
+            if (recoverDefault) return write('application/json',JSON.stringify({client_nap:source,api_url:origin+'/fixture-api/'}));
             waiting.add(res);
             res.on('close',()=>waiting.delete(res));
             return;
@@ -51,7 +57,7 @@ async function serve(t) {
                 return write('text/plain','unavailable',503);
             }
             if (file === 'index.html') return write('text/html',selectedHtml(commit));
-            if (file === 'manifest.json') return write('application/json',manifest);
+            if (file === 'manifest.json') return write('application/json',recoverDefault ? JSON.stringify({client_nap:source,api_url:origin+'/fixture-api/'}) : manifest);
             if (file === 'config.js') return write('text/javascript',deferredConfig);
             if (file === dist(commit)+'/startup.js') return write('text/javascript',startup(commit));
         }
@@ -61,7 +67,7 @@ async function serve(t) {
     await once(server,'listening');
     origin='http://127.0.0.1:'+server.address().port;
     t.after(()=>{ for(const res of waiting) res.destroy(); server.closeAllConnections(); server.close(); });
-    return {origin, cdnRequests, manifestRequests:()=>manifestRequests, pendingManifest:()=>waiting.size,
+    return {origin, cdnRequests, manifestRequests:()=>manifestRequests, pendingManifest:()=>waiting.size, bridgeRequests:()=>bridgeRequests,
         blockBoot:()=>{blockBootFiles=true;}, enableMissing:()=>{available=true;}, enableRecovery:()=>{recoverDefault=true;}};
 }
 
@@ -90,6 +96,20 @@ async function open(t, engine) {
 
 const engines = ['chromium', ...(process.env.NYAITTER_WEBKIT_PATH ? ['webkit'] : [])];
 for (const engine of engines) {
+    test(engine + ': fresh and automatic default startup never downloads the raw policy', {timeout:30000}, async t=>{
+        const {fixture,page}=await open(t,engine);
+        fixture.enableRecovery();
+        await page.evaluate(()=>{localStorage.removeItem('nyaitter-always-latest');localStorage.removeItem('nyaitter-current-version');});
+        await page.reload({waitUntil:'domcontentloaded',timeout:10000});
+        await page.waitForFunction(()=>!!navigator.serviceWorker.controller,{timeout:10000});
+        assert.equal(fixture.bridgeRequests(),0);
+        assert.equal(await page.locator('body').getAttribute('data-bundled-started'),'true');
+        await page.evaluate(commit=>{localStorage.setItem('nyaitter-always-latest','1');localStorage.setItem('nyaitter-current-version',commit);},OLD);
+        await page.reload({waitUntil:'domcontentloaded',timeout:10000});
+        await page.waitForFunction(()=>document.body.dataset.bundledStarted==='true',{timeout:5000});
+        assert.equal(fixture.bridgeRequests(),0);
+    });
+
     test(engine + ': default uncontrolled startup restores evicted manual selection when the service worker claims', {timeout:30000}, async t=>{
         const {fixture,page}=await open(t,engine);
         await page.evaluate(commit=>localStorage.setItem('nyaitter-current-version',commit),OLD);
