@@ -76,29 +76,6 @@ body[data-active-screen='dm-screen'] #content-area,
     position: relative;
 }
 
-.dm-modal-content .modal-close-btn {
-    top: 1rem;
-    right: 1rem;
-    background: transparent;
-    color: var(--secondary-text-color);
-    font-size: 1.4rem;
-    width: 2rem;
-    height: 2rem;
-    border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    border: none;
-    line-height: 1;
-    transition: background-color 0.15s ease, color 0.15s ease;
-}
-
-.dm-modal-content .modal-close-btn:hover {
-    background-color: var(--bg-color);
-    color: var(--text-color);
-}
-
 .dm-modal-body {
     display: flex;
     flex-direction: column;
@@ -360,21 +337,6 @@ body[data-active-screen='dm-screen'] #content-area,
     padding: 12.8px 19.2px;
     border-bottom: 0.8px solid var(--border-color);
 }
-
-.notification-filter-close {
-    display: inline-flex;
-    width: 25.6px;
-    height: 25.6px;
-    align-items: center;
-    justify-content: center;
-    border: 0;
-    border-radius: 8px;
-    background: transparent;
-    color: var(--secondary-text-color);
-    font-size: 1.25rem;
-    cursor: pointer;
-}
-.notification-filter-close:hover { color: var(--primary-color); background: var(--main-bg-color); }
 
 .notification-filter-body {
     padding: 12.8px 19.2px;

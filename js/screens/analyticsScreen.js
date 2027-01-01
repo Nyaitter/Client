@@ -76,34 +76,28 @@ export async function showAnalyticsScreen(_, showScreenFn) {
     if (!view) return;
     const { actions, status, body, isCurrent } = view;
     const { analytics, posts } = globalThis.NyaitterClientInstance;
-    const period = element('select', null, 'nui-input analytics-period-select');
-    period.setAttribute('aria-label', t('analytics.period'));
+    let period = 28;
     const pills = element('div', null, 'analytics-period');
     pills.setAttribute('role', 'group');
     pills.setAttribute('aria-label', t('analytics.period'));
     for (const days of [7, 28]) {
-        const option = element('option', t('analytics.days', { days }));
-        option.value = days;
-        period.append(option);
         const pill = element('button', t('analytics.days', { days }), 'analytics-period-pill');
         pill.type = 'button';
         pill.dataset.days = String(days);
         pill.addEventListener('click', () => {
-            if (period.value === String(days)) return;
-            period.value = String(days);
-            period.dispatchEvent(new Event('change'));
+            if (period === days) return;
+            period = days;
+            void load();
         });
         pills.append(pill);
     }
-    period.value = '28';
     const retry = collectionButton(t('common.retry'));
     retry.hidden = true;
-    actions.append(pills, period, retry);
-    period.hidden = true;
+    actions.append(pills, retry);
 
     function syncPills() {
         for (const pill of pills.querySelectorAll('.analytics-period-pill')) {
-            const active = pill.dataset.days === period.value;
+            const active = Number(pill.dataset.days) === period;
             pill.classList.toggle('is-active', active);
             pill.setAttribute('aria-pressed', String(active));
         }
@@ -118,7 +112,7 @@ export async function showAnalyticsScreen(_, showScreenFn) {
         showLoadingStatus(status);
         body.replaceChildren();
         try {
-            const data = await analytics.overview({ days: Number(period.value) });
+            const data = await analytics.overview({ days: period });
             if (!isLatest()) return;
             const language = getLanguage();
             const formats = {
@@ -174,7 +168,6 @@ export async function showAnalyticsScreen(_, showScreenFn) {
         }
     }
 
-    period.addEventListener('change', load);
     retry.addEventListener('click', load);
     await load();
 }

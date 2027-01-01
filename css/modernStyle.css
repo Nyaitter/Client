@@ -653,7 +653,6 @@ html:root[data-nyaitter-ui="nui"] #page-header,
 html:root .timeline-tabs-sticky-container,
 html:root #profile-tabs,
 html:root #profile-sub-tabs-container,
-html:root .settings-group-list,
 html:root .group-ui-page-heading {
     background: var(--nui-glass);
     -webkit-backdrop-filter: var(--nui-glass-bar-filter);

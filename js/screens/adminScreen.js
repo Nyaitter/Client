@@ -860,12 +860,11 @@ export async function showAdminLogsScreen(showScreenFn = null) {
                     const date = new Date(log.log_time);
                     const timestamp = Number.isNaN(date.getTime()) ? date.toString() : timestamps.format(date);
                     const logItem = document.createElement('div');
-                    logItem.className = 'widget-item nui-list-item';
-                    logItem.style.cssText = 'display: flex; flex-direction: column; gap: 0.25rem;';
+                    logItem.className = 'widget-item nui-list-item admin-log-row';
                     logItem.innerHTML = `
                         <div><strong>SCID:</strong> ${escapeHTML(log.scratch_id)} (#${escapeHTML(log.nyaitter_id)})</div>
-                        <div style="font-size: 0.9rem; color: var(--secondary-text-color);">${timestamp}</div>
-                        <div style="font-size: 0.8rem; color: var(--secondary-text-color); font-family: monospace; word-break: break-all;">${t('admin.identifier_label')}${escapeHTML(log.masked_ip_uuid)}</div>
+                        <time class="nui-help-text"${Number.isNaN(date.getTime()) ? '' : ` datetime="${date.toISOString()}"`}>${timestamp}</time>
+                        <code class="nui-help-text">${t('admin.identifier_label')}${escapeHTML(log.masked_ip_uuid)}</code>
                     `;
                     rows.appendChild(logItem);
                 });

@@ -5,6 +5,10 @@
     --primary-color: #ff9900;
     --primary-hover-color: #e88b00;
     --nui-on-accent: #fff;
+    --nui-target: 44px;
+    --nui-gutter: 1rem;
+    --nui-row-gap: .75rem;
+    --nui-section-gap: 1.25rem;
     --like-color: #f91880;
     --star-color: #ffad1f;
     /* ライトモード(デフォルト)色設定 */
@@ -81,6 +85,8 @@ body.light,
 body.dark,
 [data-theme='dark'] {
     --border-color: var(--d-border-color);
+    --nui-shadow: 0 1px 2px rgb(0 0 0 / 35%);
+    --nui-shadow-md: 0 8px 24px rgb(0 0 0 / 40%);
     --bg-color: var(--d-bg-color);
     --main-bg-color: var(--d-main-bg-color);
     --pg-bg-color: var(--d-pg-bg-color);

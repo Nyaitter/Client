@@ -1,4 +1,5 @@
 import { t } from './modules/i18n.js';
+import { closeButton } from './utils/uiControls.js';
 
 // ログイン画面は開く時点で読み込む。
 export function renderLoginShellHTML() {
@@ -6,7 +7,7 @@ export function renderLoginShellHTML() {
         <!-- ログインモーダル -->
         <div id="login-modal" class="modal-overlay nui-modal-backdrop hidden" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="login-title" tabindex="-1">
             <div class="modal-content login-modal-content nui-modal" style="width: min(416px, calc(100% - 2rem)); max-height: min(608px, calc(100dvh - 2rem)); padding: clamp(1.25rem, 4vw, 2rem); border-radius: 16px;">
-                <button type="button" class="modal-close-btn" aria-label="${t('common.close')}">×</button>
+                ${closeButton()}
                 <div class="login-modal-heading">
                     <button type="button" id="login-back-btn" class="login-modal-back-btn hidden" aria-label="${t('login.back_to_methods')}">←</button>
                     <h3 id="login-title">${t('login.title.select')}</h3>

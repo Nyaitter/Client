@@ -134,19 +134,15 @@
 .settings-signup-invites [data-invite-result]:not([hidden]) { display: grid; gap: 8px; margin-top: 8px; }
 .settings-signup-invites [data-invite-result] button { justify-self: start; }
 .settings-signup-invites [role="status"]:empty { margin: 0; }
-.settings-menu-list {
-    display: grid;
-    border: 0.8px solid var(--border-color);
-    border-radius: 11.2px;
-    background: var(--main-bg-color);
-    overflow: hidden;
-}
+.settings-menu-list.nui-section { gap: 0; }
 .settings-menu-row {
     display: flex;
     align-items: center;
     gap: 9.6px;
-    padding: 12.8px 14.4px;
-    color: var(--text-color);
+    min-block-size: var(--nui-target);
+    box-sizing: border-box;
+    padding: .65rem .25rem;
+    color: var(--nui-text);
     text-decoration: none;
     font-size: .9rem;
     font-weight: 500;
@@ -157,26 +153,22 @@
 .settings-menu-row-title { flex: 1; min-width: 0; }
 .settings-menu-row-chevron { color: var(--secondary-text-color); display: inline-flex; align-items: center; transform: rotate(-90deg); }
 .settings-menu-row-chevron svg { width: 12.8px; height: 12.8px; }
-.settings-redesigned #settings-form fieldset,
-.settings-redesigned .settings-field-card {
-    padding: 16px;
+.settings-redesigned #settings-form fieldset {
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
 }
-.settings-redesigned #settings-form fieldset,
-.settings-redesigned .settings-field-card,
-.settings-redesigned .settings-group-panel > section {
-    border: 0.8px solid var(--border-color);
-    border-radius: 11.2px;
-    background: var(--main-bg-color);
+.settings-redesigned #settings-form legend { padding: 0; margin-block-end: .5rem; }
+.settings-redesigned .settings-group-panel > :is(section, .nui-field) {
     min-width: 0;
+    min-inline-size: 0;
 }
-.settings-field-card { display: grid; gap: 8px; }
-.settings-field-card > label { font-size: .9rem; }
-.settings-redesigned .settings-group-panel[data-settings-panel="editor"] { gap: 9.6px; }
-.settings-redesigned #settings-message-display + .mcs-msg-privacy-panel .mcs-msg-toggle {
-    border-top: 1px solid color-mix(in srgb, var(--mcs-border) 70%, transparent);
+.settings-redesigned .settings-group-panel > section + section {
+    padding-block-start: var(--nui-section-gap);
+    border-block-start: 1px solid var(--nui-border);
 }
-.settings-redesigned .settings-group-panel[data-settings-panel="editor"] .settings-field-card > .settings-help-text { margin-top: 0; }
-.settings-redesigned .settings-select { width: 100%; min-height: 35.2px; border-radius: 7.2px; }
+.settings-redesigned .settings-select { width: 100%; min-height: var(--nui-target); }
 .settings-redesigned .settings-help-text { line-height: 1.7; font-size: .8rem; }
 .settings-redesigned #settings-form .settings-switch-row {
     gap: 12.8px;
@@ -185,52 +177,15 @@
     font-weight: 500;
     font-size: .85rem;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 36.8px;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
     position: relative;
-    min-height: 35.2px;
+    min-height: var(--nui-target);
+    box-sizing: border-box;
     cursor: pointer;
     justify-content: space-between;
 }
 .settings-switch-copy { grid-column: 1; min-width: 0; line-height: 1.45; word-break: auto-phrase; overflow-wrap: break-word; line-break: strict; }
-.settings-switch-row input[type="checkbox"] {
-    position: absolute;
-    opacity: 0;
-    width: 36.8px;
-    height: 22.4px;
-    right: 0;
-    margin: 0;
-    z-index: 1;
-    cursor: pointer;
-}
-.settings-toggle-track {
-    grid-column: 2;
-    width: 36.8px;
-    height: 22.4px;
-    border-radius: 16px;
-    background: var(--secondary-text-color);
-    display: block;
-    position: relative;
-    transition: background .18s;
-}
-.settings-toggle-track::after {
-    content: '';
-    position: absolute;
-    width: 17.6px;
-    height: 17.6px;
-    top: 2.4px;
-    left: 2.4px;
-    border-radius: 50%;
-    background: white;
-    box-shadow: 0 0.8px 2.4px rgb(0 0 0 / 20%);
-    transition: transform .18s;
-}
-.settings-switch-row input:checked + .settings-toggle-track { background: var(--primary-color); }
-.settings-switch-row input:checked + .settings-toggle-track::after { transform: translateX(14.4px); }
-.settings-switch-row input:focus-visible + .settings-toggle-track { outline: 1.6px solid var(--primary-color); outline-offset: 2.4px; }
-.settings-switch-row input:disabled + .settings-toggle-track { opacity: .45; }
-.settings-redesigned .settings-danger-zone { padding: 16px; border: 0.8px solid var(--border-color); border-radius: 11.2px; }
-
 body[data-active-screen="settings-screen"] #main-content {
     display: flex;
     flex-direction: column;
@@ -836,13 +791,8 @@ body[data-active-screen="settings-screen"] #content-area { flex: 1; min-height: 
     opacity: 0.6;
 }
 
-.settings-danger-zone {
-    margin-top: 2rem;
-    margin: 0.75rem 0 0;
-    padding: 1.1rem 0 0;
-    border-top: 0.8px solid var(--border-color);
-}
-
+.settings-account-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.settings-account-actions > :is(a,button) { min-block-size: var(--nui-target); }
 .settings-account-delete {
     margin-bottom: 1.25rem;
     padding-top: 1rem;
@@ -856,44 +806,6 @@ body[data-active-screen="settings-screen"] #content-area { flex: 1; min-height: 
 #settings-delete-account-btn:disabled {
     cursor: not-allowed;
     opacity: 0.6;
-}
-
-#settings-logout-btn,
-#settings-showlog-btn {
-    padding: 0.6rem 1.2rem;
-    font-weight: 700;
-    cursor: pointer;
-    background-color: var(--main-bg-color);
-    border: 0.8px solid var(--like-color);
-    color: var(--like-color);
-    transition:
-        background-color 0.2s,
-        border-color 0.2s;
-    text-decoration-line: none;
-}
-
-#settings-logout-btn:hover,
-#settings-showlog-btn:hover {
-    background-color: var(--danger-color);
-    border-color: var(--like-color);
-}
-
-#settings-account-switcher-btn {
-    padding: 0.6rem 1.2rem;
-    font-weight: 700;
-    cursor: pointer;
-    background-color: var(--main-bg-color);
-    border: 0.8px solid var(--primary-color);
-    color: var(--primary-color);
-    transition:
-        background-color 0.2s,
-        border-color 0.2s;
-    margin-right: 0.5rem;
-}
-
-#settings-account-switcher-btn:hover {
-    background-color: var(--light-primary-color);
-    border-color: var(--primary-color);
 }
 
 .settings-layout {
@@ -1481,13 +1393,10 @@ body[data-active-screen="settings-screen"] #content-area { flex: 1; min-height: 
     min-width: 0;
 }
 
-.settings-group-panel > section:not(.settings-danger-zone),
+.settings-group-panel > section,
 .settings-bot-section,
 .home-tabs-customizer {
     padding: 0;
-}
-.settings-redesigned .settings-group-panel > section {
-    padding: 16px;
 }
 
 .settings-group-panel h4 {
@@ -1498,10 +1407,7 @@ body[data-active-screen="settings-screen"] #content-area { flex: 1; min-height: 
 
 .settings-primary-button,
 .settings-secondary-button,
-.settings-danger-button,
-#settings-logout-btn,
-#settings-showlog-btn,
-#settings-account-switcher-btn {
+.settings-danger-button {
     min-height: 2.5rem;
     border-radius: 4.8px;
     font-size: 0.9rem;
@@ -1860,35 +1766,11 @@ body[data-active-screen="settings-screen"] #content-area { flex: 1; min-height: 
     margin-top: 0.5rem;
 }
 
-.home-tabs-section {
-    background-color: var(--secondary-bg-color, rgba(0, 0, 0, 0.03));
-    border: 0.8px solid var(--border-color);
-    border-radius: 9.6px;
-    padding: 1.2rem;
-}
-
 .home-tabs-section-title {
     margin: 0 0 0.4rem;
     font-size: 1.05rem;
     font-weight: 700;
     color: var(--text-color);
-}
-
-.home-tabs-list {
-    display: flex;
-    flex-direction: column;
-    gap: 0.6rem;
-    min-height: 44.8px;
-    margin-top: 0.8rem;
-    padding: 0.4rem;
-    border-radius: 6.4px;
-    border: 1.6px dashed transparent;
-    transition: background-color 0.2s, border-color 0.2s;
-}
-
-.home-tabs-list.drag-over {
-    border-color: var(--primary-color);
-    background-color: rgba(var(--primary-color-rgb, 111, 66, 193), 0.08);
 }
 
 .home-tabs-list:empty::after {
@@ -1908,10 +1790,6 @@ body[data-active-screen="settings-screen"] #content-area { flex: 1; min-height: 
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0.75rem 1rem;
-    background-color: var(--main-bg-color);
-    border: 0.8px solid var(--border-color);
-    border-radius: 6.4px;
     cursor: grab;
     user-select: none;
     transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, border-color 0.15s ease;
@@ -1937,11 +1815,7 @@ body[data-active-screen="settings-screen"] #content-area { flex: 1; min-height: 
     z-index: 1;
 }
 
-.home-tab-item.is-hidden,
-.home-group-tab-item.is-hidden,
-.home-list-tab-item.is-hidden {
-    opacity: 0.55;
-}
+
 
 .home-group-tabs-empty,
 .home-list-tabs-empty {
@@ -2024,11 +1898,6 @@ body[data-active-screen="settings-screen"] #content-area { flex: 1; min-height: 
     font-size: 0.9rem;
 }
 
-/* Keep the settings screen static. */
-#settings-screen,
-#settings-screen * {
-    transition: none;
-}
 .settings-group-panel > .side-menu-outlet-tabs,
 .settings-group-panel > .side-menu-customizer {
     min-width: 0;
@@ -2084,15 +1953,11 @@ body[data-active-screen="settings-screen"] #content-area { flex: 1; min-height: 
     margin-top: 0.5rem;
 }
 
-.side-menu-zone {
-    display: grid;
-    gap: 0.2rem;
-    padding: 1.2rem;
-    border: 0.8px solid var(--border-color);
-    border-radius: 9.6px;
-    background-color: var(--secondary-bg-color, rgba(0, 0, 0, 0.03));
+.side-menu-zone, .home-tabs-section {
+    gap: .25rem;
+    min-width: 0;
+    padding: 0;
 }
-
 .side-menu-zone[hidden] {
     display: none;
 }
@@ -2104,22 +1969,17 @@ body[data-active-screen="settings-screen"] #content-area { flex: 1; min-height: 
     color: var(--text-color);
 }
 
-.side-menu-list {
-    display: flex;
-    flex-direction: column;
-    gap: 0.6rem;
-    min-height: 44.8px;
-    margin-top: 0.8rem;
-    padding: 0.4rem;
-    border-radius: 6.4px;
-    border: 1.6px dashed transparent;
+.side-menu-list.nui-list,.home-tabs-list.nui-list {
+    gap: 0;
+    min-height: var(--nui-target);
+    margin-top: .4rem;
+    padding: 0;
 }
-
-.side-menu-list.drag-over {
-    border-color: var(--primary-color);
-    background-color: color-mix(in srgb, var(--primary-color) 8%, transparent);
+.side-menu-list.drag-over,.home-tabs-list.drag-over {
+    outline: 2px dashed var(--nui-accent);
+    outline-offset: -2px;
+    background: color-mix(in srgb,var(--nui-accent) 8%,transparent);
 }
-
 .side-menu-list:empty::after {
     content: '';
     display: flex;
@@ -2141,10 +2001,6 @@ body[data-active-screen="settings-screen"] #content-area { flex: 1; min-height: 
     align-items: center;
     justify-content: space-between;
     gap: 0.6rem;
-    padding: 0.75rem 1rem;
-    background-color: var(--main-bg-color);
-    border: 0.8px solid var(--border-color);
-    border-radius: 6.4px;
     cursor: grab;
     user-select: none;
 }
@@ -2250,9 +2106,6 @@ body[data-active-screen="settings-screen"] #content-area { flex: 1; min-height: 
         gap: 0.9rem;
     }
 
-    .side-menu-zone {
-        padding: 0.9rem;
-    }
 
     .side-menu-zone-title {
         font-size: 1rem;
@@ -2278,11 +2131,9 @@ body[data-active-screen="settings-screen"] #content-area { flex: 1; min-height: 
 
 /* Keep navigation labels readable when action buttons cannot fit beside them. */
 @media (max-width: 400px) {
-    .side-menu-customizer .side-menu-item {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr);
-        gap: .5rem;
-    }
+    .side-menu-customizer .side-menu-item { flex-wrap: wrap; }
+    .side-menu-customizer .side-menu-item-main { flex: 1 0 min(8ch, 100%); }
+    .side-menu-customizer .side-menu-actions { margin-inline-start: auto; }
 
     .side-menu-customizer .side-menu-name {
         white-space: normal;
@@ -2332,21 +2183,17 @@ body[data-active-screen="settings-screen"] #content-area { flex: 1; min-height: 
     font-weight: 700;
 }
 
-[data-nyaitter-ui='nui'] .home-tab-item.nui-list-item,
-[data-nyaitter-ui='nui'] .home-group-tab-item.nui-list-item,
-[data-nyaitter-ui='nui'] .home-list-tab-item.nui-list-item,
-[data-nyaitter-ui='nui'] .side-menu-item.nui-list-item {
-    padding: 0.75rem 1rem;
-    border: 0.8px solid var(--border-color);
-    border-radius: 6.4px;
-    background: var(--main-bg-color);
+[data-nyaitter-ui='nui'] :is(.home-tabs-list,.side-menu-list) > .nui-list-item {
+    box-sizing: border-box;
+    padding: .4rem .2rem;
+    min-height: var(--nui-target);
+    border: 0;
+    border-bottom: 1px solid var(--nui-border);
+    border-radius: 0;
+    background: transparent;
 }
 
 @media (max-width: 544px) {
-    [data-nyaitter-ui='nui']     .side-menu-item.nui-list-item {
-        padding: 0.7rem 0.75rem;
-    }
-
     .home-tab-item {
         gap: 0;
     }
@@ -2424,7 +2271,7 @@ body[data-active-screen="settings-screen"] #content-area { flex: 1; min-height: 
 .settings-redesigned #settings-form .settings-client-option .settings-switch-row,
 .settings-client-option .settings-switch-row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 36.8px;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
     column-gap: 12.8px;
     position: relative;
@@ -3107,7 +2954,6 @@ html:root #settings-form h3:focus-visible {
 }
 
 html:root .settings-search input:focus-visible,
-html:root .settings-switch-row input:focus-visible + .settings-toggle-track,
 html:root #settings-form button:focus-visible,
 html:root #settings-form a:focus-visible,
 html:root #settings-form input:focus-visible,

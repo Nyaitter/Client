@@ -2,6 +2,7 @@
 // Mounted in the conversation sheet and in Settings.
 
 import { t } from '../../i18n.js';
+import { toggleTrack } from '../../../utils/uiControls.js';
 import { ICONS } from '../../../icons.js';
 import '../../../iconsExtra.js';
 import {
@@ -32,7 +33,7 @@ export function privacyPanelHTML(prefs, { group = null, idPrefix = '' } = {}) {
                 <span class="mcs-msg-toggle-desc">${escapeHTML(t(item.descKey))}</span>
             </span>
             <input type="checkbox" class="nui-toggle-input" role="switch" data-privacy-key="${escapeHTML(item.key)}" ${itemId(item.key)} ${current[item.key] ? 'checked' : ''}>
-            <span class="nui-toggle-track" aria-hidden="true"><span class="nui-toggle-thumb"></span></span>
+            ${toggleTrack}
         </label>`).join('');
     return `<div class="mcs-msg-privacy-panel">
         ${items}

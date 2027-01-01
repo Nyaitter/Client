@@ -1,4 +1,5 @@
 import { t } from './i18n.js';
+import { closeButton } from '../utils/uiControls.js';
 import { showLoadingStatus } from '../utils/loadingIndicator.js';
 import { getCurrentUser, getPublicProfileCache, getPublicProfileCacheKey } from '../state.js';
 import {
@@ -492,7 +493,7 @@ export function openReplyControlModal(post, onUpdated = null) {
     modal.setAttribute('aria-modal', 'true');
     modal.innerHTML = `
         <div class="modal-content nui-modal" style="max-width: 352px; padding: 1.25rem;">
-            <button type="button" class="modal-close-btn" aria-label="${t('common.close')}">×</button>
+            ${closeButton()}
             <div style="margin-bottom: 1rem;">
                 <h3 style="margin: 0 0 0.4rem 0; font-size: 1.15rem;">${t('post.reply_control_title')}</h3>
                 <p class="nui-help-text" style="margin: 0; font-size: 0.85rem; color: var(--secondary-text-color);">
@@ -1131,7 +1132,7 @@ export async function openCommunityNoteModal(postId, post, postBody) {
 
     modal.innerHTML = `
         <div class="community-note-modal-content nui-modal" style="width: min(448px, calc(100% - 2rem)); padding: 1.5rem;">
-            <button type="button" class="modal-close-btn" id="community-note-modal-close" aria-label="${t('common.close')}">×</button>
+            ${closeButton({ id: 'community-note-modal-close' })}
             <div class="community-note-modal-title nui-modal-title">${t('post.note_create_title')}</div>
 
             <div class="community-note-modal-field">

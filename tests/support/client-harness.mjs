@@ -1,9 +1,22 @@
 import { readFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import bundles from '../../tools/stylesheetBundles.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const origin = 'http://127.0.0.1:18527';
+// Exercise source changes before generating the release's immutable assets.
+async function fixtureAsset(file, source) {
+    if (source) {
+        if (/^dist\/[a-f0-9]+\/startup\.js$/.test(file)) return Buffer.from('import "/bootstrap.js";');
+        const name = /^css\/(\w+)\.[a-f0-9]+\.min\.css$/.exec(file)?.[1];
+        if (Object.hasOwn(bundles, name)) {
+            const parts = await Promise.all(bundles[name].map(part => readFile(join(root, 'css', `${part}.css`), 'utf8')));
+            return Buffer.from(parts.join('\n'));
+        }
+    }
+    return readFile(join(root, file));
+}
 const mime = {
     '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css',
     '.json': 'application/json', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.png': 'image/png',
@@ -99,7 +112,8 @@ export function createDraftFixture() {
 
 export async function openClient({
     mobile = true,
-    engine = 'chromium',
+    engine = process.env.NYAITTER_TEST_ENGINE || 'chromium',
+    source = process.env.NYAITTER_TEST_SOURCE === '1',
     width,
     height,
     theme = 'light',
@@ -178,7 +192,7 @@ export async function openClient({
                 return route.fulfill({ json: { ...manifest, api_url: '/fixture-api', client_nap: 'fixture/client', ...manifestOverrides } });
             }
             try {
-                let body = await readFile(join(root, file));
+                let body = await fixtureAsset(file, source);
                 if (transformAsset) body = transformAsset(file, body);
                 return route.fulfill({ contentType: mime[extname(file)] || 'application/octet-stream', body });
             } catch (error) {

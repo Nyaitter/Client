@@ -6,6 +6,7 @@ import { lazyModule, lazyAction, dispatchLazy } from '../utils/lazyModule.js';
 import { splitUrlAttachmentMode, createUrlCardSkeletonElement, postTextWithoutUrlAttachments } from '../utils/urlAttachment.js';
 import { preserveViewportAround } from './scrollAnchor.js';
 import { t, getLanguage } from './i18n.js';
+import { closeButton } from '../utils/uiControls.js';
 import { autoTranslateEnabled, whenVisible } from './translate.js';
 import { groupAvatarImage } from '../utils/groupAvatar.js';
 import { registerRankAvatar } from './rankAvatarIntegration.js';
@@ -1467,7 +1468,7 @@ export function createPostFormHTML(isModal = false, { draftScope = null } = {}) 
                 <img ${userAvatarAttributes(currentUser)} class="user-icon nui-avatar" alt="${t('composer.account_icon_alt', { name: escapeHTML(currentUser?.name || t('composer.account_fallback')) })}">
             </button>
             <div class="post-account-menu hidden" role="menu"></div>
-            ${isModal ? '<button type="button" class="modal-close-btn" aria-label="' + t('common.close') + '">×</button>' : ''}
+            ${isModal ? closeButton() : ''}
             <div class="form-content">
                 <div class="post-compose-body">
                 <div id="reply-info" class="hidden" style="margin-bottom: 0.5rem; color: var(--secondary-text-color);"></div>

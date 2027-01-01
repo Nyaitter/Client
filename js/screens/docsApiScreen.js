@@ -1,8 +1,10 @@
+import { renderDocsFilters, bindDocsFilters } from './docs/filters.js';
+import { createLoadingIndicator } from '../utils/loadingIndicator.js';
 import { t } from '../modules/i18n.js';
 import { renderDocsHeader } from './docs/header.js';
 import { ICONS } from '../icons.js';
 import { copyTextToClipboard, escapeHTML, showAppAlert, showLoading } from '../utils/helpers.js';
-import { showScreenCompat } from '../screenManager.js';
+import { showScreenCompat, getActiveScreenContext } from '../screenManager.js';
 import '../iconsExtra.js';
 
 let cachedEndpoints = null;
@@ -60,18 +62,18 @@ function renderEndpointsList(endpoints) {
         const tagLabel = ep.tagLabel || cachedTagLabels[ep.tag] || ep.tag;
 
         return `
-            <article class="docs-api-item nui-list-item" data-index="${idx}" data-nui="list-item">
-                <div class="docs-api-item-header" role="button" tabindex="0" aria-expanded="false">
-                    <div class="docs-api-item-left">
+            <details class="docs-api-item nui-list-item" data-index="${idx}" data-nui="list-item">
+                <summary class="docs-api-item-header">
+                    <span class="docs-api-item-left">
                         <span class="docs-api-method-badge docs-api-method-${escapeHTML(methodUpper)} nui-badge">${escapeHTML(methodUpper)}</span>
                         <span class="docs-api-path">${escapeHTML(ep.fullPath)}</span>
                         ${ep.summary ? `<span class="docs-api-summary" title="${escapeHTML(ep.summary)}">${escapeHTML(ep.summary)}</span>` : ''}
-                    </div>
-                    <div class="docs-api-item-right">
+                    </span>
+                    <span class="docs-api-item-right">
                         ${renderAuthBadge(ep.authBadge)}
                         <span class="docs-api-chevron">${ICONS.chevron_down}</span>
-                    </div>
-                </div>
+                    </span>
+                </summary>
                 <div class="docs-api-item-body">
                     ${ep.description ? `<p style="margin:0 0 0.75rem; color:var(--text-color);">${escapeHTML(ep.description)}</p>` : ''}
                     <div class="docs-api-section-title nui-section-title">${t('docsapi.category')}</div>
@@ -93,23 +95,9 @@ function renderEndpointsList(endpoints) {
                         </div>
                     ` : ''}
                 </div>
-            </article>
+            </details>
         `;
     }).join('');
-
-    listContainer.querySelectorAll('.docs-api-item-header').forEach((header) => {
-        header.addEventListener('click', () => {
-            const item = header.closest('.docs-api-item');
-            const isOpen = item.classList.toggle('open');
-            header.setAttribute('aria-expanded', String(isOpen));
-        });
-        header.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                header.click();
-            }
-        });
-    });
 
     listContainer.querySelectorAll('.docs-api-copy-btn').forEach((btn) => {
         let copiedTimer;
@@ -133,11 +121,12 @@ export async function showDocsApiScreen(showScreenFn) {
     renderDocsHeader('api');
     showScreenCompat('docs-api-screen', showScreenFn);
 
+    const context = getActiveScreenContext();
     const contentDiv = document.getElementById('docs-api-content');
     if (!contentDiv) return;
 
-    contentDiv.innerHTML = '<div class="spinner" style="margin: 3rem auto;"></div>';
-    showLoading(true);
+    contentDiv.replaceChildren(createLoadingIndicator());
+    showLoading(false);
 
     try {
         if (!cachedEndpoints) {
@@ -152,50 +141,23 @@ export async function showDocsApiScreen(showScreenFn) {
 
         const tags = ['all', ...new Set(cachedEndpoints.map((ep) => ep.tag))];
 
-        contentDiv.innerHTML = `
-            <div class="docs-controls">
-                <div class="docs-search-wrapper">
-                    <span class="docs-search-icon">${ICONS.search}</span>
-                    <input type="search" id="docs-api-search-input" class="docs-search-input" placeholder="${t('settings.account.search_button')}" value="${escapeHTML(currentSearchQuery)}" />
-                </div>
-                <div class="docs-category-tags" role="tablist">
-                    ${tags.map((tag) => `
-                        <button type="button" class="docs-tag-btn ${tag === activeTag ? 'active' : ''}" data-tag="${escapeHTML(tag)}">
-                            ${escapeHTML(tag === 'all' ? t('timeline.tab.all') : (cachedTagLabels[tag] || tag))}
-                        </button>
-                    `).join('')}
-                </div>
-            </div>
-
-            <div class="docs-api-list nui-list" id="docs-api-endpoints-list" data-nui="list"></div>
-        `;
-
-        const searchInput = document.getElementById('docs-api-search-input');
-        if (searchInput) {
-            searchInput.addEventListener('input', (e) => {
-                currentSearchQuery = e.target.value;
-                renderEndpointsList(cachedEndpoints);
-            });
-        }
-
-        contentDiv.querySelectorAll('.docs-tag-btn').forEach((btn) => {
-            btn.addEventListener('click', () => {
-                contentDiv.querySelectorAll('.docs-tag-btn').forEach((b) => b.classList.remove('active'));
-                btn.classList.add('active');
-                activeTag = btn.getAttribute('data-tag') || 'all';
-                renderEndpointsList(cachedEndpoints);
-            });
-        });
-
+        if (context?.signal.aborted) return;
+        const options = tags.map(id => ({ id, label: id === 'all' ? t('timeline.tab.all') : (cachedTagLabels[id] || id) }));
+        contentDiv.innerHTML = renderDocsFilters({
+            listId: 'docs-api-endpoints-list', searchId: 'docs-api-search-input', query: currentSearchQuery,
+            options, selected: activeTag, title: t('docsapi.title'),
+        }) + `<div class="docs-api-list nui-list" id="docs-api-endpoints-list" data-nui="list"></div>`;
+        bindDocsFilters(contentDiv, document.getElementById('docs-api-endpoints-list'), context,
+            query => { currentSearchQuery = query; renderEndpointsList(cachedEndpoints); },
+            key => { activeTag = key; renderEndpointsList(cachedEndpoints); });
         renderEndpointsList(cachedEndpoints);
     } catch (err) {
+        if (context?.signal.aborted) return;
         console.error('[docs] Failed to load API spec:', err);
         contentDiv.innerHTML = `
             <div class="docs-empty nui-empty-text">
                 <p class="error-message">${t('docsapi.spec_load_failed')}</p>
             </div>
         `;
-    } finally {
-        showLoading(false);
     }
 }

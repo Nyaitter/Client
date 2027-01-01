@@ -1,4 +1,5 @@
 import { t } from './i18n.js';
+import { toggleTrack } from '../utils/uiControls.js';
 import { ICONS } from '../icons.js';
 import { getCurrentUser } from '../state.js';
 import { getActiveScreenContext } from '../screenManager.js';
@@ -272,7 +273,7 @@ export function renderPostMaskMenu(container) {
             <span class="post-mask-menu-label">${t('composer.mask')}</span>
             <label class="nui-toggle">
                 <input type="checkbox" class="nui-toggle-input post-mask-toggle" role="switch" ${active ? 'checked' : ''}>
-                <span class="nui-toggle-track" aria-hidden="true"><span class="nui-toggle-thumb"></span></span>
+                ${toggleTrack}
             </label>
         </div>
         <input type="text" class="post-mask-reason-input" maxlength="100" placeholder="${t('composer.mask_reason')}" value="${escapeHTML(getMaskReason(container))}" ${active ? '' : 'disabled'}>

@@ -1,6 +1,7 @@
 import { insertNotification } from '../utils/notificationList.js';
 import { DOM } from '../dom.js';
 import { t } from '../modules/i18n.js';
+import { closeButton } from '../utils/uiControls.js';
 
 import {
     getCurrentUser,
@@ -290,7 +291,7 @@ function openNotificationFilterModal(screenContext, showScreenFn) {
     <section class="modal-content nui-modal notification-filter-modal" data-nui="modal" style="width: min(416px, calc(100% - 2rem));">
         <header class="notification-filter-heading">
             <h2 id="notification-filter-title" class="nui-modal-title">${t('notifview.filter')}</h2>
-            <button type="button" class="notification-filter-close" aria-label="${t('common.close')}">×</button>
+            ${closeButton({ className: 'notification-filter-close' })}
         </header>
         <div class="notification-filter-body">
             <fieldset class="notification-filter-fieldset">

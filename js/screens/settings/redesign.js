@@ -4,6 +4,7 @@ import { ICONS } from '../../icons.js';
 import { getNetworkUsage, subscribeNetworkUsage, resetNetworkUsage } from '../../modules/networkUsage.js';
 import { isDataSaverEnabled } from '../../modules/theme.js';
 import { playScreenZoom } from '../../screenManager.js';
+import { attachSwitch } from '../../utils/uiSwitch.js';
 import '../../iconsExtra.js';
 
 function setSettingsMenuSection(section, open) {
@@ -36,30 +37,19 @@ export function rebuildSettings(root) {
     usage.className = 'settings-network-usage nui-section';
     usage.dataset.nui = 'section';
     usage.innerHTML = `<h4 class="nui-section-title">${t('settings.usage.title')}</h4>
-        <p class="settings-help-text nui-help-text">${t('usage.today_month')}</p>
         <div class="settings-usage-totals"><div class="nui-stat"><span>${t('settings.usage.today')}</span><strong data-usage="today"></strong></div><div class="nui-stat"><span>${t('settings.usage.month')}</span><strong data-usage="month"></strong></div></div>
         <dl class="settings-usage-breakdown"><div><dt>${t('settings.usage.received')}</dt><dd data-usage="httpReceived"></dd></div><div><dt>${t('settings.usage.sent')}</dt><dd data-usage="httpSent"></dd></div><div><dt>${t('settings.usage.realtime_received')}</dt><dd data-usage="realtimeReceived"></dd></div><div><dt>${t('settings.usage.realtime_sent')}</dt><dd data-usage="realtimeSent"></dd></div></dl>
         <p data-usage="coverage" class="settings-help-text nui-help-text" role="status"></p>
         <p class="settings-help-text nui-help-text">${t('usage.method_note')}</p>
-        <button type="button" class="settings-secondary-button nui-button-secondary" id="settings-reset-network-usage" ${isDataSaverEnabled() ? 'disabled aria-disabled="true" style="opacity:0.5;cursor:not-allowed;"' : ''}>${t('settings.usage.reset')}</button>`;
+        <button type="button" class="nui-button-secondary" id="settings-reset-network-usage" ${isDataSaverEnabled() ? 'disabled' : ''}>${t('settings.usage.reset')}</button>`;
     panel('usage').prepend(usage);
-    const dangerZone = form.querySelector('.settings-danger-zone');
-    if (dangerZone) {
-        const advanced = document.createElement('details');
-        advanced.className = 'settings-danger-details';
-        const summary = document.createElement('summary');
-        summary.textContent = t('settings.danger.summary');
-        advanced.append(summary);
-        for (const section of dangerZone.querySelectorAll('.settings-account-identity, .settings-account-delete')) advanced.append(section);
-        dangerZone.append(advanced);
-    }
-
-    const rowFor = (key, icon, details) => {
+    const rowFor = (key, icon, details, sidebar = false) => {
         const link = document.createElement('a');
         link.href = `#settings/${key}`;
-        link.className = 'settings-menu-row';
-        link.dataset.settingsDestination = key;
-        link.innerHTML = `<span class="settings-category-icon nui-icon" aria-hidden="true">${ICONS[icon] || ''}</span><span class="settings-menu-row-title"></span><span class="settings-menu-row-chevron" aria-hidden="true">${ICONS.chevron_down}</span>`;
+        link.className = sidebar ? 'settings-group-button nui-nav-item' : 'settings-menu-row nui-list-link';
+        link.dataset[sidebar ? 'settingsGroup' : 'settingsDestination'] = key;
+        link.innerHTML = `<span class="settings-category-icon nui-icon" aria-hidden="true">${ICONS[icon] || ICONS.settings}</span><span class="settings-menu-row-title"></span>`;
+        if (!sidebar) link.insertAdjacentHTML('beforeend', `<span class="settings-menu-row-chevron" aria-hidden="true">${ICONS.chevron_down}</span>`);
         link.querySelector('.settings-menu-row-title').textContent = details.title;
         return link;
     };
@@ -76,7 +66,7 @@ export function rebuildSettings(root) {
         section.dataset.settingsCategory = category.key;
         const header = document.createElement('button');
         header.type = 'button';
-        header.className = 'settings-menu-category-button';
+        header.className = 'settings-menu-category-button nui-nav-item';
         header.setAttribute('aria-expanded', 'false');
         header.innerHTML = `<span class="settings-category-icon nui-icon" aria-hidden="true">${ICONS[category.icon] || ''}</span><span class="settings-menu-category-title"></span><span class="settings-menu-chevron" aria-hidden="true">${ICONS.chevron_down}</span>`;
         header.querySelector('.settings-menu-category-title').textContent = details.title;
@@ -84,27 +74,22 @@ export function rebuildSettings(root) {
         section.append(header);
         const groups = document.createElement('div');
         groups.className = 'settings-menu-groups';
+        groups.id = `settings-nav-${category.key}`;
+        header.setAttribute('aria-controls', groups.id);
         groups.hidden = true;
+        const categoryRows = document.createElement('div');
+        categoryRows.className = 'settings-menu-list nui-section';
         for (const [key, icon] of category.groups) {
-            const link = document.createElement('a');
-            link.href = `#settings/${key}`;
-            link.className = 'settings-group-button nui-nav-item';
-            link.dataset.settingsGroup = key;
-            link.dataset.nui = 'nav-item';
-            link.innerHTML = `<span class="settings-category-icon nui-icon" aria-hidden="true">${ICONS[icon] || ICONS.settings || ''}</span><span></span>`;
-            link.lastElementChild.textContent = SETTINGS_GROUP_DETAILS[key].title;
-            groups.append(link);
+            groups.append(rowFor(key, icon, SETTINGS_GROUP_DETAILS[key], true));
+            categoryRows.append(rowFor(key, icon, SETTINGS_GROUP_DETAILS[key]));
         }
         section.append(groups);
         nav.append(section);
-        const categoryRows = document.createElement('div');
-        categoryRows.className = 'settings-menu-list';
-        for (const [key, icon] of category.groups) categoryRows.append(rowFor(key, icon, SETTINGS_GROUP_DETAILS[key]));
         panel(category.key).append(categoryRows);
     }
     const overview = panel('overview');
     const rows = document.createElement('div');
-    rows.className = 'settings-menu-list';
+    rows.className = 'settings-menu-list nui-section';
     for (const category of SETTINGS_CATEGORIES) rows.append(rowFor(category.key, category.icon, SETTINGS_CATEGORY_DETAILS[category.key]));
     overview.append(rows);
     for (const section of form.querySelectorAll('.settings-group-panel')) {
@@ -113,25 +98,25 @@ export function rebuildSettings(root) {
             if (!control || control.parentElement !== section) continue;
             const help = control.nextElementSibling?.matches('.settings-help-text') ? control.nextElementSibling : null;
             const row = document.createElement('div');
-            row.className = 'settings-field-card nui-field';
-            row.dataset.nui = 'field';
+            row.className = 'nui-field';
             label.before(row);
             row.append(label, control);
-            if (help) row.append(help);
+            if (help) {
+                help.id ||= `${control.id}-hint`;
+                control.setAttribute('aria-describedby', help.id);
+                row.append(help);
+            }
         }
     }
     for (const label of form.querySelectorAll('label')) {
         const input = label.querySelector('input[type="checkbox"]');
-        if (!input || label.classList.contains('settings-switch-row') || label.classList.contains('mcs-msg-toggle') || label.querySelector('.settings-toggle-track, .nui-toggle-track')) continue;
-        label.classList.add('settings-switch-row', 'nui-toggle');
+        if (!input || label.querySelector('.nui-toggle-track')) continue;
+        label.classList.add('settings-switch-row');
         const text = document.createElement('span');
         text.className = 'settings-switch-copy nui-toggle-label';
         for (const node of Array.from(label.childNodes)) if (node !== input) text.append(node);
-        const track = document.createElement('span');
-        track.className = 'settings-toggle-track';
-        track.setAttribute('aria-hidden', 'true');
-        label.append(text, input, track);
-        input.setAttribute('role', 'switch');
+        label.append(text);
+        attachSwitch(label, input);
     }
 }
 
@@ -158,7 +143,8 @@ export function bindSettingsDiscovery(root, selectGroup, signal) {
         let target = targetId ? root.querySelector(`#${targetId}`) : root.querySelector('#settings-group-title');
         if (target?.closest('#settings-custom-colors[hidden]')) target = root.querySelector('#setting-color-theme');
         if (target) {
-            (target.closest('label') || target).scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+            if (targetId) (target.closest('label') || target).scrollIntoView({ block: 'nearest' });
+            else root.querySelector('#settings-form').scrollTop = 0;
             if (!target.matches('input, select, textarea, button, a')) target.setAttribute('tabindex', '-1');
             target.focus({ preventScroll: true });
         }
@@ -192,7 +178,7 @@ export function bindSettingsDiscovery(root, selectGroup, signal) {
             for (const item of (matches.length ? matches : [candidates[0]]).slice(0, 3)) {
                 const link = document.createElement('a');
                 link.href = group === 'status-factors' ? '#settings/status/factors' : `#settings/${group}`;
-                link.className = 'nui-link';
+                link.className = 'nui-nav-item';
                 link.dataset.settingsDestination = group;
                 if (item.target) link.dataset.settingsTarget = item.target;
                 link.textContent = item.title === details.title ? item.title : `${item.title} · ${details.title}`;
@@ -203,6 +189,20 @@ export function bindSettingsDiscovery(root, selectGroup, signal) {
         if (!count) results.textContent = t('usage.no_matching_settings');
     };
     const listenerOptions = signal ? { signal } : undefined;
+    const discovery = search.closest('.settings-search');
+    discovery.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && !results.hidden) {
+            event.preventDefault();
+            search.focus({ preventScroll: true });
+            results.hidden = true;
+        } else if (event.key === 'ArrowDown' && event.target === search && !results.hidden && results.firstElementChild) {
+            event.preventDefault();
+            results.firstElementChild.focus();
+        }
+    }, listenerOptions);
+    discovery.addEventListener('focusout', event => {
+        if (event.relatedTarget && !discovery.contains(event.relatedTarget)) results.hidden = true;
+    }, listenerOptions);
     search.addEventListener('input', renderResults, listenerOptions);
     search.addEventListener('focus', renderResults, listenerOptions);
     search.addEventListener('click', () => {
@@ -227,4 +227,12 @@ export function bindSettingsNetworkUsage(root) {
     };
     root.querySelector('#settings-reset-network-usage').addEventListener('click', resetNetworkUsage);
     return subscribeNetworkUsage(update);
+}
+
+// The four sortable lists share the buttons; event delegation remains with the list that owns its order.
+export function reorderButtons(className, attribute = 'data-action') {
+    return ['up', 'down'].map((direction, index) => {
+        const label = t('settings.menu.' + direction);
+        return `<button type="button" class="${className} nui-button-secondary" ${attribute}="move-${direction}" title="${label}" aria-label="${label}">${index ? '↓' : '↑'}</button>`;
+    }).join('');
 }

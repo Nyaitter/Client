@@ -613,6 +613,11 @@ svg[data-filled="true"] {
 }
 
 .header-back-btn {
+    box-sizing: border-box;
+    flex: 0 0 var(--nui-target);
+    width: var(--nui-target);
+    height: var(--nui-target);
+    text-decoration: none;
     background: none;
     border: none;
     color: var(--text-color);
@@ -876,3 +881,6 @@ html {
         height: 100dvh;
     }
 }
+
+/* Only adapt the bundled black line drawing; never recolor a user's artwork. */
+:root[data-theme='dark'] img[data-default-avatar] { background-color: #fff; }

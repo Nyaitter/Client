@@ -1,4 +1,5 @@
 import { t } from './i18n.js';
+import { closeButton } from '../utils/uiControls.js';
 import { escapeHTML, enhanceDateTimeLocal, showAppAlert } from '../utils/helpers.js';
 
 import { generateComposerAttachmentId, renderPollAttachmentPreviews } from './composer.js';
@@ -26,7 +27,7 @@ export function openCreatePollModal(container, pollId = null) {
 
     modal.innerHTML = `
         <div class="poll-modal-content nui-modal">
-            <button type="button" class="modal-close-btn" id="poll-modal-close-btn">×</button>
+            ${closeButton({ id: 'poll-modal-close-btn' })}
             <div class="poll-modal-title nui-modal-title">${t('post.poll_create')}</div>
             
             <div class="poll-field-group">

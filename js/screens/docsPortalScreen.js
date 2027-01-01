@@ -1,8 +1,10 @@
+import { renderDocsFilters, bindDocsFilters } from './docs/filters.js';
+import { createLoadingIndicator } from '../utils/loadingIndicator.js';
 import { t } from '../modules/i18n.js';
 import { renderDocsHeader } from './docs/header.js';
 import { ICONS } from '../icons.js';
 import { escapeHTML, getSafeConfiguredFileUrl, showLoading } from '../utils/helpers.js';
-import { showScreenCompat } from '../screenManager.js';
+import { showScreenCompat, getActiveScreenContext } from '../screenManager.js';
 import '../iconsExtra.js';
 
 let cachedDocuments = null;
@@ -65,11 +67,12 @@ export async function showDocsPortalScreen(showScreenFn) {
     renderDocsHeader('portal');
     showScreenCompat('docs-portal-screen', showScreenFn);
 
+    const context = getActiveScreenContext();
     const contentDiv = document.getElementById('docs-portal-content');
     if (!contentDiv) return;
 
-    contentDiv.innerHTML = '<div class="spinner" style="margin: 3rem auto;"></div>';
-    showLoading(true);
+    contentDiv.replaceChildren(createLoadingIndicator());
+    showLoading(false);
 
     try {
         if (!cachedDocuments) {
@@ -89,52 +92,23 @@ export async function showDocsPortalScreen(showScreenFn) {
             })),
         ];
 
-        contentDiv.innerHTML = `
-            <div class="docs-controls">
-                <div class="docs-search-wrapper">
-                    <span class="docs-search-icon">${ICONS.search}</span>
-                    <input type="search" id="docs-portal-search-input" class="docs-search-input" placeholder="${t('settings.account.search_button')}" value="${escapeHTML(currentSearchQuery)}" />
-                </div>
-                ${categories.length > 2 ? `
-                    <div class="docs-category-tags" role="tablist">
-                        ${categories.map((cat) => `
-                            <button type="button" class="docs-tag-btn ${cat.id === activeCategory ? 'active' : ''}" data-cat="${escapeHTML(cat.id)}">
-                                ${escapeHTML(cat.label)}
-                            </button>
-                        `).join('')}
-                    </div>
-                ` : ''}
-            </div>
-
-            <div class="docs-portal-list nui-list" id="docs-portal-list" data-nui="list"></div>
-        `;
-
-        const searchInput = document.getElementById('docs-portal-search-input');
-        if (searchInput) {
-            searchInput.addEventListener('input', (e) => {
-                currentSearchQuery = e.target.value;
-                renderPortalList(cachedDocuments);
-            });
-        }
-
-        contentDiv.querySelectorAll('.docs-tag-btn').forEach((btn) => {
-            btn.addEventListener('click', () => {
-                contentDiv.querySelectorAll('.docs-tag-btn').forEach((b) => b.classList.remove('active'));
-                btn.classList.add('active');
-                activeCategory = btn.getAttribute('data-cat') || 'all';
-                renderPortalList(cachedDocuments);
-            });
-        });
-
+        if (context?.signal.aborted) return;
+        const options = categories.length > 2 ? categories : [];
+        contentDiv.innerHTML = renderDocsFilters({
+            listId: 'docs-portal-list', searchId: 'docs-portal-search-input', query: currentSearchQuery,
+            options, selected: activeCategory, title: t('docsportal.title'),
+        }) + `<div class="docs-portal-list nui-list" id="docs-portal-list" data-nui="list"></div>`;
+        bindDocsFilters(contentDiv, document.getElementById('docs-portal-list'), context,
+            query => { currentSearchQuery = query; renderPortalList(cachedDocuments); },
+            key => { activeCategory = key; renderPortalList(cachedDocuments); });
         renderPortalList(cachedDocuments);
     } catch (err) {
+        if (context?.signal.aborted) return;
         console.error('[docs] Failed to load documents from server:', err);
         contentDiv.innerHTML = `
             <div class="docs-empty nui-empty-text">
                 <p class="error-message">${t('docsportal.load_failed')}</p>
             </div>
         `;
-    } finally {
-        showLoading(false);
     }
 }

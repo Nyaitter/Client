@@ -2,6 +2,7 @@ import { showLoadingStatus } from '../utils/loadingIndicator.js';
 import { createOffsetPager } from '../utils/offsetPager.js';
 import { trackSearchComposition } from '../utils/searchIme.js';
 import { t } from '../modules/i18n.js';
+import { closeButton, toggleTrack } from '../utils/uiControls.js';
 
 import { ICONS } from '../icons.js';
 import { getCurrentUser } from '../state.js';
@@ -249,7 +250,7 @@ function openGroupModal() {
     modal.setAttribute('aria-modal', 'true');
     modal.setAttribute('aria-labelledby', 'group-modal-title');
     modal.innerHTML = `<div class="modal-content group-modal-content nui-modal" style="width: min(544px, calc(100% - 2rem)); padding: 0;">
-        <button type="button" class="modal-close-btn" aria-label="${t('common.close')}">×</button>
+        ${closeButton()}
         <form id="group-modal-form" class="nui-form group-modal-form">
             <div class="group-modal-body">
                 <header class="group-modal-heading"><h3 id="group-modal-title" class="nui-modal-title">${t('group.create_title')}</h3><p class="nui-help-text">${t('group.modal_help_create')}</p></header>
@@ -472,17 +473,17 @@ export async function showGroupsScreen(showScreenFn = null) {
     const view = beginGroupView(showScreenFn);
     if (!view) return;
     const { content, signal } = view;
-    document.getElementById('page-header-main').innerHTML = `<h2 id="page-title">${t('nav.groups')}</h2>`;
+    const header = document.getElementById('page-header-main');
+    header.innerHTML = `<div class="header-with-action-button">
+        <h2 id="page-title" class="nui-heading">${t('nav.groups')}</h2>
+        <button type="button" class="header-action-btn" id="open-create-group" data-nui-feature="groupCreate">${t('group.create_title')}</button>
+    </div>`;
     content.innerHTML = `<main class="nui-page group-ui-page group-ui-index-page" data-nui="page">
-        <header class="nui-page-heading settings-detail-heading group-ui-page-heading" data-nui="page-heading">
-            <div><h3>${t('nav.groups')}</h3><p class="nui-help-text settings-group-description">${t('group.list_description')}</p></div>
-            <button type="button" class="nui-button settings-primary-button" data-nui="button" id="open-create-group" data-nui-feature="groupCreate">${t('group.create_title')}</button>
-        </header>
         ${renderGroupSection('invites', t('group.invites_section'), 'groupInvites')}
         ${renderGroupSection('joined', t('group.joined_section'))}
         ${renderGroupSection('public', t('group.public_section'), 'groupDiscovery')}
     </main>`;
-    content.querySelector('#open-create-group').addEventListener('click', () => openGroupModal());
+    header.querySelector('#open-create-group').addEventListener('click', () => openGroupModal(), { signal });
     bindGroupInviteButtons(content.querySelector('#group-invites-list'), signal);
     const groups = globalThis.NyaitterClientInstance.groups;
     const joinedIds = new Set();
@@ -725,7 +726,7 @@ function renderRolePermissionCards(role = null) {
                 <span class="nui-help-text">${escapeHTML(perm.description)}</span>
             </span>
             <input type="checkbox" name="permissions" value="${escapeHTML(perm.id)}" ${isChecked ? 'checked' : ''} class="nui-toggle-input group-role-perm-checkbox" role="switch">
-            <span class="nui-toggle-track" aria-hidden="true"><span class="nui-toggle-thumb"></span></span>
+            ${toggleTrack}
         </label>`;
     }).join('');
 }
@@ -808,7 +809,7 @@ function renderRolesPanel(group) {
             <form id="group-role-form" class="group-role-edit-form nui-form" data-nui="form">
                 <div class="group-role-create-header">
                     <h5 class="nui-section-title">${t('group.role_create_title')}</h5>
-                    <button type="button" class="modal-close-btn" id="cancel-create-role-btn" aria-label="${t('common.close')}">×</button>
+                    ${closeButton({ id: 'cancel-create-role-btn' })}
                 </div>
                 <div class="nui-field">
                     <label for="create-role-name">${t('group.role_name_label')}</label>

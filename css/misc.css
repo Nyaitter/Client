@@ -204,7 +204,7 @@
     gap: 0.75rem;
     min-height: 2.5rem;
     margin: 0 0 1.25rem;
-    padding-right: 1.75rem;
+    padding-right: var(--nui-target);
 }
 
 .login-modal-heading :is(h2, h3) {
@@ -216,45 +216,13 @@
 }
 
 .login-modal-back-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex: 0 0 2.25rem;
-    width: 2.25rem;
-    height: 2.25rem;
-    padding: 0;
-    border: 0.8px solid var(--border-color);
-    border-radius: 9.6px;
-    background: transparent;
-    color: var(--text-color);
     font-size: 1.2rem;
     font-weight: 700;
-    cursor: pointer;
-    transition: background 0.15s ease;
-}
-
-.login-modal-back-btn:hover {
-    background: var(--bg-color);
 }
 
 .login-modal-content > .modal-close-btn {
     top: 1rem;
     right: 1rem;
-    z-index: 1;
-    width: 2.25rem;
-    height: 2.25rem;
-    border: 0.8px solid var(--border-color);
-    border-radius: 9.6px;
-    background: var(--bg-color);
-    color: var(--secondary-text-color);
-    font-size: 1.35rem;
-    transition: color .15s ease, background-color .15s ease, border-color .15s ease;
-}
-
-.login-modal-content > .modal-close-btn:hover {
-    border-color: var(--secondary-text-color);
-    background: var(--hover-bg-color, var(--bg-color));
-    color: var(--text-color);
 }
 
 .login-provider-list {
@@ -1579,73 +1547,10 @@ label.moderation-action-card > input[type='checkbox']:focus-visible {
     height: 14.4px;
 }
 
-.docs-search-input {
-    width: 100%;
-    box-sizing: border-box;
-    padding: 0.65rem 1rem 0.65rem 2.6rem;
-    font-size: 0.95rem;
-    background: var(--bg-color);
-    color: var(--text-color);
-    border: 0.8px solid transparent;
-    border-radius: 9999px;
-    outline: none;
-    transition: border-color 0.15s, background-color 0.15s;
-}
-
-.docs-search-input:focus {
-    background: var(--main-bg-color);
-    border-color: var(--primary-color);
-}
-
-.docs-category-tags {
-    display: flex;
-    align-items: center;
-    overflow-x: auto;
-    scrollbar-width: none;
-    border-top: 0.8px solid var(--border-color);
-}
-
-.docs-category-tags::-webkit-scrollbar {
-    display: none;
-}
-
-.docs-tag-btn {
-    flex: 1 0 auto;
-    min-width: 72px;
-    padding: 0.75rem 1rem;
-    border: none;
-    background: none;
-    font-size: 0.92rem;
-    font-weight: 500;
-    color: var(--secondary-text-color);
-    cursor: pointer;
-    position: relative;
-    text-align: center;
-    white-space: nowrap;
-    transition: background-color 0.15s, color 0.15s;
-}
-
-.docs-tag-btn:hover {
-    background-color: var(--bg-color);
-    color: var(--text-color);
-}
-
-.docs-tag-btn.active {
-    color: var(--text-color);
-    font-weight: 700;
-}
-
-.docs-tag-btn.active::after {
-    content: '';
-    position: absolute;
-    bottom: 0;
-    left: 50%;
-    transform: translateX(-50%);
-    width: 38.4px;
-    height: 3.2px;
-    background-color: var(--primary-color);
-    border-radius: 9999px;
-}
+.docs-search-wrapper { display: block; }
+.docs-search-input.nui-input { padding-inline-start: 2.6rem; min-block-size: var(--nui-target); }
+.docs-category-tags.nui-tabs { padding-block: 0; gap: 0; }
+.docs-category-tags .nui-tab { flex: 1 0 auto; min-block-size: var(--nui-target); }
 
 /* ── Portal List (Flat List Style matching Nyaitter) ─────────────────────── */
 
@@ -1746,6 +1651,8 @@ label.moderation-action-card > input[type='checkbox']:focus-visible {
 }
 
 .docs-api-item-header {
+    list-style: none;
+    min-height: var(--nui-target);
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -1863,23 +1770,20 @@ label.moderation-action-card > input[type='checkbox']:focus-visible {
     height: 12.8px;
 }
 
-.docs-api-item.open .docs-api-chevron svg {
+.docs-api-item[open] .docs-api-chevron svg {
     transform: rotate(180deg);
 }
 
 /* ── Endpoint Detail Expanded Body ───────────────────────────────────────── */
 
 .docs-api-item-body {
-    display: none;
     padding: 0.75rem 1rem 1.25rem 1rem;
     background: var(--bg-color);
     border-top: 0.8px solid var(--border-color);
     font-size: 0.9rem;
 }
 
-.docs-api-item.open .docs-api-item-body {
-    display: block;
-}
+.docs-api-item-header::-webkit-details-marker { display: none; }
 
 .docs-api-section-title {
     font-size: 0.78rem;
@@ -2067,25 +1971,6 @@ label.moderation-action-card > input[type='checkbox']:focus-visible {
 
 [data-nyaitter-ui='nui'] body:not([data-active-screen='profile-screen']) #page-header .header-with-back-button > h2 {
     flex: 1;
-}
-
-[data-nyaitter-ui='nui'] body:not([data-active-screen='profile-screen']) #page-header .header-back-btn {
-    box-sizing: border-box;
-    flex: 0 0 32px;
-    width: 32px;
-    height: 32px;
-    padding: 8px;
-    color: var(--nui-text);
-    background: var(--nui-surface);
-    border: 0.8px solid color-mix(in srgb, var(--nui-border) 65%, transparent);
-    border-radius: 11.2px;
-    text-decoration: none;
-    transition: background-color 160ms ease, border-color 160ms ease;
-}
-
-[data-nyaitter-ui='nui'] body:not([data-active-screen='profile-screen']) #page-header .header-back-btn:hover {
-    background: color-mix(in srgb, var(--nui-accent) 10%, var(--nui-bg));
-    border-color: color-mix(in srgb, var(--nui-accent) 35%, var(--nui-border));
 }
 
 [data-nyaitter-ui='nui'] body:not([data-active-screen='profile-screen']) #page-header .header-action-btn {
@@ -2379,3 +2264,5 @@ html[data-guest-access="blocked"] [data-guest-landing] .login-provider-btn:focus
         width: 100%;
     }
 }
+
+#admin-logs-content .admin-log-row { display: flex; flex-direction: column; align-items: start; gap: .25rem; overflow-wrap: anywhere; }

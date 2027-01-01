@@ -1639,7 +1639,7 @@ body.dark .mcs-stage-room {
     border: 1px solid color-mix(in srgb, var(--mcs-accent) 30%, var(--mcs-border));
     box-sizing: border-box;
 }
-:root[data-theme='dark'] .mcs-stage-tile .mcs-avatar img[src*='default-avatar'] {
+:root[data-theme='dark'] .mcs-stage-tile .mcs-avatar img[src*='default-avatar']:not([data-default-avatar]) {
     filter: invert(1);
 }
 .mcs-stage-tile-badges {

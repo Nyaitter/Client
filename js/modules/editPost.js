@@ -1,6 +1,7 @@
 import { splitUrlAttachmentMode, serializeUrlAttachments } from '../utils/urlAttachment.js';
 import { DOM } from '../dom.js';
 import { t } from './i18n.js';
+import { closeButton } from '../utils/uiControls.js';
 import {
     getAttachDragItem,
     setAttachDragItem,
@@ -140,7 +141,7 @@ export async function openEditPostModal(postId, onSaved = null) {
         DOM.editPostModalContent.innerHTML = `
             <div class="post-form">
                 <img ${userAvatarAttributes(getCurrentUser())} class="user-icon nui-avatar" alt="your icon">
-                <button type="button" class="modal-close-btn" aria-label="${t('common.close')}">×</button>
+                ${closeButton()}
                 <div class="form-content">
                     <div class="markdown-textarea-editor post-content-editor"><textarea id="edit-post-textarea" class="markdown-content-editor" rows="5" spellcheck="true" data-markdown-content-editor data-server-input-limit="post_content_length">${escapeHTML(original.content)}</textarea><div class="markdown-editor-paint" aria-hidden="true"><div class="markdown-editor-placeholder"></div><div class="markdown-editor-preview hidden"></div><div class="markdown-editor-selection"></div><div class="markdown-editor-composition"></div><div class="markdown-editor-caret"></div></div></div>
                     <div class="file-preview-container">${renderAttachments()}</div>
@@ -623,4 +624,3 @@ export async function handleUpdatePost(postId, originalAttachments, filesToAdd, 
         showLoading(false);
     }
 }
-

@@ -21,7 +21,7 @@ export function trustRankLabel(rank, fallback = '') {
     return label === key ? (fallback || name) : label;
 }
 
-export function bindSettingsStatus(root, context) {
+export function bindSettingsStatus(root, context, fetchStatus = signal => globalThis.NyaitterClientInstance.users.getStatus({ signal })) {
     const group = root.querySelector('[data-settings-panel="status"]');
     if (!group) return () => {};
     const previousRoot = group.querySelector('.settings-status-root');
@@ -162,7 +162,7 @@ export function bindSettingsStatus(root, context) {
         message.hidden = false;
         showLoadingStatus(message, true, t('status.loading'));
         try {
-            const data = await globalThis.NyaitterClientInstance.users.getStatus({ signal: controller.signal });
+            const data = await fetchStatus(controller.signal);
             if (controller.signal.aborted || !group.isConnected) return;
             const status = data?.trust;
             if (!validRank(status) || (status.ranks !== undefined &&

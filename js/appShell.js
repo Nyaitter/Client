@@ -3,6 +3,7 @@
  */
 
 import { t } from './modules/i18n.js';
+import { closeButton } from './utils/uiControls.js';
 
 export function renderAppShellHTML() {
     return `
@@ -130,7 +131,7 @@ export function renderAppShellHTML() {
                     <div class="quickspace-bar">
                         <h2 class="quickspace-title" data-i18n="quickspace.title">${t('quickspace.title')}</h2>
                         <button type="button" class="quickspace-open-main" data-i18n="quickspace.open_main">${t('quickspace.open_main')}</button>
-                        <button type="button" class="quickspace-close" data-i18n-aria-label="common.close" aria-label="${t('common.close')}">×</button>
+                        ${closeButton({ className: 'quickspace-close' })}
                     </div>
                     <div class="quickspace-frame-host"></div>
                 </div>
@@ -153,7 +154,7 @@ export function renderAppShellHTML() {
 
         <div id="image-preview-modal" class="modal-overlay nui-modal-backdrop hidden" role="dialog" aria-modal="true" data-i18n-aria-label="image.preview" aria-label="${t('image.preview')}">
             <div class="image-preview-scrim" aria-hidden="true"></div>
-            <button type="button" class="modal-close-btn" data-i18n-aria-label="common.close" aria-label="${t('common.close')}">×</button>
+            ${closeButton()}
             <button type="button" class="image-modal-nav-btn image-modal-prev-btn hidden" data-i18n-aria-label="image.prev" aria-label="${t('image.prev')}">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14.8 18.2 8.6 12l6.2-6.2"/></svg>
             </button>
@@ -176,7 +177,7 @@ export function renderAppShellHTML() {
 
         <div id="dm-manage-modal" class="modal-overlay nui-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="dm-manage-modal-title">
             <div class="modal-content dm-modal-content nui-modal" style="width: min(416px, calc(100% - 2rem)); padding: 1.5rem;">
-                <button type="button" class="modal-close-btn" data-i18n-aria-label="common.close" aria-label="${t('common.close')}">×</button>
+                ${closeButton()}
                 <div id="dm-manage-modal-content"></div>
             </div>
         </div>

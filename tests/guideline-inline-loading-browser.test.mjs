@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { readdir, readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 import { openClient, makePosts } from './support/client-harness.mjs';
 
 for(const engine of ['chromium','webkit']) {
 test(`A following feed gap uses a circular loading indicator and retains retry on failure (${engine})`, {timeout:60000}, async t=>{
-    const existing=makePosts(3,{startId:100}), fresh=makePosts(3,{startId:200});
-    let showFresh=false, gate, fail=false, requests=0;
+    const existing=makePosts(3,{startId:100});
+    let gate, fail=false, requests=0;
     let arrived,release;
     const next=()=>{
         const arrival=new Promise(resolve=>{arrived=resolve;});
@@ -19,12 +21,26 @@ test(`A following feed gap uses a circular loading indicator and retains retry o
             if(fail){await route.fulfill({status:500,json:{error:'fixture'}});return true;}
             await json({posts:existing,has_more:false});return true;
         }
-        await json(showFresh?{posts:fresh,has_more:true,next_cursor:'fixture-gap'}:{posts:existing,has_more:false});return true;
+        await json({posts:existing,has_more:false});return true;
     }});t.after(c.close);t.after(()=>release?.());
     const {page,errors}=c;
     await page.locator('.timeline-tab-button[data-tab="following"]').click();
     await page.waitForFunction(()=>document.querySelector('.timeline-tab-button.active')?.dataset.tab==='following'&&document.querySelector('#timeline > .post[data-post-id="100"]'));
-    showFresh=true;await page.locator('.timeline-tab-button[data-tab="following"]').click();
+    // A manual second tap is Replace, not an Add that creates a gap. Exercise the
+    // actual gap control independently of the realtime stream's delivery policy.
+    const repo = fileURLToPath(new URL('../', import.meta.url));
+    const sourceMode = process.env.NYAITTER_TEST_SOURCE === '1';
+    const index = await readFile(repo + 'index.html', 'utf8');
+    const dir = index.match(/dist\/[a-f0-9]{16}\/startup\.js/)?.[0].replace('/startup.js', '');
+    assert.ok(sourceMode || dir, 'built startup directory is available');
+    const file = sourceMode ? '/js/modules/timelineGap.js' : '/' + dir + '/' + (await readdir(repo + dir)).find(name => /^timelineGap\.[^.]+\.js$/.test(name));
+    await page.evaluate(async(modulePath)=>{
+        const {createTimelineGapElement}=await import(modulePath);
+        const container=document.getElementById('timeline');
+        const gap=createTimelineGapElement({cursor:'fixture-gap',tab:'following',type:'timeline',
+            options:{tab:'following'},viewerId:17,container,syncRealtimeTimelineCache(){}});
+        container.prepend(gap);
+    },file);
     const gap=page.locator('.timeline-gap-button');await gap.waitFor();
     const original=await gap.innerText();
     let arrival=next();fail=true;await gap.click();await arrival;

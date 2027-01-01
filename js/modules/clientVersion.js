@@ -1,4 +1,5 @@
 import { t } from './i18n.js';
+import { toggleTrack } from '../utils/uiControls.js';
 import { readAlwaysLatest, writeAlwaysLatest, readAlwaysLatestBranch, writeAlwaysLatestBranch, runningDist, runningVersionCommit, selectManualVersion, readVersionRecord, latestForBranch, entryBranches, checkForLatest, getClientSource, fetchGitVersions, resolveGitVersion } from '../../client-version-policy.js';
 
 const RELOAD_DELAY_MS = 400;
@@ -302,8 +303,8 @@ export function clientVersionPanel() {
                     <span class="settings-client-option-title">${t('settings.client.always_latest')}</span>
                     <span class="settings-help-text nui-help-text">${t('settings.client.description')}</span>
                 </span>
-                <input type="checkbox" id="settings-client-always-latest" role="switch">
-                <span class="settings-toggle-track" aria-hidden="true"></span>
+                <input type="checkbox" class="nui-toggle-input" id="settings-client-always-latest" role="switch">
+                ${toggleTrack}
             </label>
         </section>
         <section class="nui-section settings-client" aria-labelledby="settings-client-title">

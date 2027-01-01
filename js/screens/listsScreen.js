@@ -1,5 +1,6 @@
 import { createLoadingIndicator } from '../utils/loadingIndicator.js';
 import { t } from '../modules/i18n.js';
+import { attachSwitch } from '../utils/uiSwitch.js';
 import { renderPost, finalizePostSizes, ensureMentionedUsersCached, filterBlockedPosts } from '../modules/posts.js';
 import { cacheUser, getCachedUser } from '../modules/cache.js';
 import { createUserInvitePicker } from '../modules/userInvite.js';
@@ -213,17 +214,14 @@ async function renderManagement(view, list, lists, users, page, reload, back) {
         },
     });
 
-    const privacyRow = element('label', null, 'nui-toggle lists-setting-row lists-setting-toggle');
+    const privacyRow = element('label', null, 'lists-setting-row lists-setting-toggle');
     const privacyCopy = element('span', null, 'nui-toggle-label lists-setting-copy');
     privacyCopy.append(element('span', t('lists.private'), 'lists-setting-value'));
-    const privacyInput = element('input', null, 'nui-toggle-input');
+    const privacyInput = element('input');
     privacyInput.type = 'checkbox';
-    privacyInput.setAttribute('role', 'switch');
     privacyInput.checked = Boolean(list.is_private);
-    const privacyTrack = element('span', null, 'nui-toggle-track');
-    privacyTrack.setAttribute('aria-hidden', 'true');
-    privacyTrack.append(element('span', null, 'nui-toggle-thumb'));
-    privacyRow.append(privacyCopy, privacyInput, privacyTrack);
+    privacyRow.append(privacyCopy);
+    attachSwitch(privacyRow, privacyInput);
     privacyInput.addEventListener('change', async () => {
         if (!isCurrent()) return;
         privacyInput.disabled = true;

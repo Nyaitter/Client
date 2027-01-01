@@ -4,7 +4,7 @@ const RANK_TYPES = Object.freeze(['trust']);
 const TYPE_LABELS = Object.freeze({ trust: 'Trust' });
 const rankIdLabel = (type, rank) => String(rank);
 
-export function bindSettingsDisplayRanks(root, context, requestSave) {
+export function bindSettingsDisplayRanks(root, context, requestSave, fetchStatus = signal => globalThis.NyaitterClientInstance.users.getStatus({ signal })) {
     const container = root.querySelector('#settings-display-ranks');
     if (!container) return () => {};
     const form = root.querySelector('#settings-form');
@@ -82,7 +82,7 @@ export function bindSettingsDisplayRanks(root, context, requestSave) {
         if (loaded || pending || controller.signal.aborted) return;
         pending = true;
         try {
-            const data = await globalThis.NyaitterClientInstance.users.getStatus({ signal: controller.signal });
+            const data = await fetchStatus(controller.signal);
             if (controller.signal.aborted || !container.isConnected) return;
             if (!validDisplaySettings(data)) return;
             render(data);

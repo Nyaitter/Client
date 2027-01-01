@@ -2,6 +2,7 @@
 // separately from Nyaitter Sounds Pack tracks, custom sounds and silence.
 
 import { t } from '../../i18n.js';
+import { toggleTrack } from '../../../utils/uiControls.js';
 import {
     SILENT_RINGTONE,
     DEFAULT_INCOMING_RINGTONE_ID,
@@ -93,7 +94,7 @@ export function mountSoundSettings(root) {
             <label class="mcs-sound-switch-row nui-toggle">
                 <span class="mcs-sound-switch-copy nui-toggle-label">${escapeHTML(t('sound.muted'))}</span>
                 <input type="checkbox" class="nui-toggle-input" role="switch" data-sound-muted>
-                <span class="nui-toggle-track" aria-hidden="true"><span class="nui-toggle-thumb"></span></span>
+                ${toggleTrack}
             </label>
         </section>
         <section class="mcs-sound-section">

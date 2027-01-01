@@ -68,13 +68,13 @@ for (const engine of ['chromium', 'webkit']) {
         await page.locator('#timeline > .post[data-post-id="100"]').waitFor();
         await page.evaluate(async () => {
             // The harness blocks real worker installation. Supply only its local registration result.
-            const { setPwaRegistrationPromise } = await import('/js/state.js');
             if (!('serviceWorker' in navigator)) Object.defineProperty(navigator, 'serviceWorker', { value: { addEventListener() {} } });
             if (!('PushManager' in window)) window.PushManager = class {};
             if (!('Notification' in window)) window.Notification = { permission: 'default' };
-            setPwaRegistrationPromise(Promise.resolve({
+            const registration = {
                 pushManager: { getSubscription: async () => null, subscribe: async () => { throw new Error('Unexpected subscription'); } },
-            }));
+            };
+            Object.defineProperty(navigator.serviceWorker, 'register', { configurable: true, value: async () => registration });
             window.location.hash = '#settings/notifications';
         });
         try {

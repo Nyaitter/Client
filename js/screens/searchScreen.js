@@ -1,6 +1,7 @@
 
 import { postSearchParams, removePostOnlyFilters, searchHash, takePostSearchFocus } from '../utils/postSearchOptions.js';
 import { t } from '../modules/i18n.js';
+import { toggleTrack } from '../utils/uiControls.js';
 
 import { DOM } from '../dom.js';
 import {
@@ -743,7 +744,7 @@ export function bindAdvancedSearch(header, context, options = {}) {
                     </label>
                     <label class="nui-toggle">
                         <input type="checkbox" class="nui-toggle-input" data-editor-exclude${draft.exclude ? ' checked' : ''}>
-                        <span class="nui-toggle-track"><span class="nui-toggle-thumb"></span></span>
+                        ${toggleTrack}
                         <span class="nui-toggle-label">${escapeHTML(t('advsearch.exclude_author'))}</span>
                     </label>`;
                 bindContent = ({ contentEl, sync }) => {
@@ -882,7 +883,7 @@ export function bindAdvancedSearch(header, context, options = {}) {
                 draft = { checked: Boolean(state[type]) };
                 contentBuilder = () => `<label class="nui-toggle">
                     <input type="checkbox" class="nui-toggle-input" data-editor-status${draft.checked ? ' checked' : ''}>
-                    <span class="nui-toggle-track"><span class="nui-toggle-thumb"></span></span>
+                    ${toggleTrack}
                     <span class="nui-toggle-label">${escapeHTML(t(labelKey))}</span>
                 </label>`;
                 bindContent = ({ contentEl }) => {

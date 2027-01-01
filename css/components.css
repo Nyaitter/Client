@@ -677,13 +677,20 @@ body:has(> #app-root > #image-preview-modal:not(.hidden, .modal-closing)) {
 
 .modal-close-btn {
     position: absolute;
-    top: 0.1rem;
-    right: 0.2rem;
-    background: #888;
-    color: white;
+    top: .25rem;
+    right: .25rem;
+    z-index: 1;
+}
+
+:is(.modal-close-btn, .notification-filter-close, .login-modal-back-btn) {
+    box-sizing: border-box;
+    flex: none;
+    padding: 0;
+    background: transparent;
+    color: var(--nui-text);
     border-radius: 50%;
-    width: 1.5rem;
-    height: 1.5rem;
+    width: var(--nui-target);
+    height: var(--nui-target);
     border: none;
     font-size: 1.5rem;
     cursor: pointer;
@@ -691,6 +698,32 @@ body:has(> #app-root > #image-preview-modal:not(.hidden, .modal-closing)) {
     align-items: center;
     justify-content: center;
     line-height: 1;
+}
+
+:is(.modal-close-btn, .notification-filter-close, .login-modal-back-btn):is(:hover, :active) {
+    background-color: color-mix(in srgb, var(--nui-text) 8%, transparent);
+}
+
+:is(.modal-close-btn, .notification-filter-close, .login-modal-back-btn):focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -3px;
+}
+
+.modal-close-btn ~ :is(.nui-modal-title, .report-modal-heading),
+.modal-close-btn + form > .group-modal-heading {
+    padding-inline-end: var(--nui-target);
+    overflow-wrap: anywhere;
+}
+
+.nui-toggle .nui-toggle-track {
+    flex: none;
+    background: var(--nui-border-strong);
+}
+
+.nui-toggle .nui-toggle-thumb { background: var(--nui-on-accent); }
+.nui-toggle-input:disabled + .nui-toggle-track { opacity: .55; }
+@media (prefers-reduced-motion: reduce) {
+    .nui-toggle :is(.nui-toggle-track, .nui-toggle-thumb) { transition: none; }
 }
 
 .image-preview-wrapper {
@@ -3910,7 +3943,7 @@ button > .follow-sync-spinner {
     box-sizing: border-box;
     width: max-content;
     max-width: 100%;
-    padding: 4px;
+    padding: 2px;
     border: 0.8px solid var(--border-color);
     border-radius: 999px;
     background: color-mix(in srgb, var(--text-color) 6%, var(--main-bg-color));
@@ -3920,9 +3953,8 @@ button > .follow-sync-spinner {
 .analytics-period-pill {
     flex: 0 0 auto;
     box-sizing: border-box;
-    min-height: 40px;
-    height: 40px;
-    padding: 0 0.95rem;
+    min-height: var(--nui-target);
+    padding: .4rem .95rem;
     border: 0;
     border-radius: 999px;
     background: transparent;
@@ -3937,16 +3969,6 @@ button > .follow-sync-spinner {
 html:root .analytics-period {
     border-color: var(--nui-border-strong);
     background: color-mix(in srgb, var(--nui-text) 6%, var(--nui-bg));
-}
-
-html:root .analytics-period-pill {
-    position: relative;
-}
-
-html:root .analytics-period-pill::after {
-    content: '';
-    position: absolute;
-    inset: -4px 0;
 }
 
 .analytics-period-pill.is-active {

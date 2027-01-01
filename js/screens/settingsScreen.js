@@ -78,7 +78,8 @@ import {
 } from './settings/config.js';
 import { readSettingsForm, getCustomColorsFromInputs } from './settings/formModel.js';
 import { t, getLanguage, getAvailableLanguages, languageName, setLanguage } from '../modules/i18n.js';
-import { rebuildSettings, bindSettingsDiscovery, bindSettingsNetworkUsage, syncSettingsMenu } from './settings/redesign.js';
+import { closeButton, toggleTrack } from '../utils/uiControls.js';
+import { rebuildSettings, bindSettingsDiscovery, bindSettingsNetworkUsage, syncSettingsMenu, reorderButtons } from './settings/redesign.js';
 import { bindSettingsStatus } from './settings/status.js';
 import { bindSettingsTrustFactors } from './settings/trustFactors.js';
 import { bindSettingsSignupInvites } from './settings/signupInvites.js';
@@ -528,7 +529,7 @@ export async function showSettingsScreen(hash, showScreenFn) {
                     </section>
                 </section>
                 <section class="nui-section settings-group-panel" data-settings-panel="account" hidden>
-                    <div class="settings-danger-zone nui-card nui-danger-card" data-nui="card"></div>
+                    <div class="settings-account-actions"></div>
                 </section>
                 <section class="nui-section settings-group-panel" data-settings-panel="privacy" hidden>
                     <fieldset class="nui-card"><legend>${t('settings.profile.visibility')}</legend>
@@ -667,19 +668,19 @@ export async function showSettingsScreen(hash, showScreenFn) {
                 </section>
                 <section class="nui-section settings-group-panel" data-settings-panel="home" hidden>
                     <div class="home-tabs-customizer">
-                        <div class="home-tabs-section nui-card" data-nui="card">
+                        <div class="home-tabs-section nui-section" data-nui="section">
                             <h4 class="home-tabs-section-title nui-section-title">${t('settings.home_tabs.tabs')}</h4>
                             <p class="settings-help-text nui-help-text">${t('settings.home_tabs.groups_hint')}</p>
                             <div id="home-tabs-list" class="home-tabs-list nui-list" data-nui="list"></div>
                         </div>
 
-                        <div class="home-tabs-section nui-card" data-nui="card">
+                        <div class="home-tabs-section nui-section" data-nui="section">
                             <h4 class="home-tabs-section-title nui-section-title">${t('settings.home_tabs.groups')}</h4>
                             <p class="settings-help-text nui-help-text">${t('settings.home_tabs.groups_hint')}</p>
                             <div id="home-group-tabs-list" class="home-tabs-list nui-list" data-nui="list"></div>
                         </div>
 
-                        <div class="home-tabs-section nui-card" data-nui="card">
+                        <div class="home-tabs-section nui-section" data-nui="section">
                             <h4 class="home-tabs-section-title nui-section-title">${t('settings.home_tabs.lists')}</h4>
                             <p class="settings-help-text nui-help-text">${t('settings.home_tabs.lists_hint')}</p>
                             <div id="home-list-tabs-list" class="home-tabs-list nui-list" data-nui="list"></div>
@@ -784,7 +785,7 @@ export async function showSettingsScreen(hash, showScreenFn) {
                                     <span class="mcs-msg-toggle-label" data-settings-search-title>${t('settings.dm.show_mobile_dock')}</span>
                                 </span>
                                 <input type="checkbox" class="nui-toggle-input" role="switch" id="setting-show-mobile-dm-dock" ${showMobileDmDock() ? 'checked' : ''}>
-                                <span class="nui-toggle-track" aria-hidden="true"><span class="nui-toggle-thumb"></span></span>
+                                ${toggleTrack}
                             </label>
                         </div>
                     </fieldset>
@@ -895,7 +896,7 @@ export async function showSettingsScreen(hash, showScreenFn) {
             </form>
             <div id="verification-application-modal" class="modal-overlay nui-modal-backdrop hidden" role="dialog" aria-modal="true">
                 <section class="modal-content verification-application-modal-content nui-modal" data-nui="modal">
-                    <button type="button" class="modal-close-btn" data-action="close-verification-application">×</button>
+                    ${closeButton({ action: 'close-verification-application' })}
                     <h3 class="nui-modal-title">${t('settings.verification.apply_title')}</h3>
                     <p class="settings-help-text nui-help-text">${t('settings.verification.review_note')}</p>
                     <div class="verification-application-actions nui-actions" style="margin-top: 1rem; display: flex; gap: 0.5rem; justify-content: flex-end;">
@@ -906,7 +907,7 @@ export async function showSettingsScreen(hash, showScreenFn) {
             </div>
             <div id="edit-app-scopes-modal" class="modal-overlay nui-modal-backdrop hidden" role="dialog" aria-modal="true">
                 <section class="modal-content nui-modal" data-nui="modal" style="max-width: 416px; width: min(384px, calc(100% - 2rem));">
-                    <button type="button" class="modal-close-btn">×</button>
+                    ${closeButton()}
                     <h3 id="edit-app-scopes-title" class="nui-modal-title">${t('settings.apps.change_permissions')}</h3>
                     <p class="settings-help-text nui-help-text">${t('settings.apps.select_permissions')}</p>
                     <div id="edit-app-scopes-container" style="margin: 1.25rem 0; max-height: 272px; overflow-y: auto;"></div>
@@ -1083,7 +1084,6 @@ export async function showSettingsScreen(hash, showScreenFn) {
         closeVerificationApplicationModal();
         updateVerificationApplicationStatus(data?.application || null);
     });
-    void refreshVerificationApplicationStatus();
 
     const sessionsList = document.getElementById('settings-sessions-list');
     const loadLoginSecuritySessions = async () => {
@@ -2605,8 +2605,7 @@ export async function showSettingsScreen(hash, showScreenFn) {
                 </div>
             </div>
             <div class="home-tab-actions nui-actions">
-                <button type="button" class="home-tab-action-btn nui-button-secondary" data-action="move-up" title="${t('settings.menu.up')}">↑</button>
-                <button type="button" class="home-tab-action-btn nui-button-secondary" data-action="move-down" title="${t('settings.menu.down')}">↓</button>
+                ${reorderButtons('home-tab-action-btn', 'data-action')}
                 <button type="button" class="home-tab-action-btn nui-button-secondary" data-action="toggle-visibility">${item.hidden ? t('settings.home_tabs.show_button') : t('settings.home_tabs.hide_button')}</button>
             </div>
         `;
@@ -2856,8 +2855,7 @@ export async function showSettingsScreen(hash, showScreenFn) {
                 </div>
             </div>
             <div class="home-tab-actions nui-actions">
-                <button type="button" class="home-tab-action-btn nui-button-secondary" data-group-action="move-up" title="${t('settings.menu.up')}">↑</button>
-                <button type="button" class="home-tab-action-btn nui-button-secondary" data-group-action="move-down" title="${t('settings.menu.down')}">↓</button>
+                ${reorderButtons('home-tab-action-btn', 'data-group-action')}
                 <button type="button" class="home-tab-action-btn nui-button-secondary" data-group-action="toggle-visibility">${item.hidden ? t('settings.home_tabs.show_button') : t('settings.home_tabs.hide_button')}</button>
             </div>
         `;
@@ -2939,8 +2937,7 @@ export async function showSettingsScreen(hash, showScreenFn) {
                 </div>
             </div>
             <div class="home-tab-actions nui-actions">
-                <button type="button" class="home-tab-action-btn nui-button-secondary" data-list-action="move-up" title="${t('settings.menu.up')}">↑</button>
-                <button type="button" class="home-tab-action-btn nui-button-secondary" data-list-action="move-down" title="${t('settings.menu.down')}">↓</button>
+                ${reorderButtons('home-tab-action-btn', 'data-list-action')}
                 <button type="button" class="home-tab-action-btn nui-button-secondary" data-list-action="toggle-visibility">${item.hidden ? t('settings.home_tabs.show_button') : t('settings.home_tabs.hide_button')}</button>
             </div>
         `;
@@ -3045,8 +3042,7 @@ export async function showSettingsScreen(hash, showScreenFn) {
                 <span class="side-menu-name nui-list-title">${escapeHTML(itemDef.labelKey ? t(itemDef.labelKey) : itemDef.name)}</span>
             </div>
             <div class="side-menu-actions nui-actions">
-                <button type="button" class="side-menu-action-btn nui-button-secondary" data-action="move-up" title="${t('settings.menu.up')}">↑</button>
-                <button type="button" class="side-menu-action-btn nui-button-secondary" data-action="move-down" title="${t('settings.menu.down')}">↓</button>
+                ${reorderButtons('side-menu-action-btn', 'data-action')}
                 ${zoneAction}
             </div>
         `;
@@ -3232,6 +3228,8 @@ export async function showSettingsScreen(hash, showScreenFn) {
         if (searchResults) searchResults.hidden = true;
         signupInvites.select(viewGroup);
         if (viewGroup === 'profile') void loadProfileBadges?.(requestedBadge);
+        if (viewGroup === 'verification') void refreshVerificationApplicationStatus();
+        if (viewGroup === 'appearance') initAdvancedThemeSettings(settingsRootEl);
         if (viewGroup === 'home') setupHomeTabsCustomizer();
         if (viewGroup === 'menu') setupSideMenuCustomizer();
         if (viewGroup === 'sessions') {
@@ -3275,25 +3273,21 @@ export async function showSettingsScreen(hash, showScreenFn) {
         if (viewGroup === 'status-factors') void loadSettingsTrustFactors();
     };
 
-    const dangerZone = document.querySelector('.settings-danger-zone');
-    if (dangerZone) {
-        const isImposter = Boolean(getCurrentUser()?.is_imposter);
-        let dangerZoneHTML = `
-            ${isImposter ? '' : `
-                <section class="nui-section settings-account-delete" aria-labelledby="settings-account-delete-title">
-                    <h4 class="nui-section-title" id="settings-account-delete-title">${t('settings.account.destroy_title')}</h4>
-                    <p class="settings-help-text nui-help-text">${t('settings.account.destroy_confirm')}</p>
-                    <button type="button" id="settings-delete-account-btn" class="settings-danger-button nui-button-danger">${t('settings.account.destroy')}</button>
-                </section>
-            `}
-            <button type="button" id="settings-account-switcher-btn" class="nui-button-secondary">${t('settings.account.switch')}</button>
-            ${isImposter ? '' : '<button type="button" id="settings-logout-btn" class="nui-button-secondary">' + t('settings.account.logout') + '</button>'}
-        `;
-        if (getCurrentUser().admin) {
-            dangerZoneHTML += `<a href="#admin/logs" id="settings-showlog-btn" class="nui-link" style="display:block;margin-top:0.5rem;">${t('settings.apps.scope.access_log')}</a>`;
-        }
-        dangerZone.innerHTML = dangerZoneHTML;
-    }
+    const accountActions = document.querySelector('.settings-account-actions');
+    const isImposter = Boolean(getCurrentUser()?.is_imposter);
+    accountActions.innerHTML = `
+        <button type="button" id="settings-account-switcher-btn" class="nui-button-secondary">${t('settings.account.switch')}</button>
+        ${isImposter ? '' : `<button type="button" id="settings-logout-btn" class="nui-button-secondary">${t('settings.account.logout')}</button>`}
+        ${getCurrentUser().admin ? `<a href="#admin/logs" id="settings-showlog-btn" class="nui-button-secondary">${t('settings.apps.scope.access_log')}</a>` : ''}`;
+    if (!isImposter) accountActions.insertAdjacentHTML('afterend', `
+        <details class="settings-danger-details">
+            <summary>${t('settings.account.destroy_title')}</summary>
+            <section class="nui-section settings-account-delete" aria-labelledby="settings-account-delete-title">
+                <h4 class="nui-section-title" id="settings-account-delete-title">${t('settings.account.destroy_title')}</h4>
+                <p class="settings-help-text nui-help-text">${t('settings.account.destroy_confirm')}</p>
+                <button type="button" id="settings-delete-account-btn" class="nui-button-danger">${t('settings.account.destroy')}</button>
+            </section>
+        </details>`);
 
     const settingsRoot = document.getElementById('settings-screen');
     rebuildSettings(settingsRoot);
@@ -3305,9 +3299,14 @@ export async function showSettingsScreen(hash, showScreenFn) {
     }
     const signupInvites = bindSettingsSignupInvites(settingsRoot, settingsScreenContext);
     disposeSettingsSignupInvites = signupInvites.dispose;
-    const loadSettingsStatus = bindSettingsStatus(settingsRoot, settingsScreenContext);
+    let pendingStatus;
+    const fetchStatus = () => pendingStatus ??= globalThis.NyaitterClientInstance.users
+        .getStatus({ signal: settingsScreenContext?.signal })
+        .finally(() => { pendingStatus = null; });
+    const loadSettingsStatus = bindSettingsStatus(settingsRoot, settingsScreenContext, fetchStatus);
     const loadSettingsTrustFactors = bindSettingsTrustFactors(settingsRoot, settingsScreenContext);
-    const loadSettingsDisplayRanks = bindSettingsDisplayRanks(settingsRoot, settingsScreenContext, () => requestSettingsSave(document.getElementById('settings-form')));
+    const loadSettingsDisplayRanks = bindSettingsDisplayRanks(settingsRoot, settingsScreenContext,
+        () => requestSettingsSave(document.getElementById('settings-form')), fetchStatus);
     const loadProfileBadges = bindSettingsProfileEditor(settingsRoot,
         () => requestSettingsSave(document.getElementById('settings-form')),
         ({ badges, available_badges, default_badges }) => {
@@ -3336,7 +3335,6 @@ export async function showSettingsScreen(hash, showScreenFn) {
     });
 
     bindSettingsDiscovery(settingsRoot, selectSettingsGroup, settingsScreenContext?.signal);
-    initAdvancedThemeSettings(settingsRoot);
     const badgeRoute = /^#settings\/profile\/badges(?:\?([^#]*))?$/.exec(location.hash);
     const requestedBadge = badgeRoute && new URLSearchParams(badgeRoute[1]).get('badge');
     if (badgeRoute?.[1]) history.replaceState(history.state, '', '#settings/profile/badges');

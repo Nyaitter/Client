@@ -43,7 +43,7 @@ export function getUserIconUrl(user) {
 }
 
 export function avatarImageAttributes(url) {
-    return `${AVATAR_ATTR} src="${escapeHTML(url)}"`;
+    return `${AVATAR_ATTR}${url === DEFAULT_AVATAR_URL ? ' data-default-avatar' : ''} src="${escapeHTML(url)}"`;
 }
 
 export function userAvatarAttributes(user) {
@@ -52,10 +52,13 @@ export function userAvatarAttributes(user) {
 
 export function setUserAvatarSource(image, user) {
     image.setAttribute(AVATAR_ATTR, '');
-    image.src = getUserIconUrl(user);
+    const url = getUserIconUrl(user);
+    image.toggleAttribute('data-default-avatar', url === DEFAULT_AVATAR_URL);
+    image.src = url;
 }
 
 export function handleUserAvatarError({ target: image }) {
     if (!(image instanceof HTMLImageElement) || !image.hasAttribute(AVATAR_ATTR)) return;
+    image.setAttribute('data-default-avatar', '');
     if (image.src !== DEFAULT_AVATAR_URL) image.src = DEFAULT_AVATAR_URL;
 }
