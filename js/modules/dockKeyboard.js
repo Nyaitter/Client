@@ -11,6 +11,8 @@ const MAX_KEYBOARD_RATIO = 0.5;
 const INSET_PROPERTY = '--dock-keyboard-inset';
 
 let dockController = null;
+let dockOwner = null;
+let refreshDock = null;
 
 function measureKeyboardHeight() {
     const viewport = window.visualViewport;
@@ -23,7 +25,7 @@ function measureKeyboardHeight() {
     return Math.min(hidden, layoutHeight * MAX_KEYBOARD_RATIO);
 }
 
-function observeViewport(update, cleanup, signal) {
+function observeViewport(update, cleanup, signal, observeLayoutScroll = false) {
     if (signal.aborted) return;
     let frame = null;
     function refresh() {
@@ -38,6 +40,7 @@ function observeViewport(update, cleanup, signal) {
     viewport?.addEventListener('scroll', scheduleUpdate, { signal });
     window.addEventListener('resize', scheduleUpdate, { signal });
     window.addEventListener('orientationchange', scheduleUpdate, { signal });
+    if (observeLayoutScroll) window.addEventListener('scroll', scheduleUpdate, { passive: true, signal });
     document.addEventListener('focusin', scheduleUpdate, { signal, capture: true });
     document.addEventListener('focusout', scheduleUpdate, { signal, capture: true });
     signal.addEventListener('abort', () => {
@@ -45,6 +48,10 @@ function observeViewport(update, cleanup, signal) {
         cleanup();
     }, { once: true });
     refresh();
+    return () => {
+        if (frame !== null) window.cancelAnimationFrame(frame);
+        refresh();
+    };
 }
 
 export function observeKeyboardInset(target, property, signal) {
@@ -74,13 +81,53 @@ export function observeComposerViewport(target, signal) {
     }, clear, signal);
 }
 
+// A fixed-position sibling has the SAME containing block as the dock, but
+// neither its keyboard offset nor its morph transform. Its measured bounds
+// remain correct when native UI reports innerHeight/visualViewport before
+// CSS layout catches up (or when the browser actually resizes the layout).
 export function attachDockKeyboardInset() {
+    const nav = document.getElementById('left-nav');
+    if (!nav?.parentElement) return;
+    if (nav === dockOwner && dockController && !dockController.signal.aborted) {
+        refreshDock?.();
+        return;
+    }
     detachDockKeyboardInset();
+    const probe = document.createElement('div');
+    probe.className = 'modern-dock-viewport-probe';
+    probe.setAttribute('aria-hidden', 'true');
+    nav.parentElement.append(probe);
+    dockOwner = nav;
     dockController = new AbortController();
-    observeKeyboardInset(document.getElementById('left-nav'), INSET_PROPERTY, dockController.signal);
+    const HEIGHT_PROPERTY = '--dock-visible-height';
+    const clear = () => {
+        nav.style.removeProperty(INSET_PROPERTY);
+        nav.style.removeProperty(HEIGHT_PROPERTY);
+    };
+    const update = () => {
+        const view = window.visualViewport;
+        if (!view || Math.abs((view.scale || 1) - 1) >= 0.05) {
+            clear();
+            return;
+        }
+        const fixed = probe.getBoundingClientRect();
+        const top = view.offsetTop;
+        const bottom = top + view.height;
+        // Keep the last valid bounds through transient native resize samples.
+        if (!(view.height > 0 && fixed.height > 0 && Number.isFinite(bottom))) return;
+        const inset = Math.max(0, fixed.bottom - bottom);
+        const usableHeight = Math.max(0, Math.min(fixed.bottom, bottom) - Math.max(fixed.top, top));
+        if (!usableHeight) return;
+        nav.style.setProperty(INSET_PROPERTY, inset.toFixed(1) + 'px');
+        nav.style.setProperty(HEIGHT_PROPERTY, usableHeight.toFixed(1) + 'px');
+    };
+    refreshDock = observeViewport(update, () => {
+        clear();
+        probe.remove();
+    }, dockController.signal, true);
 }
 
 export function detachDockKeyboardInset() {
     dockController?.abort();
-    dockController = null;
+    dockController = dockOwner = refreshDock = null;
 }

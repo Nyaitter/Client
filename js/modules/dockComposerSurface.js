@@ -1,5 +1,6 @@
 import { createPostFormHTML } from './posts.js';
 import { convertTextareaToDirectEditor } from './editorElement.js';
+import { attachDockKeyboardInset } from './dockKeyboard.js';
 import { getCurrentUser } from '../state.js';
 
 function getDockComposerHost() {
@@ -74,6 +75,8 @@ export function prepareDockComposerSurface(options = {}) {
     }
     host.inert = false;
     options.reveal?.();
+    // Observe before the trusted touch-end focus, including when postModal is cold.
+    attachDockKeyboardInset();
     surface.editor?.focus({ preventScroll: true });
     return surface;
 }

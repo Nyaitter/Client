@@ -11,6 +11,7 @@ import { beginDockGlassMorph, finishDockGlassMorph } from './modernGlass.js';
 import { openMobileSidebar, closeMobileSidebar } from './mobileSidebarLoader.js';
 import { bindDockGestureInput, isDockPillHolding, suppressDockClick } from './dockGestureInput.js';
 import { openDockComposer } from './posts.js';
+import { detachDockKeyboardInset } from './dockKeyboard.js';
 import { prepareDockComposerSurface } from './dockComposerSurface.js';
 import { updatePullToRefreshAvailability } from './theme.js';
 
@@ -238,6 +239,7 @@ async function openComposerFromDock() {
         }
     } catch (_) {
         composerOpen = false;
+        detachDockKeyboardInset();
         root.classList.remove('modern-dock-composer-open');
         updatePullToRefreshAvailability();
         return;
@@ -299,6 +301,7 @@ async function closeComposerFromDock() {
     document.dispatchEvent(new CustomEvent('nyaitter:dock-composer-closing'));
     root.classList.add('modern-dock-composer-closing');
     if (!nav) {
+        detachDockKeyboardInset();
         root.classList.remove('modern-dock-composer-animating', 'modern-dock-composer-open');
         try {
             await hooks.closeComposer(() => !composerOpen);
@@ -345,6 +348,7 @@ async function closeComposerFromDock() {
         await hooks.closeComposer(() => !composerOpen);
     } catch (_) {}
     if (token !== dockTransitionToken || composerOpen) return;
+    detachDockKeyboardInset();
     if (pendingHost?.inert) pendingHost.remove();
     if (token === dockTransitionToken && !composerOpen) {
         root.classList.remove('modern-dock-composer-closing');
@@ -365,14 +369,6 @@ function findScroller(target, root) {
         node = node.parentElement;
     }
     return null;
-}
-
-function hasHorizontalScroller(target, root) {
-    for (let node = target; node && node !== root; node = node.parentElement) {
-        const style = getComputedStyle(node);
-        if (/(auto|scroll)/.test(style.overflowX) && node.scrollWidth > node.clientWidth + 1) return true;
-    }
-    return false;
 }
 
 const SHEET_CONTROL = 'button, a, input, select, label, audio, video, [role="menu"], [role="dialog"], .file-preview-container, .post-drafts-menu, #emoji-picker, .markdown-syntax-panel, .post-composer-options';
@@ -396,12 +392,18 @@ function onSheetTouchStart(event) {
     if (!(target instanceof Element) || !nav.contains(target) || isDockPillHolding(nav)) return;
     const host = nav.querySelector(':scope > .modern-dock-composer');
     if (!host || (target !== nav && !host.contains(target))) return;
-    if (target.closest(SHEET_CONTROL) || sheetHasTextSelection(target) || hasHorizontalScroller(target, host)) return;
+    if (target.closest(SHEET_CONTROL) || sheetHasTextSelection(target)) return;
     const scroller = target === nav ? null : findScroller(target, host);
     const touch = event.touches[0];
     const onGrab = Boolean(target.closest('.modern-dock-composer-grab'));
+    const editable = target.closest('textarea, [contenteditable="true"]');
+    // A long press in an already active, nonempty input may be native text
+    // selection. A hold on the grab or an inactive/empty surface is not.
+    const textHold = Boolean(editable && document.activeElement === editable
+        && (editable.value ?? editable.textContent)?.trim());
     sheetGesture = { id: touch.identifier, y: touch.clientY, x: touch.clientX, dy: 0,
-        start: performance.now(), target, action: null, expand: onGrab || !scroller,
+        start: performance.now(), target, action: null, textHold,
+        expand: onGrab || !scroller || scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1,
         close: onGrab || !scroller || scroller.scrollTop <= 1 };
 }
 
@@ -470,7 +472,8 @@ function onSheetTouchMove(event) {
         if (Math.hypot(dx, dy) < 8) return;
         const action = dy < 0 ? 'expand' : 'close';
         if (Math.abs(dx) * 1.2 >= Math.abs(dy) || !sheetGesture[action]
-            || sheetHasTextSelection(sheetGesture.target) || performance.now() - sheetGesture.start > 450) {
+            || sheetHasTextSelection(sheetGesture.target)
+            || (sheetGesture.textHold && performance.now() - sheetGesture.start > 450)) {
             sheetGesture = null;
             return;
         }

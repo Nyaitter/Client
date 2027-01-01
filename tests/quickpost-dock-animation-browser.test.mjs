@@ -212,11 +212,12 @@ for (const theme of ['light', 'dark']) {
             host: Boolean(document.querySelector('.modern-dock-composer .post-form')),
             height: document.getElementById('left-nav').getBoundingClientRect().height,
             inline: document.getElementById('left-nav').getAttribute('style') || '',
+            inlineHeight: document.getElementById('left-nav').style.height,
         }));
         assert.ok(reopened.open && reopened.host, `${theme}: reopen mid-close failed ${JSON.stringify(reopened)}`);
         assert.ok(!reopened.animating, `${theme}: reopen left the morph unfinished`);
         assert.ok(reopened.height > dock.height + 40, `${theme}: reopen did not expand`);
-        assert.equal(reopened.inline.includes('height'), false, `${theme}: inline height left behind`);
+        assert.equal(reopened.inlineHeight, '', `${theme}: inline height left behind ${reopened.inline}`);
 
         await page.evaluate(() => document.querySelector('.modern-dock-composer .modal-close-btn').click());
         await page.waitForFunction(() => !document.querySelector('.modern-dock-composer'));
