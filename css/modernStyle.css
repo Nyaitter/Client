@@ -1447,6 +1447,7 @@ html:root .post-account-selector:active {
 
     html:root #post-modal .post-form {
         --composer-header-height: 60px;
+        --composer-media-max-height: min(320px, max(120px, calc(var(--composer-viewport-height, 100dvh) * 0.44)));
         --composer-header-top: max(8px, env(safe-area-inset-top));
         --composer-gutter: max(16px, env(safe-area-inset-left), env(safe-area-inset-right));
         height: 100%;
@@ -1481,14 +1482,48 @@ html:root .post-account-selector:active {
         min-height: 0;
     }
 
+    html:root #post-modal .post-compose-body {
+        display: flex;
+        flex-direction: column;
+        flex: 1 1 0;
+        min-height: 0;
+        min-width: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+
     html:root #post-modal .markdown-textarea-editor {
-        flex: 0 1 auto;
+        flex: 0 0 auto;
         min-height: 48px;
+        overflow: visible;
+    }
+
+    html:root #post-modal :is(.file-preview-container, #quoting-preview-container) {
+        flex: 0 0 auto;
+        max-height: none;
+        overflow: visible;
     }
 
     html:root #post-modal .file-preview-container {
         min-height: 0;
         align-content: flex-start;
+    }
+
+    html:root #post-modal .file-preview-item:has(> :is(img, video)) {
+        flex-basis: calc(50% - 0.25rem);
+    }
+
+    html:root #post-modal .attach-drag-tray .file-preview-item {
+        touch-action: pan-y;
+    }
+
+    html:root #post-modal .markdown-attach-media {
+        max-width: 100%;
+        max-height: var(--composer-media-max-height);
+    }
+
+    html:root .modern-dock-composer .post-form {
+        --composer-media-max-height: 128px;
     }
 
     html:root #post-modal .file-preview-container:empty:not(.attach-drop-target) {

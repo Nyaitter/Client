@@ -1469,10 +1469,12 @@ export function createPostFormHTML(isModal = false, { draftScope = null } = {}) 
             <div class="post-account-menu hidden" role="menu"></div>
             ${isModal ? '<button type="button" class="modal-close-btn" aria-label="' + t('common.close') + '">×</button>' : ''}
             <div class="form-content">
+                <div class="post-compose-body">
                 <div id="reply-info" class="hidden" style="margin-bottom: 0.5rem; color: var(--secondary-text-color);"></div>
                 <div class="markdown-textarea-editor post-content-editor"><textarea id="post-content" class="markdown-content-editor" rows="1" spellcheck="true" data-markdown-content-editor data-server-input-limit="post_content_length" placeholder="${t('composer.placeholder')}"></textarea><div class="markdown-editor-paint" aria-hidden="true"><div class="markdown-editor-placeholder"></div><div class="markdown-editor-preview hidden"></div><div class="markdown-editor-selection"></div><div class="markdown-editor-composition"></div><div class="markdown-editor-caret"></div></div></div>
                 <div class="file-preview-container"></div>
                 ${isModal ? '<div id="quoting-preview-container"></div>' : ''}
+                </div>
                 <div class="post-form-actions post-composer-actions">
                     <div class="post-form-tools-row">
                         <div class="post-edit-tools">

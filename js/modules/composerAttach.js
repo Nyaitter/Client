@@ -272,6 +272,7 @@ export function setupAttachTrayDrag(containerEl, { getEditor, resolveDragItem, c
         ghost.classList.add('attach-drag-ghost');
         const rect = watch.itemEl.getBoundingClientRect();
         ghost.style.width = `${rect.width}px`;
+        ghost.style.height = `${rect.height}px`;
         document.body.appendChild(ghost);
         watch.ghost = ghost;
         positionGhost(watch.startX, watch.startY);
@@ -345,6 +346,11 @@ export function setupAttachTrayDrag(containerEl, { getEditor, resolveDragItem, c
         document.addEventListener('pointerup', onPointerUp, true);
         document.addEventListener('pointercancel', onPointerUp, true);
     });
+    // Let a normal touch pan the composer body; after a deliberate long
+    // press the same gesture belongs to attachment drag instead.
+    containerEl.addEventListener('touchmove', (e) => {
+        if (watch?.activated && e.cancelable) e.preventDefault();
+    }, { passive: false });
     containerEl.addEventListener('dragstart', () => {
         if (watch && !watch.activated) cancelWatch();
     }, true);
@@ -491,6 +497,7 @@ export function syncAttachTray(container, editor) {
     container.querySelectorAll('.file-preview-item, .poll-attachment-preview').forEach((item) => {
         const id = item.dataset.attachId;
         item.classList.toggle('hidden', Boolean(id && referenced.has(id)));
+        item.classList.toggle('is-media', Boolean(item.querySelector(':scope > img, :scope > video')));
     });
 }
 
