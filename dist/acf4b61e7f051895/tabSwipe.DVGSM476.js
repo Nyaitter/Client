@@ -1,0 +1,1 @@
+export { sdi as activeTabGroups, sdj as finishFollowForSwitch, sdk as getTabKeyFromButton, sdl as resetFollowElement, sdm as scrollTabIntoCenter, sdn as setupTabSwipeNavigation, sdo as switchHomeTimelineTab } from './startup.js';

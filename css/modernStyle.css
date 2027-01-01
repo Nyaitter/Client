@@ -280,7 +280,7 @@ html:root body.modern-peer-pending .screen:is(
 
 html:root .screen[data-detail-layer] { transition: none; }
 @media (prefers-reduced-motion: reduce) {
-    html:root :is(#main-screen, #post-detail-screen) {
+    html:root :is(#main-screen, #profile-screen, #post-detail-screen) {
         transition-duration: 0s;
     }
 }
@@ -303,7 +303,7 @@ html:root .screen[data-detail-layer] { transition: none; }
     transform: var(--detail-scene-scale, none);
     opacity: var(--detail-scene-opacity, 1);
 }
-#main-screen[data-detail-layer="underlay-fixed"] > .timeline-tabs-sticky-container {
+[data-detail-layer="underlay-fixed"] > :is(.timeline-tabs-sticky-container, #profile-tabs) {
     position: relative;
     top: var(--detail-scene-tabs, 0px);
 }

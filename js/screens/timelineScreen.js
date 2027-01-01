@@ -441,8 +441,8 @@ export async function switchTimelineTab(
     const hasCachedHead = pageCache.pages.has(0);
     const keepPreviousView = returningToTimeline && !forceRefresh && !resetScroll
         && renderKey === renderedTimelineKey && hasCachedHead && canResumePostRows(DOM.timeline, pageCache);
-    const restoredEarly = keepPreviousView && context?.earlyTimelineScrollKey === targetRouteKey;
-    if (!restoredEarly && context) delete context.earlyTimelineScrollKey;
+    const restoredEarly = keepPreviousView && context?.earlyScrollKey === targetRouteKey;
+    if (!restoredEarly && context) delete context.earlyScrollKey;
     // 同じタブへ戻る場合、キャッシュがあれば古い投稿を残したまま読み直す。
     // 先に空にすると描画完了までタイムラインが空に見える。
     const keepCachedPosts = !forceRefresh && previousTab === tab && hasCachedHead;
@@ -526,7 +526,7 @@ export async function switchTimelineTab(
     renderedTimelineKey = renderKey;
     renderedTimelineCache = pageCache;
     renderedTimelineSnapshotKey = timelineSnapshotKey(tab);
-    if (restoredEarly && !loader.resumed && context) delete context.earlyTimelineScrollKey;
+    if (restoredEarly && !loader.resumed && context) delete context.earlyScrollKey;
     if (!resetScroll && !((restoredEarly || resumedTab) && loader.resumed)) restoreTabPosition();
     await motionScrollReady;
 }
@@ -554,7 +554,7 @@ function presentDetailBack(context) {
         const pageCache = getTimelinePageCache(followingMode ? `following:${followingMode}` : tab);
         if (renderKey === renderedTimelineKey && pageCache.pages.has(0) && canResumePostRows(DOM.timeline, pageCache)) {
             restoreScrollPosition(targetRouteKey);
-            context.earlyTimelineScrollKey = targetRouteKey;
+            context.earlyScrollKey = targetRouteKey;
             context.present();
             return;
         }

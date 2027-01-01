@@ -65,7 +65,7 @@ import {
     saveScrollPosition,
     scrollActiveScreenToTop,
 } from './modules/scroll.js';
-import { setZoomOrigin } from './screenManager.js';
+import { setZoomOrigin, syncPageHeaderHeight } from './screenManager.js';
 import { goToLoginPage, enterGuestLimitedRouteIfAllowed, leaveGuestLimitedRoute } from './modules/auth.js';
 import {
     getSafeHttpUrl,
@@ -132,21 +132,14 @@ function togglePostMenu(menu, button, focusFirst = false) {
 
 export function setupGlobalEventListeners() {
     // ---- Page Header Height Observer ----
-    const updatePageHeaderHeight = () => {
-        const header = DOM.pageHeader || document.getElementById('page-header');
-        if (header) {
-            const h = header.offsetHeight || header.getBoundingClientRect().height || 49.6;
-            document.documentElement.style.setProperty('--page-header-height', `${h}px`);
-        }
-    };
     if (typeof ResizeObserver !== 'undefined') {
         const headerEl = DOM.pageHeader || document.getElementById('page-header');
         if (headerEl) {
-            new ResizeObserver(() => requestAnimationFrame(updatePageHeaderHeight)).observe(headerEl);
+            new ResizeObserver(() => requestAnimationFrame(syncPageHeaderHeight)).observe(headerEl);
         }
     }
-    window.addEventListener('resize', updatePageHeaderHeight, { passive: true });
-    updatePageHeaderHeight();
+    window.addEventListener('resize', syncPageHeaderHeight, { passive: true });
+    syncPageHeaderHeight();
 
     // ---- Suppress harmless browser notification for ResizeObserver loop limit ----
     window.addEventListener('error', (event) => {
@@ -273,10 +266,10 @@ function rememberZoomOriginFor(link) {
     if (rect.width > 0 && rect.height > 0) setZoomOrigin(rect);
 }
 
-function navigateHashLink(destinationHash) {
+function navigateHashLink(destinationHash, preferredAnchor = null) {
     const same = destinationHash === (window.location.hash || '#');
     if (same && !destinationHash.startsWith('#profile/')) return;
-    beginScrollRouteTransition();
+    beginScrollRouteTransition({ preferredAnchor });
     if (same) {
         window.history.pushState(null, '', destinationHash);
         void router();
@@ -334,7 +327,7 @@ function handleGlobalClick(e) {
                 const post = hashLink.closest('.post');
                 if (post) setZoomOrigin(post.getBoundingClientRect());
             }
-            navigateHashLink(destinationHash);
+            navigateHashLink(destinationHash, destinationHash.startsWith('#post/') ? hashLink.closest('.post') : null);
         } else if (hashLink.matches('.nav-item.active[href="#"]')) {
             void refreshTimeline({ tab: getCurrentTimelineTab() });
         }
@@ -726,7 +719,7 @@ function handleGlobalClick(e) {
         if (!isInteractive) {
             const targetId = Number(actionTargetPostId || timelinePostId);
             if (targetId) {
-                saveScrollPosition();
+                saveScrollPosition(null, postElement);
                 // 押した投稿の枠をズームの起点にする。
                 setZoomOrigin(postElement.getBoundingClientRect());
                 const hash = `#post/${targetId}`;

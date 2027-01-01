@@ -36,6 +36,15 @@ function createContext(screenId) {
     };
 }
 
+const DETAIL_UNDERLAY_TABS = {
+    'main-screen': '.timeline-tabs-sticky-container',
+    'profile-screen': '#profile-tabs',
+};
+
+function detailUnderlayTabs(screen) {
+    return screen?.querySelector(DETAIL_UNDERLAY_TABS[screen.id]) || null;
+}
+
 const SCREEN_ENTER_CLASSES = ['screen-enter', 'screen-enter-peer', 'screen-enter-peer-push', 'screen-enter-peer-push-v', 'screen-enter-zoom', 'screen-enter-zoom-out', 'screen-enter-back'];
 
 function clearPeerExit(screen) {
@@ -254,6 +263,13 @@ function computeDockSpaceNeeds() {
     return needs;
 }
 
+export function syncPageHeaderHeight() {
+    const header = document.getElementById('page-header');
+    if (!header) return;
+    const height = header.offsetHeight || header.getBoundingClientRect().height || 49.6;
+    document.documentElement.style.setProperty('--page-header-height', `${height}px`);
+}
+
 function syncDockSpace() {
     dockSpaceLastRun = performance.now();
     const root = document.documentElement;
@@ -394,6 +410,10 @@ export function activateScreen(screenId, { restart = false, transition = 'peer' 
         changed && activeScreenId
             ? (document.getElementById(activeScreenId)?.getBoundingClientRect() ?? null)
             : null;
+    const outgoingDetailTabs = outgoing && DETAIL_UNDERLAY_TABS[outgoing.id]
+        ? detailUnderlayTabs(outgoing) : null;
+    const outgoingDetailTabsTop = outgoingDetailTabs?.getClientRects().length
+        ? outgoingDetailTabs.getBoundingClientRect().top : null;
     // 前の遷移で出ていく途中の画面が残っていたら、ここで隠す。
     document.querySelectorAll('.screen.screen-leaving, .screen.screen-leaving-v, .screen.screen-leaving-zoom').forEach((screen) => {
         if (screen.id !== screenId) {
@@ -462,18 +482,19 @@ export function activateScreen(screenId, { restart = false, transition = 'peer' 
         zoomOriginStack.push(zoomOrigin ? { ...zoomOrigin } : null);
     }
 
-    const openingDetail = kind === 'zoom' && outgoing?.id === 'main-screen' && incoming?.id === 'post-detail-screen';
-    const closingDetail = kind === 'zoom-out' && outgoing?.id === 'post-detail-screen' && incoming?.id === 'main-screen';
+    const openingDetail = kind === 'zoom' && DETAIL_UNDERLAY_TABS[outgoing?.id] && incoming?.id === 'post-detail-screen';
+    const closingDetail = kind === 'zoom-out' && outgoing?.id === 'post-detail-screen' && Boolean(DETAIL_UNDERLAY_TABS[incoming?.id]);
     if (changed && (openingDetail || closingDetail)) {
         ++enterGeneration;
-        const tabsTop = openingDetail ? outgoing.querySelector('.timeline-tabs-sticky-container')?.getBoundingClientRect().top : null;
         for (const screen of document.querySelectorAll('.screen')) {
             screen.classList.toggle('hidden', screen !== incoming && screen !== outgoing);
             screen.classList.remove(...SCREEN_ENTER_CLASSES);
         }
         document.body.dataset.activeScreen = screenId;
+        if (outgoing.id === 'profile-screen' || incoming.id === 'profile-screen') syncPageHeaderHeight();
         activeContext.present = prepareDetailHandoff({
-            from: outgoing, to: incoming, rect: outgoingRect, tabsTop, origin: zoomOrigin,
+            from: outgoing, to: incoming, rect: outgoingRect, tabs: openingDetail ? outgoingDetailTabs : null,
+            tabsTop: openingDetail ? outgoingDetailTabsTop : null, origin: zoomOrigin,
             opening: openingDetail, interrupted, reduced: prefersReducedMotion(),
         });
         if (closingDetail) {
@@ -489,6 +510,7 @@ export function activateScreen(screenId, { restart = false, transition = 'peer' 
         screen.classList.toggle('hidden', screen.id !== screenId);
     });
     document.body.dataset.activeScreen = screenId;
+    if (changed && (outgoing?.id === 'profile-screen' || incoming?.id === 'profile-screen')) syncPageHeaderHeight();
 
     if (changed) {
         const next = incoming;

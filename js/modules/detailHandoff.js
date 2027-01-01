@@ -9,7 +9,7 @@ export function interruptDetailHandoff() {
     return visual;
 }
 
-export function prepareDetailHandoff({ from, to, rect, tabsTop, origin, opening, interrupted, reduced }) {
+export function prepareDetailHandoff({ from, to, rect, tabs, tabsTop, origin, opening, interrupted, reduced }) {
     const detail = opening ? to : from;
     const underlay = opening ? from : to;
     let animation, deadline, presented = false, finished = false;
@@ -36,8 +36,12 @@ export function prepareDetailHandoff({ from, to, rect, tabsTop, origin, opening,
     from.style.setProperty('--detail-scene-top', rect.top+'px');
     from.style.setProperty('--detail-scene-left', rect.left+'px');
     from.style.setProperty('--detail-scene-width', rect.width+'px');
-    if (Number.isFinite(tabsTop)) from.style.setProperty('--detail-scene-tabs',(tabsTop-rect.top)+'px');
     from.dataset.detailLayer = opening ? 'underlay-fixed' : 'detail-fixed';
+    if (opening && tabs && Number.isFinite(tabsTop)) {
+        // Its normal position can include a profile hero. Measure that
+        // position in the fixed outgoing scene, then recover the painted top.
+        from.style.setProperty('--detail-scene-tabs', (tabsTop - tabs.getBoundingClientRect().top)+'px');
+    }
     to.dataset.detailLayer = opening ? 'detail-flow' : 'underlay-flow';
     const setOrigin = () => {
         if (!origin) return;

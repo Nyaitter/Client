@@ -313,11 +313,32 @@ function updateSavedScrollAnchor(routeKey, anchor) {
     writeSavedScrollAnchors(anchors);
 }
 
-function captureMainScrollAnchor() {
-    if (document.body?.dataset.activeScreen !== 'main-screen') return null;
-    const timeline = document.getElementById('timeline');
-    const anchor = timeline ? findScrollAnchor(timeline) : null;
-    return anchor ? { ...anchor, timeline } : null;
+function activePostList() {
+    const screen = document.body?.dataset.activeScreen;
+    if (screen === 'main-screen') return document.getElementById('timeline');
+    if (screen === 'profile-screen') return document.getElementById('profile-content');
+    return null;
+}
+
+function outerPostInList(preferred, list) {
+    if (!list || !preferred || !list.contains(preferred)) return null;
+    let row = preferred;
+    while (row && row.parentElement !== list) row = row.parentElement;
+    return row?.matches('.post[data-post-id]') ? row : null;
+}
+
+function capturePostScrollAnchor(preferred = null) {
+    const list = activePostList();
+    preferred = outerPostInList(preferred, list);
+    if (preferred) {
+        if (list.id === 'profile-content') rememberRetainedAnchorRows(preferred);
+        return { element: preferred, id: preferred.dataset.postId,
+            top: getAnchorViewportTop(preferred), list };
+    }
+    // Normal profile tab/history entries retain their numeric positions.
+    // Only an explicit detail navigation has a retained post anchor.
+    const anchor = list?.id === 'timeline' ? findScrollAnchor(list) : null;
+    return anchor ? { ...anchor, list } : null;
 }
 
 export function getSavedScrollTargetY(routeKey = getScrollRouteKey()) {
@@ -349,14 +370,23 @@ export function clearSavedScrollPosition(routeKey = getScrollRouteKey()) {
     updateSavedScrollAnchor(routeKey, null);
 }
 
-export function saveScrollPosition(targetRouteKey = null) {
-    if (scrollRestoreInProgress) return;
+export function saveScrollPosition(targetRouteKey = null, preferredAnchor = null) {
+    preferredAnchor = outerPostInList(preferredAnchor, activePostList());
+    if (scrollRestoreInProgress && !preferredAnchor) return;
+    if (preferredAnchor) {
+        // Selecting a visible post supersedes a still-settling saved position.
+        // The outgoing viewport, not the old restore target, is now authoritative.
+        scrollRestoreVersion += 1;
+        scrollRestoreInProgress = false;
+        stopScrollAnchorSession();
+        lastObservedScrollY = window.scrollY || 0;
+    }
     const routeKey = targetRouteKey || activeScrollRouteKey;
     if (!routeKey) return;
     const currentY = Math.max(0, Math.floor(window.scrollY || 0));
     updateSavedScrollPosition(routeKey, currentY);
     if (currentY > 0) {
-        const anchor = captureMainScrollAnchor();
+        const anchor = capturePostScrollAnchor(preferredAnchor);
         if (anchor?.id != null) {
             const savedAnchor = { id: String(anchor.id), top: Math.round(anchor.top * 100) / 100 };
             updateSavedScrollAnchor(routeKey, savedAnchor);
@@ -378,14 +408,14 @@ export function scheduleScrollPositionSave() {
         // session; the next save then starts ordinary passive following.
         if (anchor && !explicitSmoothScroll && !isScrollAnchorSessionActive()) {
             startScrollAnchorSession(anchor.element, anchor.top, {
-                watch: [anchor.timeline],
+                watch: [anchor.list],
                 timeoutMs: 4000,
             });
         }
     }, 100);
 }
 
-export function beginScrollRouteTransition({ skipOutgoingSave = false } = {}) {
+export function beginScrollRouteTransition({ skipOutgoingSave = false, preferredAnchor = null } = {}) {
     finishExplicitSmoothScroll();
     stopScrollAnchorSession();
     const wasRestoring = scrollRestoreInProgress;
@@ -403,14 +433,24 @@ export function beginScrollRouteTransition({ skipOutgoingSave = false } = {}) {
                 if (activeScrollHash !== window.location.hash || isSameHashTraversal) {
                     // ブラウザーがすでに移動先の位置を適用した場合も、旧位置を使う。
                     if (lastObservedScrollY !== null) {
-                        updateSavedScrollPosition(activeScrollRouteKey, Math.floor(lastObservedScrollY));
+                        const observedY = Math.floor(lastObservedScrollY);
+                        const changedSinceSave = observedY !== getSavedScrollTargetY(activeScrollRouteKey);
+                        updateSavedScrollPosition(activeScrollRouteKey, observedY);
+                        // The browser may have jumped to the incoming location already.
+                        // Never reuse an anchor measured for a different scroll position.
+                        if (changedSinceSave) {
+                            const anchor = Math.abs(window.scrollY - lastObservedScrollY) < 1
+                                ? capturePostScrollAnchor() : null;
+                            updateSavedScrollAnchor(activeScrollRouteKey, anchor?.id == null ? null
+                                : { id: String(anchor.id), top: Math.round(anchor.top * 100) / 100 });
+                        }
                     }
                 } else {
-                    saveScrollPosition(activeScrollRouteKey);
+                    saveScrollPosition(activeScrollRouteKey, preferredAnchor);
                 }
             }
         } else if (currentY > 0 || (currentY === 0 && (lastObservedScrollY === 0 || lastObservedScrollY === null))) {
-            saveScrollPosition(activeScrollRouteKey);
+            saveScrollPosition(activeScrollRouteKey, preferredAnchor);
         } else if (lastObservedScrollY > 0) {
             // ハッシュの移動でブラウザーが先に位置を 0 に戻した場合も、
             // 最後に観測した位置とアンカーを残す。
@@ -435,7 +475,68 @@ export function claimInitialScrollPosition(routeKey = getScrollRouteKey()) {
     claimedInitialScroll = { routeKey, at: Date.now() };
 }
 
-export function restoreScrollPosition(targetRouteKey = null, onSettled = null) {
+// Only the near rows preceding the navigation anchor can shift its
+// restored position when intrinsic estimates change.
+function retainedAnchorRows(anchor) {
+    if (!anchor?.isConnected) return [];
+    const rows = [anchor];
+    const budget = (window.innerHeight || 800) * 1.25;
+    let distance = 0;
+    for (let row = anchor.previousElementSibling; row && rows.length < 16 && distance < budget; row = row.previousElementSibling) {
+        if (!row.matches('.post[data-post-id]')) continue;
+        rows.push(row);
+        distance += row.offsetHeight || 144;
+    }
+    return rows;
+}
+
+function postContentBlockSize(row) {
+    const style = getComputedStyle(row);
+    const edges = ['paddingTop', 'paddingBottom', 'borderTopWidth', 'borderBottomWidth']
+        .reduce((sum, key) => sum + (parseFloat(style[key]) || 0), 0);
+    return row.getBoundingClientRect().height - edges;
+}
+
+const retainedMeasuredRows = new WeakSet();
+function rememberRetainedAnchorRows(anchor) {
+    // Capture only sizes of rows already being rendered on the outgoing
+    // screen. Read all sizes before changing any intrinsic fallback.
+    const measured = retainedAnchorRows(anchor)
+        .filter(row => typeof row.checkVisibility === 'function'
+            && row.checkVisibility({ contentVisibilityAuto: true }))
+        .map(row => {
+            const height = postContentBlockSize(row);
+            // Some engines report checkVisibility=true for a skipped
+            // content-visibility:auto row. A default estimate is not a
+            // measured size; leave it to the bounded restore pass.
+            const fallback = parseFloat((getComputedStyle(row).containIntrinsicBlockSize || '').replace('auto', ''));
+            return [row, Math.abs(height - fallback) < 1 && !row.style.containIntrinsicBlockSize ? null : height];
+        });
+    for (const [row, height] of measured) {
+        if (height > 0) {
+            row.style.containIntrinsicBlockSize = `auto ${height}px`;
+            retainedMeasuredRows.add(row);
+        }
+    }
+}
+
+function primeRetainedPostViewport(anchor) {
+    // The browser may forget intrinsic sizes while the screen is hidden.
+    // Resolve only the uncaptured neighboring rows, never the whole list.
+    const previous = retainedAnchorRows(anchor).filter(row => !retainedMeasuredRows.has(row))
+        .map(row => [row, row.style.contentVisibility]);
+    for (const [row] of previous) row.style.contentVisibility = 'visible';
+    const measured = previous.map(([row, value]) => [row, value, postContentBlockSize(row)]);
+    for (const [row, value, height] of measured) {
+        if (height > 0) row.style.containIntrinsicBlockSize = `auto ${height}px`;
+        row.style.contentVisibility = value;
+    }
+    // Freshly capture the sizes on each departure: edits and width changes
+    // while visible must not be masked by a previous visit's measurements.
+    for (const row of retainedAnchorRows(anchor)) retainedMeasuredRows.delete(row);
+}
+
+export function restoreScrollPosition(targetRouteKey = null, onSettled = null, { retainedViewport = false } = {}) {
     const routeKey = targetRouteKey || getScrollRouteKey();
     activeScrollRouteKey = routeKey;
     activeScrollHash = window.location.hash;
@@ -482,11 +583,13 @@ export function restoreScrollPosition(targetRouteKey = null, onSettled = null) {
         return;
     }
 
-    const timelineRoot = document.getElementById('timeline');
+    const activeList = activePostList();
+    const postListRoot = activeList?.id === 'timeline' || retainedViewport ? activeList : null;
     const resolveAnchorElement = () => {
-        if (!savedAnchor) return null;
-        return findPostAnchorElement(savedAnchor.id, timelineRoot);
+        if (!savedAnchor || !postListRoot) return null;
+        return findPostAnchorElement(savedAnchor.id, postListRoot);
     };
+    if (retainedViewport) primeRetainedPostViewport(resolveAnchorElement());
     // 戻り先のポストが画面上端にあった位置を基準に、目標のスクロール位置を求める。
     // 対象のポストがなければ保存した数値の位置を使う。
     const desiredTarget = () => {
@@ -539,13 +642,13 @@ export function restoreScrollPosition(targetRouteKey = null, onSettled = null) {
             return;
         }
         const anchor = resolveAnchorElement()
-            || (document.body?.dataset.activeScreen === 'main-screen' && timelineRoot
-                ? findScrollAnchor(timelineRoot)?.element || null
+            || (postListRoot
+                ? findScrollAnchor(postListRoot)?.element || null
                 : null);
         if (anchor?.isConnected) {
             const anchorTop = getAnchorViewportTop(anchor);
             startScrollAnchorSession(anchor, anchorTop, {
-                watch: [timelineRoot, document.body].filter(Boolean),
+                watch: [postListRoot, document.body].filter(Boolean),
                 timeoutMs: Math.max(0, followDeadline - Date.now()) + 3500,
                 onAdjust: () => {
                     if (version === scrollRestoreVersion) {

@@ -51,6 +51,7 @@ import {
     privateSectionNoticeHtml,
     bindPaginationOptionsToRoute,
     isActivePaginationLoader,
+    canResumePostRows,
     incrementRouterGeneration,
 } from '../modules/pagination.js';
 import { loadUsersWithPagination } from '../modules/userPagination.js';
@@ -64,8 +65,10 @@ import {
     restoreScrollPosition,
     beginScrollRouteTransition,
     clearSavedScrollPosition,
+    isHistoryTraversalNavigation,
 } from '../modules/scroll.js';
 import { getMediaPerPage } from '../modules/theme.js';
+import { isOffline } from '../modules/offlineTimeline.js';
 import { updateAccountData } from '../modules/accountActions.js';
 import { createViewportObserver } from '../utils/viewport.js';
 import { preserveViewportAround } from '../modules/scrollAnchor.js';
@@ -579,6 +582,85 @@ export async function getPublicProfile(userId, { forceRefresh = false } = {}) {
 }
 
 let currentProfileTab = 'posts';
+let renderedProfile = null;
+
+function profilePostList(user, subpage) {
+    switch (subpage) {
+        case 'posts':
+        case 'replies': {
+            const subType = subpage === 'replies' ? 'replies_only' : 'posts_only';
+            const order = subpage === 'replies' ? 'latest' : getProfilePostOrder(user.id);
+            const pinId = subType === 'posts_only' ? normalizePostId(user.pinned_post_id) : '';
+            return { type: 'profile_posts', options: {
+                userId: user.id, subType, order, pinId,
+                pageCache: getProfilePostPageCache(user.id, `${subType}:${order}`, pinId),
+            } };
+        }
+        case 'likes':
+        case 'stars':
+            if (user.visibility?.[subpage] !== 'public') return null;
+            return { type: subpage, options: {
+                userId: user.id, pageCache: getProfilePostPageCache(user.id, subpage),
+            } };
+        default:
+            return null;
+    }
+}
+
+function profileViewerScope() {
+    const viewer = getCurrentUser();
+    return JSON.stringify([viewer?.id, viewer?.admin, viewer?.follow, viewer?.block,
+        viewer?.mute, viewer?.settings?.user_notifications]);
+}
+
+function renderProfileTitle(user, subpage) {
+    document.getElementById('page-title-main').innerHTML = getEmoji(escapeHTML(user.name));
+    document.getElementById('page-title-sub').textContent =
+        ['following', 'followers', 'friends'].includes(subpage)
+            ? getUserDisplayId(user)
+            : subpage === 'media'
+                ? t('profile.media_subtitle', { count: user.mediaCount || 0 })
+                : t('profile.posts_subtitle', { count: user.postCount || 0 });
+}
+
+async function resumeProfileDetailBack(userId, subpage, context, isCurrent) {
+    const retained = renderedProfile;
+    const routeKey = getScrollRouteKey();
+    if (!context?.present || !isHistoryTraversalNavigation() || !retained
+        || Number(userId) !== Number(retained.user.id) || subpage !== currentProfileTab
+        || routeKey !== retained.routeKey || retained.viewerScope !== profileViewerScope()
+        || retained.client !== globalThis.NyaitterClientInstance
+        || getPublicProfileCache().get(getPublicProfileCacheKey(userId)) !== retained.data
+        || isOffline() || document.documentElement.dataset.offlineSession === 'true') return false;
+
+    const { user } = retained;
+    const list = profilePostList(user, subpage);
+    const content = document.getElementById('profile-content');
+    if (!list || !list.options.pageCache.pages.has(0)
+        || !canResumePostRows(content, list.options.pageCache)) return false;
+
+    profileGroupsState = { ...profileGroupsState, isCurrent, signal: context.signal, loading: false };
+    activeProfilePullRefreshUser = user;
+    const profileHeader = document.getElementById('profile-header');
+    document.body.classList.toggle('profile-has-banner', profileHeader.classList.contains('has-profile-banner'));
+    renderProfileTitle(user, subpage);
+    restoreScrollPosition(routeKey, null, { retainedViewport: true });
+    updateProfileScrollProgress();
+    context.earlyScrollKey = routeKey;
+    context.present();
+
+    const loader = await loadPostsWithPagination(content, list.type, {
+        ...list.options, signal: context.signal, rememberRows: true, resumeRows: true,
+    });
+    if (!isCurrent()) return true;
+    // If the cache was superseded while the observer was being attached, the
+    // normal loader already rendered the new page. Restore its position.
+    if (!loader?.resumed) {
+        delete context.earlyScrollKey;
+        restoreScrollPosition(routeKey);
+    }
+    return true;
+}
 
 const PROFILE_GROUPS_PAGE_SIZE = 30;
 let profileGroupsState = null;
@@ -686,6 +768,13 @@ export async function showProfileScreen(userId, subpage = 'posts', showScreenFn 
     });
     renderHeader();
     setupProfileScrollTracking();
+
+    if (await resumeProfileDetailBack(userId, subpage, context, isCurrent)) {
+        if (isCurrent()) showLoading(false);
+        return;
+    }
+    if (!isCurrent()) return;
+    renderedProfile = null;
 
     const profileHeader = document.getElementById('profile-header');
     const profileTabs = document.getElementById('profile-tabs');
@@ -950,6 +1039,7 @@ export async function showProfileScreen(userId, subpage = 'posts', showScreenFn 
 
         activeProfilePullRefreshUser = user;
         currentProfileTab = subpage;
+        renderedProfile = { user, data, client, viewerScope: profileViewerScope(), routeKey: null };
         await loadProfileTabContent(user, subpage);
         if (!isCurrent() || currentProfileTab !== subpage) return;
         const currentHash = window.location.hash || `#profile/${user.id}`;
@@ -996,16 +1086,7 @@ export async function loadProfileTabContent(user, subpage, options = {}) {
     });
     contentDiv.classList.toggle('profile-follow-list', isFollowListActive);
 
-    const pageTitleMain = document.getElementById('page-title-main');
-    const pageTitleSub = document.getElementById('page-title-sub');
-    pageTitleMain.innerHTML = getEmoji(escapeHTML(user.name));
-    if (isFollowListActive) {
-        pageTitleSub.textContent = `${getUserDisplayId(user)}`;
-    } else if (subpage === 'media') {
-        pageTitleSub.textContent = t('profile.media_subtitle', { count: user.mediaCount || 0 });
-    } else {
-        pageTitleSub.textContent = t('profile.posts_subtitle', { count: user.postCount || 0 });
-    }
+    renderProfileTitle(user, subpage);
 
     const existingSubTabs = document.getElementById('profile-sub-tabs-container');
     if (existingSubTabs) existingSubTabs.remove();
@@ -1050,33 +1131,21 @@ export async function loadProfileTabContent(user, subpage, options = {}) {
     try {
         switch (subpage) {
             case 'posts':
-            case 'replies': {
-                const subType = subpage === 'replies' ? 'replies_only' : 'posts_only';
-                const order = subpage === 'replies' ? 'latest' : getProfilePostOrder(user.id);
-                const pinnedPostId = subType === 'posts_only'
-                    ? normalizePostId(user.pinned_post_id)
-                    : '';
-                await loadPostsWithPagination(contentDiv, 'profile_posts', {
-                    userId: user.id,
-                    subType,
-                    order,
-                    pinId: pinnedPostId,
-                    pageCache: getProfilePostPageCache(user.id, `${subType}:${order}`, pinnedPostId),
-                    signal,
-                });
-                break;
-            }
+            case 'replies':
             case 'likes':
             case 'stars': {
-                if (user.visibility?.[subpage] !== 'public') {
+                const list = profilePostList(user, subpage);
+                if (!list) {
                     contentDiv.innerHTML = privateSectionNoticeHtml(`profile.${subpage}_private`);
                     break;
                 }
-                await loadPostsWithPagination(contentDiv, subpage, {
-                    userId: user.id,
-                    pageCache: getProfilePostPageCache(user.id, subpage),
-                    signal,
+                const loader = await loadPostsWithPagination(contentDiv, list.type, {
+                    ...list.options, signal, rememberRows: true,
                 });
+                if (loader?.isActive() && renderedProfile?.user === user
+                    && currentProfileTab === subpage && !signal?.aborted) {
+                    renderedProfile.routeKey = getScrollRouteKey();
+                }
                 break;
             }
             case 'following':
