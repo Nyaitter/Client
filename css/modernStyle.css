@@ -908,8 +908,18 @@ html:root .nui-toggle-input:focus-visible + .nui-toggle-track {
     }
 }
 
+/* Hidden reference for the actual fixed containing block, not an
+   assumption about innerHeight or the browser's keyboard resize mode. */
+html:root .modern-dock-viewport-probe {
+    position: fixed;
+    inset: 0;
+    visibility: hidden;
+    pointer-events: none;
+}
+
 /* Mobile: the nav becomes a bottom dock. */
 @media (max-width: 544px) {
+
     /* ゲスト案内も含め、ドックに隠れる内容の下で余白を一度だけ取る。 */
     html:root.modern-dock-space #content-area,
     html:root #login-banner:not(.hidden) + #content-area {
@@ -1087,7 +1097,7 @@ html:root .post-account-selector:active {
         justify-content: flex-start;
         border-radius: 19.2px;
         padding: 3.2px 8px calc(6.4px + env(safe-area-inset-bottom, 0px));
-        max-height: calc(100dvh - 2rem - var(--dock-keyboard-inset, 0px));
+        max-height: calc(var(--dock-visible-height, 100dvh) - 2rem);
         overflow: hidden;
         touch-action: auto;
         z-index: 300;
