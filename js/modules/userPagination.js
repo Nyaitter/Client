@@ -100,12 +100,12 @@ export function renderUserCard(u) {
     userCard.appendChild(userLink);
 
     const currentUser = getCurrentUser();
+    const isFollowing = userIdListIncludes(currentUser?.follow, userId);
     const relationLabel = userLink.querySelector('.user-relation-label');
-    const updateRelationLabel = () => {
+    const updateRelationLabel = (following) => {
         if (!relationLabel) return;
         const followsViewer = u.follows_viewer === true;
-        const isFollowing = Boolean(currentUser) && userIdListIncludes(currentUser.follow, userId);
-        if (followsViewer && isFollowing) {
+        if (followsViewer && following) {
             relationLabel.textContent = t('profile.relation_friend');
             relationLabel.hidden = false;
         } else if (followsViewer) {
@@ -115,18 +115,18 @@ export function renderUserCard(u) {
             relationLabel.hidden = true;
         }
     };
-    updateRelationLabel();
+    updateRelationLabel(isFollowing);
 
     if (currentUser && !isCurrentUserProfile(u)) {
         const followButton = document.createElement('button');
         followButton.type = 'button';
         followButton.classList.add('profile-follow-button', 'user-card-follow-button');
-        updateFollowButtonState(followButton, userIdListIncludes(currentUser.follow, userId));
+        updateFollowButtonState(followButton, isFollowing);
         followButton.addEventListener('click', async (event) => {
             event.preventDefault();
             event.stopPropagation();
             await handleFollowToggle(userId, followButton);
-            updateRelationLabel();
+            updateRelationLabel(userIdListIncludes(currentUser.follow, userId));
         });
         userCard.appendChild(followButton);
     }

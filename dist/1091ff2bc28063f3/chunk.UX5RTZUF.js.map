@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["../../js/modules/composerFiles.js"],
+  "sourcesContent": ["const filesByForm = new WeakMap();\n\nexport function getComposerFiles(container) {\n    return filesByForm.get(container?.querySelector('.post-form')) || [];\n}\n\nexport function setComposerFiles(container, files) {\n    const form = container?.querySelector('.post-form');\n    if (form) filesByForm.set(form, files);\n}\n"],
+  "mappings": "AAAA,IAAMA,EAAc,IAAI,QAEjB,SAASC,EAAiBC,EAAW,CACxC,OAAOF,EAAY,IAAIE,GAAW,cAAc,YAAY,CAAC,GAAK,CAAC,CACvE,CAEO,SAASC,EAAiBD,EAAWE,EAAO,CAC/C,IAAMC,EAAOH,GAAW,cAAc,YAAY,EAC9CG,GAAML,EAAY,IAAIK,EAAMD,CAAK,CACzC",
+  "names": ["filesByForm", "getComposerFiles", "container", "setComposerFiles", "files", "form"]
+}
