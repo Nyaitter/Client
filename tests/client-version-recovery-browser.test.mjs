@@ -12,6 +12,7 @@ const source = 'fixture/client';
 const dist = commit => 'dist/' + commit.slice(0, 16);
 const manifest = JSON.stringify({ client_nap: source, api_url: '/fixture-api/' });
 const selectedHtml = commit => `<!doctype html><html><head><script src="./config.js"></script><script type="module" id="boot-module" src="./${dist(commit)}/startup.js"></script></head><body></body></html>`;
+const defaultDist = 'dist/'+'d'.repeat(16);
 const startingHtml = `<!doctype html><html><head><script>self.NyaitterClientConfig={ready:Promise.resolve(),apiEndpoint:location.origin+'/fixture-api/',apiUrl:()=>'/fixture-api/',userFileEndpoint:'',clientNap:'fixture/client'}</script></head><body data-running="unselected"></body></html>`;
 const deferredConfig = `(() => { const config={clientNap:'',apiUrl:()=>'/fixture-api/',userFileEndpoint:''};self.NyaitterClientConfig=config;
 config.ready=fetch('./manifest.json').then(response=>response.json()).then(value=>{config.clientNap=value.client_nap;}).catch(()=>{});})();`;
@@ -20,14 +21,18 @@ const startup = commit => `document.body.dataset.running='${commit}';`;
 async function serve(t) {
     const cdnRequests = [];
     const waiting = new Set();
-    let manifestRequests = 0, available = false, blockBootFiles = false, origin;
+    let manifestRequests = 0, available = false, blockBootFiles = false, recoverDefault = false, origin;
     const rewriteSource = file => readFileSync(new URL(file, ROOT), 'utf8')
         .replace("'https://cdn.nyaitter.jp'", JSON.stringify(origin+'/cdn'));
     const server = createServer((req, res) => {
         const url = new URL(req.url, 'http://localhost');
         const path = url.pathname;
         const write = (type, body, status=200) => res.writeHead(status, {'Content-Type':type,'Cache-Control':'no-store'}).end(body);
-        if (path === '/app/' || path === '/app/index.html') return write('text/html',startingHtml);
+        if (path === '/app/' || path === '/app/index.html') {
+            const html = recoverDefault ? startingHtml.replace('</head>', '<script id="client-version-bridge" data-default type="module" src="./client-version-policy.js"></script><script id="boot-module" type="module" src="./'+defaultDist+'/startup.js"></script></head>') : startingHtml;
+            return write('text/html',html);
+        }
+        if (path === '/app/'+defaultDist+'/startup.js') return write('text/javascript',`navigator.serviceWorker.register(new URL('../../sw.js',import.meta.url),{scope:new URL('../../',import.meta.url).href}); import('../../client-version-policy.js?bundled').then(m=>m.startAutomaticVersionChecks());`);
         if (path === '/app/sw.js') return write('text/javascript',rewriteSource('sw.js'));
         if (path === '/app/client-version-policy.js') return write('text/javascript',rewriteSource('client-version-policy.js'));
         if (path === '/app/config.js') return write('text/javascript',deferredConfig);
@@ -57,7 +62,7 @@ async function serve(t) {
     origin='http://127.0.0.1:'+server.address().port;
     t.after(()=>{ for(const res of waiting) res.destroy(); server.closeAllConnections(); server.close(); });
     return {origin, cdnRequests, manifestRequests:()=>manifestRequests, pendingManifest:()=>waiting.size,
-        blockBoot:()=>{blockBootFiles=true;}, enableMissing:()=>{available=true;}};
+        blockBoot:()=>{blockBootFiles=true;}, enableMissing:()=>{available=true;}, enableRecovery:()=>{recoverDefault=true;}};
 }
 
 async function open(t, engine) {
@@ -85,6 +90,20 @@ async function open(t, engine) {
 
 const engines = ['chromium', ...(process.env.NYAITTER_WEBKIT_PATH ? ['webkit'] : [])];
 for (const engine of engines) {
+    test(engine + ': default uncontrolled startup restores evicted manual selection when the service worker claims', {timeout:30000}, async t=>{
+        const {fixture,page}=await open(t,engine);
+        await page.evaluate(commit=>localStorage.setItem('nyaitter-current-version',commit),OLD);
+        fixture.enableRecovery();
+        await page.reload({waitUntil:'domcontentloaded',timeout:10000});
+        await page.waitForFunction(commit=>document.body.dataset.running===commit,OLD,{timeout:15000});
+        assert.equal(await page.evaluate(()=>localStorage.getItem('nyaitter-current-version')),OLD);
+        assert.equal(await page.evaluate(()=>localStorage.getItem('nyaitter-always-latest')),'0');
+        assert.equal(await page.evaluate(()=>localStorage.getItem('fixture-unsent-draft')),'preserve this');
+        assert.equal(await page.locator('#client-version-bridge').getAttribute('data-commit'),OLD);
+        assert.equal(fixture.cdnRequests.filter(r=>r.commit===OLD&&r.file==='index.html').length,1);
+        assert.equal(fixture.cdnRequests.filter(r=>r.commit===OLD&&r.file==='manifest.json').length,1);
+    });
+
     test(engine + ': legacy exact cache starts while the worker manifest request is still blocked', {timeout:30000}, async t=>{
         const {fixture,page,install}=await open(t,engine);
         await page.evaluate(async({commit,source,html,manifest,config,startup,dist})=>{

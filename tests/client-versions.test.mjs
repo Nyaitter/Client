@@ -61,3 +61,62 @@ test('a selected Git commit must resolve to a build and the correct deployment m
     manifest={client_nap:'fixture/fork',api_url:'/wrong'};
     await assert.rejects(resolveGitVersion({commit:sha('e')}),/Incompatible version endpoint/);
 });
+
+test('manual selected commit survives version cache eviction without silently selecting main; reload at most once', async t=>{
+    const {restoreManualVersion,readVersionRecord}=await import('../client-version-policy.js');
+    const state=globalThis[Symbol.for('nyaitter.client-version-policy')];
+    const oldState={...state};
+    const globals={};
+    const storage = () => {
+        const m=new Map();return {getItem:key=>m.get(key)??null,setItem:(k,v)=>m.set(k,String(v)),removeItem:k=>m.delete(k)};
+    };
+    const install=(k,v)=>{globals[k]=Object.getOwnPropertyDescriptor(globalThis,k);Object.defineProperty(globalThis,k,{value:v,configurable:true,writable:true});};
+    t.after(()=>{for(const [k,d] of Object.entries(globals))d?Object.defineProperty(globalThis,k,d):delete globalThis[k];Object.assign(state,oldState);});
+    let reloads=0, unavailable=true;
+    const selected=sha('f'), dist='dist/'+'d'.repeat(16), main='dist/'+'e'.repeat(16);
+    const calls=[];const records=new Map();
+    install('localStorage',storage());install('sessionStorage',storage());
+    localStorage.setItem('nyaitter-always-latest','0');localStorage.setItem('nyaitter-current-version',selected);
+    install('NyaitterClientConfig',{clientNap:'fixture/manual',apiEndpoint:'https://manual.test/server'});
+    install('caches',{open:async name=>{if(!records.has(name))records.set(name,new Map());const map=records.get(name);return {match:async k=>map.get(k)?.clone(),put:async(k,v)=>map.set(k,v.clone())};}});
+    const win={};win.top=win;install('window',win);
+    install('location',{search:'',hash:'',reload(){reloads++}});
+    install('navigator',{onLine:true,serviceWorker:{controller:{},getRegistration:async()=>({scope:'https://manual.test/'})}});
+    install('document',{baseURI:'https://manual.test/',visibilityState:'visible',body:{dataset:{}},activeElement:null,querySelector:()=>null,querySelectorAll:()=>[],getElementById:id=>id==='boot-module'?{getAttribute:()=> './'+main+'/startup.js'}:null});
+    install('fetch',async url=>{
+        calls.push(String(url));
+        assert.match(String(url),new RegExp(selected));
+        if(unavailable)return new Response('missing',{status:503});
+        return String(url).endsWith('/index.html')?new Response('<script id="boot-module" src="./'+dist+'/startup.js"></script>'):Response.json({client_nap:'fixture/manual',api_url:'/server'});
+    });
+    state.reloading=false;
+    assert.equal(await restoreManualVersion(),false);
+    assert.equal(localStorage.getItem('nyaitter-current-version'),selected);assert.equal(await readVersionRecord(),'');assert.equal(reloads,0);
+    unavailable=false;
+    navigator.serviceWorker.controller=null;
+    assert.equal(await restoreManualVersion(),false);
+    assert.equal(await readVersionRecord(),selected);assert.equal(reloads,0);
+    navigator.serviceWorker.controller={};
+    assert.equal(await restoreManualVersion(),true);assert.equal(await readVersionRecord(),selected);assert.equal(reloads,1);
+    state.reloading=false; // simulate a new document that still sees main
+    records.delete('nyaitter-version-record');
+    assert.equal(await restoreManualVersion(),false);
+    assert.equal(await readVersionRecord(),selected);assert.equal(reloads,1);
+    // A different tab selects another version while this tab's validation is pending.
+    state.reloading=false;
+    const stale=sha('8'), newer=sha('9');
+    localStorage.setItem('nyaitter-current-version',stale);
+    records.delete('nyaitter-version-record');
+    let release;
+    const pending=new Promise(r=>{release=r});
+    let started;const fetching=new Promise(r=>{started=r});
+    globalThis.fetch=async url=>{
+        started(); await pending;
+        return String(url).endsWith('/index.html')?new Response('<script id="boot-module" src="./'+dist+'/startup.js"></script>'):Response.json({client_nap:'fixture/manual',api_url:'/server'});
+    };
+    const restoring=restoreManualVersion();await fetching;
+    localStorage.setItem('nyaitter-current-version',newer);
+    await (await caches.open('nyaitter-version-record')).put('https://version.record/selected',new Response(newer));
+    release();assert.equal(await restoring,false);
+    assert.equal(await readVersionRecord(),newer);assert.equal(reloads,1);
+});

@@ -295,3 +295,53 @@ test('selected version fetch failure returns retry page without switching or cle
     assert.equal(selected.versionId,COMMIT);
     assert.equal(selected.source,source);
 });
+
+test('missing client pin recovers only the committed build requested by a lazy import', async () => {
+    const sw = loadServiceWorker();
+    const source = 'fixture/right', old = 'a'.repeat(40), newer = 'b'.repeat(40);
+    const dist = 'dist/'+'a'.repeat(16);
+    const other = 'dist/'+'b'.repeat(16);
+    const html = d => '<script id="boot-module" src="./'+d+'/startup.js"></script>';
+    sw.caches = fakeCaches(new Map([
+        ['nyaitter-version-record',fakeVersionCache({'https://version.record/selected':new Response(newer,{headers:{'X-Nyaitter-Client-Source':source}})})],
+        ['client-version:'+source+':'+old,fakeVersionCache({'index.html':html(dist)})],
+        ['client-version:'+source+':'+newer,fakeVersionCache({'index.html':html(other)})],
+        ['client-version:fixture/wrong:'+old,fakeVersionCache({'index.html':html(dist),'lazy.js':'wrong'})],
+    ]));
+    const calls=[];
+    sw.fetch=async input=>{
+        const url=String(input?.url || input);
+        calls.push(url);
+        if(url.startsWith('https://client.test/')) return Response.json({error:'missing'},{status:404});
+        assert.equal(url,'https://cdn.nyaitter.jp/'+source+'/'+old+'/'+dist+'/lazy.js');
+        return new Response('exact old build');
+    };
+    const request = async (file, clientId='') => {
+        let result;
+        sw.listeners.get('fetch')({request:new Request('https://client.test/'+file),clientId,respondWith(p){result=p;},waitUntil(){}});
+        return result;
+    };
+    const reply=await request(dist+'/lazy.js');
+    assert.equal(reply.status,200);assert.equal(await reply.text(),'exact old build');
+    assert.equal((await sw.readRecordedVersion()).versionId,newer);
+    assert.equal(calls.length,2);
+    const missing=await request('dist/'+'c'.repeat(16)+'/lazy.js');
+    assert.equal(missing.status,404);
+    assert.equal(calls.length,3);
+});
+
+test('pinned navigation annotates the single default bridge with the actually served commit', async()=>{
+    const sw=loadServiceWorker();
+    const source='fixture/right';
+    const html='<html><head><script id="client-version-bridge" data-default type="module" src="./client-version-policy.js"></script></head></html>';
+    sw.caches=fakeCaches(new Map([
+        ['nyaitter-version-record',fakeVersionCache({'https://version.record/selected':new Response(COMMIT,{headers:{'X-Nyaitter-Client-Source':source}})})],
+        ['client-version:'+source+':'+COMMIT,fakeVersionCache({'index.html':html})]
+    ]));
+    let response;
+    sw.listeners.get('fetch')({request:{method:'GET',mode:'navigate',url:'https://client.test/'},resultingClientId:'client',respondWith(p){response=p;},waitUntil(){}});
+    const result=await (await response).text();
+    assert.equal((result.match(/id="client-version-bridge"/g)||[]).length,1);
+    assert.match(result,new RegExp('data-commit="'+COMMIT+'"'));
+    assert.doesNotMatch(result,/data-default/);
+});

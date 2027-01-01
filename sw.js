@@ -501,6 +501,48 @@ async function matchVersionResponse(url, isNavigate, versionId, recordedSource =
   }
 }
 
+// クライアントIDを失った遅延読み込みは、HTMLが参照したビルドだけから復元する。
+const pendingDistSources = new Map();
+function findVersionForDist(dist) {
+  if (!pendingDistSources.has(dist)) {
+    const find = (async () => {
+      const selected = await readRecordedVersion();
+      const source = selected ? await resolveVersionSource(selected.versionId, selected.source)
+        : normalizeVersionSource(self.NyaitterClientConfig?.clientNap);
+      if (!source) return null;
+      const matches = async (versionId, allowNetwork) => {
+        const cache = await caches.open(`client-version:${source}:${versionId}`).catch(() => null);
+        let index = await cache?.match('index.html').catch(() => null);
+        if (!index && allowNetwork) index = await readVersionFile(source, versionId, 'index.html');
+        if (!index) return false;
+        return (await index.text()).match(/id="boot-module"\s+src="\.\/(dist\/[0-9a-f]{16})\/startup\.js"/)?.[1] === dist;
+      };
+      if (selected && await matches(selected.versionId, false)) return {source, versionId:selected.versionId};
+      const prefix = `client-version:${source}:`;
+      const names = (await caches.keys().catch(() => [])).filter(name => name.startsWith(prefix)).slice(-32).reverse();
+      for (const name of names) {
+        const versionId = name.slice(prefix.length);
+        if (isVersionCommit(versionId) && versionId !== selected?.versionId && await matches(versionId, false)) {
+          return {source, versionId};
+        }
+      }
+      if (selected && await matches(selected.versionId, true)) return {source, versionId:selected.versionId};
+      return null;
+    })().catch(() => null).finally(() => pendingDistSources.delete(dist));
+    pendingDistSources.set(dist, find);
+  }
+  return pendingDistSources.get(dist);
+}
+async function recoverDistAsset(url) {
+  const scopePath = new URL(self.registration.scope).pathname;
+  const relative = url.pathname.startsWith(scopePath) ? url.pathname.slice(scopePath.length) : '';
+  const dist = /^(dist\/[0-9a-f]{16})\//.exec(relative)?.[1];
+  if (!dist) return null;
+  const pin = await findVersionForDist(dist);
+  if (!pin) return null;
+  return (await matchVersionResponse(url, false, pin.versionId, pin.source))?.response || networkUnavailable();
+}
+
 self.addEventListener('fetch', (event) => {
   const request = event.request;
   if (request.method !== 'GET') return;
@@ -540,10 +582,12 @@ self.addEventListener('fetch', (event) => {
           }
           if (isNavigate) {
             const html = await versionResult.response.text();
-            const bridge = '<script id="client-version-bridge" type="module" src="./client-version-policy.js"></script>';
+            const bridge = `<script id="client-version-bridge" data-commit="${versionResult.versionId}" type="module" src="./client-version-policy.js"></script>`;
             const headers = new Headers(versionResult.response.headers);
             headers.delete('Content-Length');
-            return new Response(html.replace(/<head(?:\s[^>]*)?>/i, '$&' + bridge), {headers});
+            const existing = /<script\s+id="client-version-bridge"[^>]*><\/script>/i;
+            const body = existing.test(html) ? html.replace(existing, bridge) : html.replace(/<head(?:\s[^>]*)?>/i, '$&' + bridge);
+            return new Response(body, {headers});
           }
           return versionResult.response;
         }
@@ -568,7 +612,12 @@ self.addEventListener('fetch', (event) => {
           }
           return cached;
         }
-        return fetchAsset(request, cacheKey, event).catch(() => networkUnavailable());
+        const response = await fetchAsset(request, cacheKey, event).catch(() => null);
+        if ((!response || response.status === 404) && !versionId) {
+          const recovered = await recoverDistAsset(url);
+          if (recovered) return recovered;
+        }
+        return response || networkUnavailable();
       }),
     );
   }

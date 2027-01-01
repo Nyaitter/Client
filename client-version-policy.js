@@ -1,6 +1,8 @@
 const ALWAYS_LATEST_KEY = 'nyaitter-always-latest';
 const ALWAYS_LATEST_BRANCH_KEY = 'nyaitter-always-latest-branch';
 const CURRENT_VERSION_KEY = 'nyaitter-current-version';
+const CURRENT_VERSION_SOURCE_KEY = 'nyaitter-current-version-source';
+const MANUAL_RESTORE_ATTEMPT = 'nyaitter-manual-restore-attempt';
 const VERSION_RECORD_CACHE = 'nyaitter-version-record';
 const VERSION_RECORD_KEY = 'https://version.record/selected';
 const VERSION_SOURCE_HEADER = 'X-Nyaitter-Client-Source';
@@ -157,12 +159,35 @@ export function runningDist() {
     return document.getElementById('boot-module')?.getAttribute('src')?.match(/(dist\/[0-9a-f]{16})\//)?.[1] || '';
 }
 
+export function runningVersionCommit() {
+    const commit = document.getElementById('client-version-bridge')?.dataset?.commit;
+    return COMMIT.test(commit || '') ? commit : '';
+}
+
 export async function readVersionRecord() {
     const cache = await caches.open(VERSION_RECORD_CACHE);
     return (await (await cache.match(VERSION_RECORD_KEY))?.text())?.trim() || '';
 }
 
-export async function selectManualVersion(commit, validatedSource = '') {
+function withVersionWrite(operation) {
+    // Separate tabs share the same CacheStorage record and local preference.
+    return globalThis.navigator?.locks?.request
+        ? navigator.locks.request('nyaitter-version-selection', operation) : operation();
+}
+
+async function persistVersionRecord(commit, source, cache = null) {
+    cache ||= await caches.open(VERSION_RECORD_CACHE);
+    await cache.put(VERSION_RECORD_KEY, new Response(commit, { headers: {
+        'Content-Type': 'text/plain; charset=utf-8',
+        [VERSION_SOURCE_HEADER]: source,
+    }}));
+}
+
+export function selectManualVersion(commit, validatedSource = '') {
+    return withVersionWrite(() => writeManualVersion(commit, validatedSource));
+}
+
+async function writeManualVersion(commit, validatedSource) {
     if (!COMMIT.test(commit)) throw new Error('Invalid version');
     const previous = readAlwaysLatest();
     writeAlwaysLatest(false);
@@ -174,21 +199,25 @@ export async function selectManualVersion(commit, validatedSource = '') {
             || (previousCommit === commit && normalizeVersionSource(previousRecord.headers.get(VERSION_SOURCE_HEADER)))
             || getClientSource();
         if (!source) throw new Error('Invalid Git source');
-        await cache.put(VERSION_RECORD_KEY, new Response(commit, { headers: {
-            'Content-Type': 'text/plain; charset=utf-8',
-            [VERSION_SOURCE_HEADER]: source,
-        }}));
+        await persistVersionRecord(commit, source, cache);
         localStorage.setItem(CURRENT_VERSION_KEY, commit);
+        localStorage.setItem(CURRENT_VERSION_SOURCE_KEY, source);
+        try { sessionStorage.removeItem(MANUAL_RESTORE_ATTEMPT); } catch (_) {}
     } catch (error) {
         writeAlwaysLatest(previous);
         throw error;
     }
 }
 
-export async function clearSelectedVersion() {
-    const cache = await caches.open(VERSION_RECORD_CACHE);
-    await cache.delete(VERSION_RECORD_KEY);
-    localStorage.removeItem(CURRENT_VERSION_KEY);
+export function clearSelectedVersion() {
+    return withVersionWrite(async () => {
+        if (!readAlwaysLatest()) return false;
+        const cache = await caches.open(VERSION_RECORD_CACHE);
+        await cache.delete(VERSION_RECORD_KEY);
+        localStorage.removeItem(CURRENT_VERSION_KEY);
+        localStorage.removeItem(CURRENT_VERSION_SOURCE_KEY);
+        return true;
+    });
 }
 
 export function entryBranches(entry) {
@@ -246,6 +275,54 @@ function safeToReload() {
     });
 }
 
+// CacheStorage can be evicted independently of localStorage. Rebuild its
+// version record only from the still-selected commit, never from main.
+export async function restoreManualVersion() {
+    if (state.reloading || readAlwaysLatest() || !runningDist() || navigator.onLine === false) return false;
+    if (state.restoreInFlight) return state.restoreInFlight;
+    const operation = (async () => {
+        try {
+            const recorded = await readVersionRecord().catch(() => '');
+            const preference = localStorage.getItem(CURRENT_VERSION_KEY) || '';
+            const preferenceSource = normalizeVersionSource(localStorage.getItem(CURRENT_VERSION_SOURCE_KEY));
+            const commit = COMMIT.test(preference) ? preference : recorded;
+            if (!COMMIT.test(commit)) return false;
+            if (recorded === commit && runningVersionCommit() === commit) {
+                sessionStorage.removeItem(MANUAL_RESTORE_ATTEMPT);
+                return false;
+            }
+            const selected = await resolveGitVersion({commit});
+            if (preference === commit && preferenceSource && preferenceSource !== selected.source) return false;
+            if (readAlwaysLatest() || (localStorage.getItem(CURRENT_VERSION_KEY) || '') !== preference) return false;
+            const restored = await withVersionWrite(async () => {
+                if (readAlwaysLatest() || (localStorage.getItem(CURRENT_VERSION_KEY) || '') !== preference
+                    || normalizeVersionSource(localStorage.getItem(CURRENT_VERSION_SOURCE_KEY)) !== preferenceSource) return false;
+                const latestRecord = await readVersionRecord().catch(() => '');
+                if (!preference && latestRecord !== commit) return false;
+                if (latestRecord !== commit) {
+                    await persistVersionRecord(commit, selected.source);
+                    if (preference === commit) localStorage.setItem(CURRENT_VERSION_SOURCE_KEY, selected.source);
+                }
+                return true;
+            });
+            if (!restored) return false;
+            if (selected.dist === runningDist()) {
+                sessionStorage.removeItem(MANUAL_RESTORE_ATTEMPT);
+                return false;
+            }
+            if (!navigator.serviceWorker?.controller || !safeToReload()) return false;
+            if (sessionStorage.getItem(MANUAL_RESTORE_ATTEMPT) === commit) return false;
+            sessionStorage.setItem(MANUAL_RESTORE_ATTEMPT, commit);
+            state.reloading = true;
+            location.reload();
+            return true;
+        } catch (_) { return false; }
+    })();
+    state.restoreInFlight = operation;
+    try { return await operation; }
+    finally { if (state.restoreInFlight === operation) state.restoreInFlight = null; }
+}
+
 export async function checkForLatest(entries, { explicit = false } = {}) {
     if (state.reloading || !readAlwaysLatest() || navigator.onLine === false || !runningDist()) return false;
     if (state.checkInFlight) {
@@ -286,7 +363,7 @@ export async function checkForLatest(entries, { explicit = false } = {}) {
             if (attempt?.commit === latest.commit && Date.now() - attempt.at < 60000) return false;
             sessionStorage.setItem('nyaitter-auto-update-attempt', JSON.stringify({commit:latest.commit,dist:latest.dist,at:Date.now()}));
             if (branch === 'main') {
-                if (selected) await clearSelectedVersion();
+                if (selected && !await clearSelectedVersion()) return false;
             } else {
                 await selectManualVersion(latest.commit, latest.source);
                 writeAlwaysLatest(true);
@@ -305,10 +382,11 @@ export async function checkForLatest(entries, { explicit = false } = {}) {
 export function startAutomaticVersionChecks() {
     if (state.initialized || !('caches' in globalThis) || window !== window.top) return;
     state.initialized = true;
-    const check = () => { if (document.visibilityState === 'visible') void checkForLatest(); };
+    const check = () => { if (document.visibilityState === 'visible') void (readAlwaysLatest() ? checkForLatest() : restoreManualVersion()); };
     document.addEventListener('visibilitychange', check);
     window.addEventListener('online', check);
     window.addEventListener('pageshow', check);
+    navigator.serviceWorker?.addEventListener('controllerchange', check);
     // 通常のページ遷移では一覧を取り直さない。
     setInterval(check, 5 * 60 * 1000);
     check();
@@ -316,9 +394,8 @@ export function startAutomaticVersionChecks() {
 
 // 既に固定版を起動している端末は、SWが共通の更新処理を読み込む。
 if (typeof document !== 'undefined' && document.getElementById('client-version-bridge')) {
-    consumeLegacyPostQuery();
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', startAutomaticVersionChecks, {once:true});
-    else startAutomaticVersionChecks();
+    if (!document.getElementById('client-version-bridge')?.hasAttribute('data-default')) consumeLegacyPostQuery();
+    startAutomaticVersionChecks();
     // 旧版の設定画面からONにした場合も反映する。
     document.addEventListener('change', event => {
         if (event.target?.id === 'settings-client-always-latest' && event.target.checked)
