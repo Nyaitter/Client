@@ -161,7 +161,7 @@ function ensurePostVisibilityTracking() {
     const forEachPost = (node, visit) => {
         if (node.nodeType !== 1) return;
         if (node.matches(postSelector)) visit(node);
-        node.querySelectorAll(postSelector).forEach(visit);
+        if (node.firstElementChild) node.querySelectorAll(postSelector).forEach(visit);
     };
     document.querySelectorAll(postSelector).forEach(observePostElement);
     postDomObserver = new MutationObserver((mutations) => {
