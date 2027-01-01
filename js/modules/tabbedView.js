@@ -7,7 +7,7 @@
 import { t } from './i18n.js';
 import { renderPost, finalizePostSizes } from './posts.js';
 import { renderUserCard } from './userPagination.js';
-import { initTabGroup } from './tabSwipe.js';
+import { initTabGroup } from './tabGroup.js';
 import { registerDynamicPtrHandler, unregisterDynamicPtrHandler } from './theme.js';
 import {
     deleteScreenDataCache,
@@ -17,6 +17,7 @@ import {
     saveScrollPosition,
     restoreScrollPosition,
     clearSavedScrollPosition,
+    smoothScrollWindowTo,
 } from './scroll.js';
 import { escapeHTML } from '../utils/helpers.js';
 
@@ -335,7 +336,7 @@ export async function setupTabbedListView(container, options = {}) {
                     deleteScreenDataCache(cacheKey);
                 }
                 clearSavedScrollPosition(getScrollRouteKey(routeHash, tabKey));
-                window.scrollTo({ top: 0, behavior: 'smooth' });
+                smoothScrollWindowTo(0);
                 if (typeof onRefresh === 'function') {
                     await onRefresh(tabKey);
                 } else {

@@ -1,5 +1,5 @@
 import { t } from './i18n.js';
-import { readAlwaysLatest, writeAlwaysLatest, readAlwaysLatestBranch, writeAlwaysLatestBranch, runningDist, selectManualVersion, readVersionRecord, latestForBranch, entryBranches, checkForLatest, getClientSource, fetchGitVersions, resolveGitVersion } from '../../client-version-policy.js';
+import { readAlwaysLatest, writeAlwaysLatest, readAlwaysLatestBranch, writeAlwaysLatestBranch, runningDist, runningVersionCommit, selectManualVersion, readVersionRecord, latestForBranch, entryBranches, checkForLatest, getClientSource, fetchGitVersions, resolveGitVersion } from '../../client-version-policy.js';
 
 const RELOAD_DELAY_MS = 400;
 const PAGE_SIZE = 20;
@@ -245,8 +245,14 @@ async function runLoad(list, branch, serial, { announce = false } = {}) {
     const supported = await isClientUpdateSupported();
     const recorded = await readVersionRecord().catch(() => '');
     const dist = runningDist();
-    let currentEntry = recorded ? entries.find(entry => entry.commit === recorded) : null;
-    if (!recorded && branch === 'main' && entries[0]) {
+    const running = runningVersionCommit();
+    let currentEntry = running ? entries.find(entry => entry.commit === running) : null;
+    if (!running && recorded) {
+        const candidate = entries.find(entry => entry.commit === recorded);
+        const resolved = candidate && await resolveGitVersion(candidate).catch(() => null);
+        if (resolved?.dist === dist) currentEntry = candidate;
+    }
+    if (!running && !currentEntry && branch === 'main' && entries[0]) {
         const candidate = await resolveGitVersion(entries[0]).catch(() => null);
         if (candidate?.dist === dist) currentEntry = entries[0];
     }

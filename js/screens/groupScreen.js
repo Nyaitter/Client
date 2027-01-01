@@ -7,7 +7,7 @@ import { ICONS } from '../icons.js';
 import { getCurrentUser } from '../state.js';
 import { loadPostsWithPagination } from '../modules/pagination.js';
 import { uploadFileViaEdgeFunction, deleteFilesViaEdgeFunction } from '../modules/uploads.js';
-import { initTabGroup } from '../modules/tabSwipe.js';
+import { initTabGroup } from '../modules/tabGroup.js';
 
 import { createUserInvitePicker } from '../modules/userInvite.js';
 import { getGroupImageUrl, groupAvatarImage } from '../utils/groupAvatar.js';

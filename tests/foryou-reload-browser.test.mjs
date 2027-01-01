@@ -87,6 +87,9 @@ for (const engine of ['chromium', ...(process.env.NYAITTER_WEBKIT_PATH ? ['webki
             assert.deepEqual(await ids(page), [501, 502, ...postIdList(replacement)]);
             assert.equal(await page.locator('#timeline > .post[data-post-id="901"]').count(), 0);
             assert.match(await page.locator('#new-posts-indicator button').getAttribute('aria-label'), /\(2\)$/);
+            // WPE's software compositor can deliver the ResizeObserver after
+            // a fixed 250ms sleep; await the actual bounded frame correction.
+            await page.waitForFunction(({anchorId,anchor})=>Math.abs(document.querySelector(`#timeline > .post[data-post-id="${anchorId}"]`).getBoundingClientRect().top-anchor)<=3,{anchorId,anchor},{timeout:1500});
             const anchorAfter = await postTop(page, anchorId);
             assert.ok(Math.abs(anchorAfter - anchor) <= 3, `anchor ${anchorId}: ${anchor} -> ${anchorAfter}`);
             await page.locator('#new-posts-indicator button').tap();
@@ -244,4 +247,56 @@ test('blocking from a profile invalidates the Home cache and does not restore ol
     assert.equal(heads.length, 2);
     assert.deepEqual(heads[1].present_ids, []);
     assert.deepEqual(errors, []);
+});
+
+for(const engine of ['chromium','webkit']) test(`${engine}: explicit new-post top scroll finishes despite late row layout and does not start passive corrections`,{
+    timeout:60000,skip:engine==='webkit'&&!process.env.NYAITTER_WEBKIT_PATH,
+},async t=>{
+    const original=posts(100,40), added=posts(801,1);
+    let socket;
+    const client=await openClient({engine,mobile:true,reducedMotion:'no-preference',posts:original,onRealtime:ws=>{
+        socket=ws;ws.onMessage(raw=>{if(JSON.parse(String(raw)).type==='ping')ws.send(JSON.stringify({type:'pong'}));});
+    },onApi:async({api,json})=>{
+        if(api==='/auth/me')return json({user:viewer}),true;
+        if(api==='/posts/page')return json({posts:original,has_more:false}),true;
+        if(api==='/posts/recommended/head')return json({posts:added,has_more:false}),true;
+        return false;
+    }});
+    t.after(client.close);
+    const {page,errors}=client;
+    await waitForPost(page,100);await waitFor(()=>socket);
+    await page.evaluate(()=>scrollTo(0,1800));
+    await page.waitForFunction(()=>scrollY>1000);
+    await page.waitForTimeout(300);
+    socket.send(JSON.stringify({type:'timeline_new',stream:'foryou',author_id:19}));
+    const indicator=page.locator('#new-posts-indicator button');
+    await indicator.waitFor();
+    await waitForPost(page,801);
+    await page.evaluate(()=>{
+        window._topScrollLog={start:scrollY,writes:[],frames:[],grew:false};
+        const by=window.scrollBy, to=window.scrollTo;
+        window.scrollBy=function(...args){window._topScrollLog.writes.push({method:'by',args,y:scrollY});return by.apply(this,args);};
+        window.scrollTo=function(...args){window._topScrollLog.writes.push({method:'to',args,y:scrollY});return to.apply(this,args);};
+        addEventListener('scroll',()=>{
+            const log=window._topScrollLog, y=scrollY;
+            log.frames.push(y);
+            // Model late layout work between native smooth-scroll frames.
+            // Only mutate if the software compositor actually presents an
+            // intermediate frame (the engine can coalesce them).
+            if(!log.grew&&y>1&&y<log.start-10){
+                log.grew=true;
+                const row=document.querySelector('#timeline > .post[data-post-id="801"]');
+                row.style.paddingBottom='42px';
+            }
+        },{passive:true});
+    });
+    await indicator.tap();
+    await page.waitForFunction(()=>scrollY<=1,null,{timeout:5000});
+    assert.equal(await page.locator('#new-posts-indicator').isVisible(),false);
+    const trace=await page.evaluate(()=>window._topScrollLog);
+    const explicit=trace.writes.findIndex(w=>w.method==='to'&&w.args[0]?.behavior==='smooth'&&w.args[0]?.top===0);
+    assert.ok(explicit>=0,JSON.stringify(trace));
+    assert.equal(trace.writes.slice(explicit+1).filter(w=>w.method==='by').length,0,'passive corrections must not cancel user smooth scroll');
+    t.diagnostic(JSON.stringify({start:trace.start,frames:trace.frames.length,layoutGrowthDuringScroll:trace.grew,writes:trace.writes}));
+    assert.deepEqual(errors,[]);
 });

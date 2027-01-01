@@ -966,6 +966,10 @@ html:root .community-note-card .community-note-submit:disabled {
 .markdown-syntax-panel {
     position: fixed;
     z-index: 1300;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    width: 320px;
     overflow: hidden;
     user-select: none;
     -webkit-touch-callout: none;
@@ -975,7 +979,10 @@ html:root .community-note-card .community-note-submit:disabled {
     box-shadow: 0 3.2px 12.8px rgba(0, 0, 0, 0.18);
 }
 
+.markdown-syntax-panel[hidden] { display: none; }
+
 .markdown-syntax-tabs {
+    flex: 0 0 auto;
     display: flex;
     overflow-x: auto;
     border-bottom: 0.8px solid var(--hatch-widget-border, #ddd);
@@ -1010,6 +1017,8 @@ html:root .community-note-card .community-note-submit:disabled {
 }
 
 .markdown-syntax-list {
+    flex: 1 1 auto;
+    min-height: 0;
     max-height: 256px;
     overflow-y: auto;
     overscroll-behavior: contain;

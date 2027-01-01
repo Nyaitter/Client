@@ -1,7 +1,7 @@
 /**
  * tabSwipe.js
  * Comprehensive tab management and touch gesture module:
- * - Common initTabGroup() function for any screen with tabbed navigation
+ * - Global gestures for mounted tab groups; route controllers live in tabGroup.js
  * - Touch swipe left/right transitions between tabs with smooth animation
  * - Swiping right at the leftmost tab or on tabless screens opens the mobile sidebar
  * - Keyboard navigation (ArrowLeft / ArrowRight) for tabs
@@ -11,38 +11,19 @@
 import { isNativeMediaControlTarget } from '../utils/nativeMedia.js';
 import { clearRealtimeTimelineUpdate } from './cache.js';
 import { switchTimelineTab, getTimelineSnapshot } from '../screens/timelineScreen.js';
-import { openMobileSidebar } from './sidebarMobile.js';
-import { registerDynamicPtrHandler, unregisterDynamicPtrHandler } from './theme.js';
+import { getCurrentTimelineTab } from '../state.js';
+import { loadHomeTabMotion } from './homeTabMotionLoader.js';
+import { openMobileSidebar, preloadMobileSidebar } from './mobileSidebarLoader.js';
 
-// Registry of active tab group controllers
-const activeTabGroups = new Map();
-
-/**
- * Trigger animated swipe visual feedback on a content container
- * @param {Element|string} container
- * @param {number} direction 1 for left swipe (moving to next), -1 for right swipe (moving to prev)
- */
-export function triggerTabSwipeAnimation(container, direction) {
-    const el = typeof container === 'string' ? document.querySelector(container) : container;
-    if (!el) return;
-    el.classList.remove('tab-swipe-left', 'tab-swipe-right');
-    void el.offsetWidth; // Force DOM reflow
-    el.classList.add(direction > 0 ? 'tab-swipe-left' : 'tab-swipe-right');
-    setTimeout(() => {
-        el.classList.remove('tab-swipe-left', 'tab-swipe-right');
-    }, 250);
-}
-
-// タブの切替は、旧一覧と新一覧を横に並べた一枚の面を滑らせる。
-// 指の動きにもそのまま付いて動く。重ねた二層の押し出しでは、
-// 移動先が別々に滑り込んでスライドに見える。
-const tabScrollTokens = new WeakMap();
+// Only mounted route controllers participate in global gestures. The full
+// controller implementation is loaded with those routes, never at Home boot.
+export const activeTabGroups = new Map();
 
 // 指で引いていた一覧の移動分。離したときの切替にそのまま引き継ぐ。
 const pendingTabSwitchOffsets = new WeakMap();
 let activeFollow = null;
 
-function resetFollowElement(el) {
+export function resetFollowElement(el) {
     if (!el) return;
     if (el._tabFollowResetTimer) {
         window.clearTimeout(el._tabFollowResetTimer);
@@ -53,7 +34,7 @@ function resetFollowElement(el) {
     el.classList.remove('modern-tab-following');
 }
 
-function finishFollowForSwitch(el) {
+export function finishFollowForSwitch(el) {
     if (!pendingTabSwitchOffsets.has(el)) return null;
     const offset = pendingTabSwitchOffsets.get(el);
     pendingTabSwitchOffsets.delete(el);
@@ -69,6 +50,10 @@ function cancelActiveFollow() {
     if (!activeFollow) return;
     const follow = activeFollow;
     activeFollow = null;
+    if (follow.homeGesture) {
+        loadHomeTabMotion.current?.cancelHomeTabGesture(follow.homeGesture);
+        return;
+    }
     follow.peek?.remove();
     const el = follow.el;
     if (!el) return;
@@ -85,153 +70,6 @@ function cancelActiveFollow() {
     } else {
         resetFollowElement(el);
     }
-}
-
-export function beginTabScroll(container, direction, fromOffset = null) {
-    const el = typeof container === 'string' ? document.querySelector(container) : container;
-    if (
-        !el ||
-        !el.parentElement ||
-        window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    ) {
-        return null;
-    }
-    // 引いていた変形は面の位置へ写すので、面に入れる前に本体から外す。
-    if (fromOffset !== null || el.style.transform) resetFollowElement(el);
-    // 前の切替の帯が残っていることがある。中に入っている要素は外へ
-    // 戻してから、帯を片付ける。中に残したまま測ると幅が半分になり、
-    // 一覧が細い列のまま崩れる。
-    const enclosing = el.parentElement.closest('.modern-tab-scroll-strip');
-    if (enclosing) {
-        const outer = enclosing.parentElement;
-        if (outer) outer.insertBefore(el, enclosing);
-        enclosing.remove();
-    }
-    const parent = el.parentElement;
-    parent.querySelectorAll(':scope > .modern-tab-scroll-strip').forEach((stale) => stale.remove());
-    const width = el.offsetWidth;
-    if (!(width > 0)) return null;
-    const oldPane = el.cloneNode(true);
-    oldPane.classList.remove('tab-swipe-left', 'tab-swipe-right');
-    oldPane.removeAttribute('id');
-    oldPane.setAttribute('aria-hidden', 'true');
-    oldPane.style.pointerEvents = 'none';
-    for (const node of oldPane.querySelectorAll('[id]')) node.removeAttribute('id');
-    for (const node of oldPane.querySelectorAll('iframe, video, audio')) node.remove();
-    const strip = document.createElement('div');
-    strip.className = 'modern-tab-scroll-strip';
-    // 面の幅を実寸で固定する。親の幅から計算させると、囲みの余白や
-    // 端数で1画面分ずれ、滑らせた先に白い帯が残る。
-    strip.style.width = `${width * 2}px`;
-    parent.insertBefore(strip, el);
-    if (direction > 0) strip.append(oldPane, el);
-    else strip.append(el, oldPane);
-    // 指で引いていた分の変形は、面の位置へ写したので本体からは外す。
-    el.style.transition = '';
-    el.style.transform = '';
-    const startOffset = fromOffset || 0;
-    strip.style.transition = 'none';
-    strip.style.transform = direction > 0
-        ? `translateX(${startOffset}px)`
-        : `translateX(${-width + startOffset}px)`;
-    const token = (tabScrollTokens.get(el) || 0) + 1;
-    tabScrollTokens.set(el, token);
-    return { container: el, strip, token, width };
-}
-
-// タブの中身の切替は、ここを通す。Modern は新旧を並べた一枚の面の
-// スクロール、それ以外は従来の小さな動きになる。change は中身の
-// 入れ替えで、Promise を返してもよい。終わったら面を片付ける。
-export function animateTabContentSwitch(container, direction, change) {
-    const el = typeof container === 'string' ? document.querySelector(container) : container;
-    if (!el || !direction) {
-        return Promise.resolve(change?.());
-    }
-    // 指で引いていた一覧なら、その位置から続ける。
-    const fromOffset = finishFollowForSwitch(el);
-    const handle = beginTabScroll(el, direction, fromOffset);
-    if (!handle) {
-        triggerTabSwipeAnimation(el, direction);
-        return Promise.resolve(change?.());
-    }
-    const width = handle.width;
-    const startOffset = fromOffset || 0;
-    // 行き先の一覧が描かれるまでは、今の一覧の面を見せたままにする。
-    // 描かれる前の空の面を指の位置へ動かすと、画面の半分が白くなる。
-    handle.strip.style.transition = 'none';
-    handle.strip.style.transform = `translateX(${direction > 0 ? startOffset : -width + startOffset}px)`;
-    void handle.strip.offsetWidth;
-    // 行き先の面には、中身が描かれるまで読み込み中の目印を重ねる。
-    // ただし、切替と同時に読み込み済みの中身が置かれた場合は、その中身を
-    // 目印で隠さない。
-    const childrenBefore = el.childElementCount;
-    let result;
-    try {
-        result = change?.();
-    } catch (error) {
-        endTabScroll(el, direction, handle);
-        throw error;
-    }
-    const childrenAfter = el.childElementCount;
-    const hasPreviewContent = childrenAfter > 1 && childrenAfter !== childrenBefore;
-    const loadingPane = hasPreviewContent ? null : document.createElement('div');
-    if (loadingPane) {
-        loadingPane.className = 'modern-tab-loading-pane';
-        loadingPane.dataset.side = direction > 0 ? 'right' : 'left';
-        loadingPane.innerHTML = '<div class="spinner" aria-hidden="true"></div>';
-        handle.strip.appendChild(loadingPane);
-    }
-    // 中身の入れ替えが終わっても、新しい面がまだ描かれていないことがある。
-    // 描かれる前に滑らせると、行き先が白いまま流れて見える。2フレーム
-    // 待ってから滑らせる。
-    return Promise.resolve(result)
-        .then(() => {
-            loadingPane?.remove();
-            return new Promise((resolve) => {
-                requestAnimationFrame(() => requestAnimationFrame(resolve));
-            });
-        })
-        .finally(() => {
-            loadingPane?.remove();
-            endTabScroll(el, direction, handle);
-        });
-}
-
-export function endTabScroll(container, direction, handle) {
-    const el = typeof container === 'string' ? document.querySelector(container) : container;
-    if (!el || !handle || handle.container !== el) return;
-    const strip = handle.strip;
-    if (!strip.isConnected) return;
-    // 要素を帯の外へ戻す。帯がまだ他の帯の中にあるときは、外側の
-    // 帯のさらに外へ出す。
-    const releaseElement = () => {
-        if (!strip.contains(el)) return;
-        let outer = strip;
-        while (outer.parentElement?.closest('.modern-tab-scroll-strip')) {
-            outer = outer.parentElement.closest('.modern-tab-scroll-strip');
-        }
-        outer.parentElement?.insertBefore(el, outer);
-    };
-    if (tabScrollTokens.get(el) !== handle.token) {
-        releaseElement();
-        strip.remove();
-        return;
-    }
-    const width = handle.width;
-    strip.style.transition = 'transform 0.3s cubic-bezier(0.05, 0.7, 0.1, 1)';
-    strip.style.transform = `translateX(${direction > 0 ? -width : 0}px)`;
-    const clear = () => {
-        const current = tabScrollTokens.get(el) === handle.token;
-        releaseElement();
-        if (current) {
-            strip.style.width = '';
-            el.style.transition = '';
-            el.style.transform = '';
-        }
-        strip.remove();
-    };
-    strip.addEventListener('transitionend', clear, { once: true });
-    window.setTimeout(clear, 400);
 }
 
 /**
@@ -291,188 +129,6 @@ export function scrollTabIntoCenter(tabButton) {
     }
 }
 
-/**
- * Initialize a Tab Group with full swipe, keyboard, and PTR support.
- * @param {Object} options
- * @param {Element|string} options.container - Tab buttons container (e.g. '.timeline-tabs', '#profile-tabs')
- * @param {string} [options.tabSelector] - Selector for tab buttons
- * @param {Element|string} [options.contentContainer] - Content element to animate on swipe
- * @param {string} [options.activeClass='active'] - Active class name
- * @param {Function} [options.getTabKey] - Custom extractor for tab key
- * @param {Function} [options.onTabChange] - Callback when a tab is selected (key, button, prevKey)
- * @param {Function} [options.onRefresh] - Pull-to-refresh callback for this tab group
- * @param {boolean} [options.enableSwipe=true] - Enable swipe gesture navigation
- * @param {boolean} [options.enableKeyboard=true] - Enable arrow key navigation
- * @param {string} [options.groupId] - Unique ID for registering this group
- * @returns {Object} Tab group controller
- */
-export function initTabGroup(options = {}) {
-    const {
-        container,
-        tabSelector = '.tab-button, .timeline-tab-button, .settings-group-button, [data-tab], [data-sub-tab]',
-        contentContainer = null,
-        activeClass = 'active',
-        getTabKey = getTabKeyFromButton,
-        onTabChange = null,
-        onRefresh = null,
-        enableSwipe = true,
-        enableKeyboard = true,
-        groupId = null,
-    } = options;
-
-    const containerEl = typeof container === 'string' ? document.querySelector(container) : container;
-    if (!containerEl) {
-        return {
-            switchTab: () => {},
-            nextTab: () => {},
-            prevTab: () => {},
-            getActiveTab: () => null,
-            getTabs: () => [],
-            destroy: () => {},
-        };
-    }
-
-    const resolvedGroupId = groupId || `tab-group-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-
-    function getTabButtons() {
-        return Array.from(containerEl.querySelectorAll(tabSelector))
-            .filter((btn) => !btn.classList.contains('hidden') && btn.offsetParent !== null);
-    }
-
-    function getActiveButton() {
-        const tabs = getTabButtons();
-        return tabs.find((btn) => btn.classList.contains(activeClass)) || tabs[0] || null;
-    }
-
-    function getActiveKey() {
-        const activeBtn = getActiveButton();
-        return activeBtn ? getTabKey(activeBtn) : null;
-    }
-
-    function switchTab(targetKeyOrIndex, triggerCallback = true, direction = 0) {
-        const tabs = getTabButtons();
-        if (tabs.length === 0) return null;
-
-        let targetBtn = null;
-        if (typeof targetKeyOrIndex === 'number') {
-            targetBtn = tabs[targetKeyOrIndex];
-        } else {
-            targetBtn = tabs.find((btn) => getTabKey(btn) === String(targetKeyOrIndex));
-        }
-
-        if (!targetBtn) return null;
-
-        const prevBtn = getActiveButton();
-        const prevKey = prevBtn ? getTabKey(prevBtn) : null;
-        const newKey = getTabKey(targetBtn);
-
-        // Update active class on all tabs
-        tabs.forEach((btn) => {
-            btn.classList.toggle(activeClass, btn === targetBtn);
-            if (btn.hasAttribute('aria-selected')) {
-                btn.setAttribute('aria-selected', btn === targetBtn ? 'true' : 'false');
-            }
-        });
-
-        // Smooth scroll tab into view horizontally inside its own tab bar
-        scrollTabIntoCenter(targetBtn);
-
-        // 向きが渡されていないときは、タブの並びから決める。
-        if (direction === 0 && prevBtn) {
-            const prevIndex = tabs.indexOf(prevBtn);
-            const nextIndex = tabs.indexOf(targetBtn);
-            if (prevIndex >= 0 && nextIndex >= 0 && prevIndex !== nextIndex) {
-                direction = nextIndex > prevIndex ? 1 : -1;
-            }
-        }
-
-        if (triggerCallback && typeof onTabChange === 'function') {
-            // 中身の切替は、ホームのタイムラインと同じ一枚の面の
-            // スクロールで動かす。Modern でないときは、従来の
-            // 小さい動きにフォールバックする。
-            if (direction !== 0 && contentContainer) {
-                void animateTabContentSwitch(contentContainer, direction, () =>
-                    onTabChange(newKey, targetBtn, prevKey),
-                );
-            } else {
-                onTabChange(newKey, targetBtn, prevKey);
-            }
-        }
-
-        return targetBtn;
-    }
-
-    function nextTab(triggerCallback = true) {
-        const tabs = getTabButtons();
-        const activeIndex = tabs.findIndex((btn) => btn.classList.contains(activeClass));
-        if (activeIndex === -1 || activeIndex >= tabs.length - 1) return null;
-        return switchTab(activeIndex + 1, triggerCallback, 1);
-    }
-
-    function prevTab(triggerCallback = true) {
-        const tabs = getTabButtons();
-        const activeIndex = tabs.findIndex((btn) => btn.classList.contains(activeClass));
-        if (activeIndex <= 0) return null;
-        return switchTab(activeIndex - 1, triggerCallback, -1);
-    }
-
-    // Bind tab clicks
-    const handleClick = (e) => {
-        const btn = e.target.closest(tabSelector);
-        if (!btn || !containerEl.contains(btn)) return;
-        const key = getTabKey(btn);
-        switchTab(key, true);
-    };
-    containerEl.addEventListener('click', handleClick);
-
-    // Bind keyboard navigation (ArrowLeft / ArrowRight)
-    const handleKeyDown = (e) => {
-        if (!enableKeyboard) return;
-        if (e.key === 'ArrowRight') {
-            const next = nextTab(true);
-            if (next) {
-                e.preventDefault();
-                next.focus();
-            }
-        } else if (e.key === 'ArrowLeft') {
-            const prev = prevTab(true);
-            if (prev) {
-                e.preventDefault();
-                prev.focus();
-            }
-        }
-    };
-    containerEl.addEventListener('keydown', handleKeyDown);
-
-    // Register PTR handler if provided
-    if (typeof onRefresh === 'function') {
-        registerDynamicPtrHandler(resolvedGroupId, onRefresh);
-    }
-
-    const controller = {
-        id: resolvedGroupId,
-        container: containerEl,
-        contentContainer,
-        enableSwipe,
-        switchTab,
-        nextTab,
-        prevTab,
-        getActiveTab: getActiveKey,
-        getActiveButton,
-        getTabs: getTabButtons,
-        destroy: () => {
-            containerEl.removeEventListener('click', handleClick);
-            containerEl.removeEventListener('keydown', handleKeyDown);
-            if (typeof onRefresh === 'function') {
-                unregisterDynamicPtrHandler(resolvedGroupId);
-            }
-            activeTabGroups.delete(resolvedGroupId);
-        },
-    };
-
-    activeTabGroups.set(resolvedGroupId, controller);
-    return controller;
-}
 
 let isListening = false;
 
@@ -510,6 +166,7 @@ function getActiveSwipeTarget(screen) {
                 activeIndex,
                 keys: tabs.map(getTabKeyFromButton),
                 // ホームはタブごとに、最後に描かれていた一覧を覚えている。
+                home: true,
                 snapshotFor: (index) => getTimelineSnapshot(getTabKeyFromButton(tabs[index])),
             };
         }
@@ -539,6 +196,13 @@ function startFollow(target) {
     if (activeFollow) cancelActiveFollow();
     const el = target?.el;
     if (!el || !el.isConnected) return;
+    if (target.home) {
+        const homeGesture = loadHomeTabMotion.current?.beginHomeTabGesture(el, target.keys[target.activeIndex]);
+        if (homeGesture) {
+            activeFollow = { ...target, homeGesture, dx: 0, direction: 0, canStep: false };
+        }
+        return;
+    }
     resetFollowElement(el);
     el.style.transition = 'none';
     el.classList.add('modern-tab-following');
@@ -659,6 +323,20 @@ function updateFollow(dx) {
     }
     const direction = dx < 0 ? 1 : -1;
     follow.direction = direction;
+    if (follow.homeGesture) {
+        const targetIndex = follow.activeIndex + direction;
+        follow.canStep = targetIndex >= 0 && targetIndex < follow.count;
+        follow.dx = follow.canStep ? dx : 0;
+        const targetKey = follow.canStep ? follow.keys[targetIndex] : null;
+        // Only look up the cached preview when the direction changes. Every
+        // subsequent move is just a compositor transform.
+        if (follow.previewKey !== targetKey) {
+            follow.previewKey = targetKey;
+            follow.preview = follow.canStep ? follow.snapshotFor(targetIndex) : null;
+        }
+        loadHomeTabMotion.current?.dragHomeTabGesture(follow.homeGesture, targetKey, direction, follow.dx, follow.preview);
+        return;
+    }
     // 左端で右へ引く動きはサイドメニューを開く。中身は動かさない。
     if (direction === -1 && follow.activeIndex === 0) {
         follow.canStep = false;
@@ -685,6 +363,30 @@ function updateFollow(dx) {
     }
 }
 
+// Both a tap and a completed gesture go through the same Home handoff.
+export function switchHomeTimelineTab(targetBtn, direction = 0) {
+    const current = getCurrentTimelineTab();
+    const tab = targetBtn.dataset.tab;
+    if (activeFollow?.homeGesture) activeFollow = null;
+    const change = () => {
+        clearRealtimeTimelineUpdate();
+        return switchTimelineTab(tab, { forceRefresh: false, resetScroll: false });
+    };
+    const controller = loadHomeTabMotion.current;
+    let result;
+    if (controller) {
+        result = controller.switchHomeTabMotion(document.getElementById('timeline'), current, tab,
+            direction, direction ? getTimelineSnapshot(tab) : null, change);
+    } else {
+        // A cold chunk must not delay actual tab selection. The next
+        // interaction will already have its compositor ready.
+        if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) void loadHomeTabMotion().catch(() => {});
+        result = change();
+    }
+    scrollTabIntoCenter(targetBtn);
+    return result;
+}
+
 /**
  * Setup global swipe gestures for tabs and mobile sidebar
  */
@@ -698,6 +400,7 @@ export function setupTabSwipeNavigation() {
     let tracking = false;
     let isHorizontalGesture = false;
     let fromHeader = false;
+    let checkedSidebarWarmup = false;
 
     const MIN_DISTANCE = 45; // Minimum horizontal distance in px
     const MAX_TIME = 550; // Max duration in ms for a swipe gesture
@@ -830,14 +533,7 @@ export function setupTabSwipeNavigation() {
         const targetIndex = activeIndex + direction;
         if (targetIndex >= 0 && targetIndex < tabs.length) {
             const targetBtn = tabs[targetIndex];
-            clearRealtimeTimelineUpdate();
-            void animateTabContentSwitch(document.getElementById('timeline'), direction, () =>
-                switchTimelineTab(targetBtn.dataset.tab, {
-                    forceRefresh: false,
-                    resetScroll: false,
-                }),
-            );
-            scrollTabIntoCenter(targetBtn);
+            void switchHomeTimelineTab(targetBtn, direction);
         }
     }
 
@@ -927,6 +623,9 @@ export function setupTabSwipeNavigation() {
             return;
         }
         const target = e.target;
+        if (screen === 'home' && canFollowFinger() && !loadHomeTabMotion.current) {
+            void loadHomeTabMotion().catch(() => {});
+        }
         if (isInteractiveOrScrollable(target)) {
             tracking = false;
             fromHeader = false;
@@ -945,6 +644,7 @@ export function setupTabSwipeNavigation() {
         startTime = Date.now();
         tracking = true;
         isHorizontalGesture = false;
+        checkedSidebarWarmup = false;
     }, { passive: true });
 
     document.addEventListener('touchmove', (e) => {
@@ -969,6 +669,13 @@ export function setupTabSwipeNavigation() {
                 }
             }
         }
+        if (isHorizontalGesture && dx > 8 && !checkedSidebarWarmup) {
+            checkedSidebarWarmup = true;
+            const target = activeFollow || (!fromHeader && getActiveSwipeTarget(getActiveScreenContext()));
+            // Start the chunk only when this rightward gesture could open
+            // the drawer. Reusing swipe context avoids a startup preload.
+            if (fromHeader || !target || target.activeIndex === 0) preloadMobileSidebar();
+        }
         if (isHorizontalGesture && activeFollow) {
             updateFollow(dx);
             if (e.cancelable) e.preventDefault();
@@ -990,12 +697,17 @@ export function setupTabSwipeNavigation() {
         const dy = touch.clientY - startY;
         const elapsed = Date.now() - startTime;
 
-        if (elapsed > MAX_TIME || Math.abs(dx) < MIN_DISTANCE || Math.abs(dx) < Math.abs(dy) * RATIO) {
+        const screen = getActiveScreenContext();
+        // The gesture threshold describes the user's movement, not whether a
+        // decorative transition is enabled or has finished loading.
+        const homeWidth = !wasFromHeader && isHorizontalGesture && screen === 'home'
+            ? document.getElementById('timeline')?.getBoundingClientRect().width : 0;
+        const committedDrag = homeWidth > 0 && Math.abs(dx) >= homeWidth / 3;
+        if ((elapsed > MAX_TIME && !committedDrag) || Math.abs(dx) < MIN_DISTANCE || Math.abs(dx) < Math.abs(dy) * RATIO) {
             cancelActiveFollow();
             return;
         }
 
-        const screen = getActiveScreenContext();
         if (!screen) {
             cancelActiveFollow();
             return;
@@ -1015,6 +727,11 @@ export function setupTabSwipeNavigation() {
         // 指に付いて動かした一覧は、その位置から切替へ続ける。
         const follow = activeFollow;
         if (follow && follow.canStep && Math.abs(follow.dx) > 1) {
+            if (follow.homeGesture) {
+                switchTab(screen, direction);
+                if (activeFollow === follow) cancelActiveFollow();
+                return;
+            }
             pendingTabSwitchOffsets.set(follow.el, follow.dx);
             switchTab(screen, direction);
             if (pendingTabSwitchOffsets.has(follow.el)) {

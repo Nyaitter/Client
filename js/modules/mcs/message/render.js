@@ -195,6 +195,7 @@ export function messageRowClass(vm) {
         vm.deleted ? 'is-deleted' : '',
         vm.pending ? 'is-pending' : '',
         vm.failed ? 'is-failed' : '',
+        vm.typingPreview ? 'is-typing-preview' : '',
     ].filter(Boolean).join(' ');
 }
 
@@ -235,12 +236,15 @@ export function messageRowInner(vm, ctx) {
     const authorLine = vm.isGroupStart
         ? `<div class="mcs-msg-authorline">
             <a class="mcs-msg-author" href="${profileHref}">${escapeHTML(vm.authorName)}</a>
-            <time class="mcs-msg-time">${escapeHTML(vm.timeText)}</time>
+            ${vm.typingPreview ? '' : `<time class="mcs-msg-time">${escapeHTML(vm.timeText)}</time>`}
           </div>`
         : '';
 
     let textHTML = '';
-    if (vm.deleted) {
+    if (vm.typingPreview) {
+        // The unsent fragment is plain text, not executable markdown or media.
+        textHTML = `<span data-role="typing-text">${escapeHTML(vm.text)}</span><svg class="mcs-msg-typing-dots" viewBox="0 0 20 8" aria-hidden="true" focusable="false"><circle cx="3" cy="4" r="2.4"/><circle cx="10" cy="4" r="2.4"/><circle cx="17" cy="4" r="2.4"/></svg>`;
+    } else if (vm.deleted) {
         textHTML = `<span class="mcs-msg-deleted">${escapeHTML(t('mcsmsg.deleted_message'))}</span>`;
     } else if (vm.text == null) {
         textHTML = vm.decryptFailed
@@ -273,7 +277,7 @@ export function messageRowInner(vm, ctx) {
         ${attachmentsHTML(vm, ctx)}
     </div>`;
     const reactionStrip = messageReactionsHTML(vm.reactions, ctx?.meId);
-    const moreButton = `<button type="button" class="mcs-icon-button mcs-msg-more" data-msg-action="menu" aria-haspopup="menu" aria-label="${escapeAttr(t('dm.message_menu'))}" title="${escapeAttr(t('dm.message_menu'))}">${ICONS.more}</button>`;
+    const moreButton = vm.typingPreview ? '' : `<button type="button" class="mcs-icon-button mcs-msg-more" data-msg-action="menu" aria-haspopup="menu" aria-label="${escapeAttr(t('dm.message_menu'))}" title="${escapeAttr(t('dm.message_menu'))}">${ICONS.more}</button>`;
     // 自分のメッセージ: `…` は吹き出し本体と同じ行（own-line）に置き、
     // 既読やリアクションを含む列の中心に引っ張られないようにする。
     const ownContent = `<div class="mcs-msg-own-line">
@@ -312,6 +316,15 @@ export function updateMessageRow(node, vm, ctx) {
     node.dataset.msgId = String(vm.id);
     node.dataset.sig = vm.sig;
     node.innerHTML = messageRowInner(vm, ctx);
+}
+
+// Same bubble markup as received messages, but no persisted message ID or actions.
+export function createTypingMessageRow(vm, ctx) {
+    const node = document.createElement('article');
+    node.className = messageRowClass(vm);
+    node.setAttribute('data-debug-private', '');
+    node.innerHTML = messageRowInner(vm, ctx);
+    return node;
 }
 
 // ---- composer / privacy shared markup --------------------------------------

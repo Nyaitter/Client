@@ -10,7 +10,13 @@ import {
 import { invalidateExploreTrends } from './exploreTrendsState.js';
 import { getDynamicPtrHandlers, isPullToRefreshTouchCapable } from './theme.js';
 
+function dockComposerOwnsGesture() {
+    const root = document.documentElement.classList;
+    return root.contains('modern-dock-composer-open') || root.contains('modern-dock-composer-closing');
+}
+
 export function getActivePullToRefreshContext() {
+    if (dockComposerOwnsGesture()) return null;
     // Check if there is an active screen or tab with a dynamic handler
     for (const [key, handler] of getDynamicPtrHandlers().entries()) {
         const elem = document.getElementById(key) || document.querySelector(key);
@@ -243,7 +249,7 @@ export function setupTimelinePullToRefresh(onRefresh) {
         if (window.scrollY > 0 || isNativeMediaControlTarget(target)) return false;
         if (!getActivePullToRefreshContext()) return false;
         if (startsInCallOverlay(target)) return false;
-        if (target && target.closest('.modal-overlay:not(.hidden), .post-menu, dialog[open], .nyaitter-toast, textarea, input[type="text"], input[type="search"], .post-form, #advanced-theme-editor, #advtheme-rotate-handle, .markdown-syntax-panel')) {
+        if (target && target.closest('#left-nav, .modal-overlay:not(.hidden), .post-menu, dialog[open], .nyaitter-toast, textarea, input[type="text"], input[type="search"], .post-form, #advanced-theme-editor, #advtheme-rotate-handle, .markdown-syntax-panel')) {
             return false;
         }
         if (target && startsInComponentScroller(event, target)) return false;
@@ -315,7 +321,11 @@ export function setupTimelinePullToRefresh(onRefresh) {
         if (refreshInProgress || !isPullToRefreshTouchCapable()) return;
         const target = event.target instanceof Element ? event.target : null;
         const touch = event.touches[0];
-        if (!target || !touch || !canStartPull(target, event)) return;
+        if (!target || !touch || !canStartPull(target, event)) {
+            trackingPull = false;
+            if (pullActive) resetIndicator();
+            return;
+        }
         startX = touch.clientX;
         startY = touch.clientY;
         startScrollY = Math.max(0, window.scrollY || 0);
@@ -325,7 +335,7 @@ export function setupTimelinePullToRefresh(onRefresh) {
     document.addEventListener('touchmove', (event) => {
         if (!trackingPull || refreshInProgress) return;
         const target = event.target instanceof Element ? event.target : null;
-        if (startsInCallOverlay(target)) {
+        if (dockComposerOwnsGesture() || target?.closest('#left-nav') || startsInCallOverlay(target)) {
             trackingPull = false;
             resetIndicator();
             return;

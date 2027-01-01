@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["../../js/utils/requestId.js"],
+  "sourcesContent": ["export function randomUUID() {\n    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {\n        return crypto.randomUUID();\n    }\n    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (char) => {\n        const value = (Math.random() * 16) | 0;\n        return (char === 'x' ? value : (value & 0x3) | 0x8).toString(16);\n    });\n}\n"],
+  "mappings": "AAAO,SAASA,GAAa,CACzB,OAAI,OAAO,OAAW,KAAe,OAAO,OAAO,YAAe,WACvD,OAAO,WAAW,EAEtB,uCAAuC,QAAQ,QAAUC,GAAS,CACrE,IAAMC,EAAS,KAAK,OAAO,EAAI,GAAM,EACrC,OAAQD,IAAS,IAAMC,EAASA,EAAQ,EAAO,GAAK,SAAS,EAAE,CACnE,CAAC,CACL",
+  "names": ["randomUUID", "char", "value"]
+}

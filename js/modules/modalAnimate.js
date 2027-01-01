@@ -12,7 +12,9 @@ let originAt = 0;
 
 const overlayState = new WeakMap();
 const overlayOrigin = new WeakMap();
-const activeAnimations = new WeakMap();
+const transitionOrigins = new WeakMap();
+const activeAnimations = new Map();
+let motionPreference = null;
 
 function prefersReducedMotion() {
     return (
@@ -31,6 +33,15 @@ function readRadius(element) {
     if (!Number.isFinite(parsed) || size <= 0) return 0;
     const value = raw.endsWith('%') ? (parsed / 100) * size : parsed;
     return Math.max(0, Math.min(value, size / 2));
+}
+
+export function setModalTransitionOrigin(overlay, element) {
+    if (!overlay || !element || !enabled || prefersReducedMotion()) return;
+    const rect = element.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    transitionOrigins.set(overlay, {
+        left: rect.left, top: rect.top, width: rect.width, height: rect.height, radius: readRadius(element),
+    });
 }
 
 function recordOriginFromElement(element) {
@@ -161,8 +172,14 @@ function readPose(content) {
 
 // 拡大・縮小と角丸を同じ進み具合で動かす。角丸は画面に見える半径を揃え、
 // 拡大率で割った値を指定する。
-function playModalMotion(content, start, end, onDone) {
+function interruptMotion(content) {
+    const pose = readPose(content);
     activeAnimations.get(content)?.cancel();
+    activeAnimations.delete(content);
+    return pose;
+}
+
+function playModalMotion(content, start, end, onDone) {
     const frames = [];
     for (let i = 0; i <= MOTION_STEPS; i += 1) {
         const offset = i / MOTION_STEPS;
@@ -178,14 +195,34 @@ function playModalMotion(content, start, end, onDone) {
             borderRadius: `${(radius / sx).toFixed(2)}px / ${(radius / sy).toFixed(2)}px`,
         });
     }
-    const animation = content.animate(frames, { duration: ENTER_MS, easing: 'linear', fill: 'both' });
-    activeAnimations.set(content, animation);
+    runAnimation(content, frames, 'linear', onDone);
+}
+
+function runAnimation(element, frames, easing, onDone) {
+    const animation = element.animate(frames, { duration: ENTER_MS, easing, fill: 'both' });
+    activeAnimations.set(element, animation);
     animation.finished.then(() => {
-        if (activeAnimations.get(content) !== animation) return;
-        activeAnimations.delete(content);
+        if (activeAnimations.get(element) !== animation) return;
+        activeAnimations.delete(element);
         animation.cancel();
         onDone?.();
-    }, () => {});
+    }, () => {
+        if (activeAnimations.get(element) === animation) activeAnimations.delete(element);
+    });
+}
+
+const clearBackdrop = { backgroundColor: 'transparent', backdropFilter: 'blur(0px) saturate(100%)' };
+function readBackdrop(overlay) {
+    const style = getComputedStyle(overlay);
+    return { backgroundColor: style.backgroundColor, backdropFilter: style.backdropFilter || 'none' };
+}
+
+function animateBackdrop(overlay, opening) {
+    if (!overlay.matches('.nui-modal-backdrop')) return;
+    const active = activeAnimations.get(overlay);
+    const start = active || !opening ? readBackdrop(overlay) : clearBackdrop;
+    active?.cancel();
+    runAnimation(overlay, [start, opening ? readBackdrop(overlay) : clearBackdrop], 'ease-out');
 }
 
 function animateOpen(overlay, content) {
@@ -193,21 +230,26 @@ function animateOpen(overlay, content) {
     if (state.opened || state.closing || activeAnimations.has(content)) return;
     const target = content.getBoundingClientRect();
     if (!(target.width > 0 && target.height > 0)) return;
-    const origin = takeOrigin() || centerOrigin(target);
+    const transitionOrigin = transitionOrigins.get(overlay);
+    transitionOrigins.delete(overlay);
+    const origin = transitionOrigin || takeOrigin() || centerOrigin(target);
     overlayOrigin.set(overlay, origin);
     state.opened = true;
     overlayState.set(overlay, state);
     overlay.classList.add('modal-animate-enter');
     const flip = flipRects(origin, target);
+    animateBackdrop(overlay, true);
     playModalMotion(
         content,
-        { ...flip, tx: flip.dx, ty: flip.dy, opacity: 0.35, visualRadius: origin.radius },
+        { ...flip, tx: flip.dx, ty: flip.dy, opacity: transitionOrigin ? 1 : 0.35, visualRadius: origin.radius },
         { tx: 0, ty: 0, sx: 1, sy: 1, opacity: 1, visualRadius: readRadius(content) },
         () => overlay.classList.remove('modal-animate-enter'),
     );
 }
 
 function animateClose(overlay, content, finish) {
+    // Measure the destination in layout coordinates, not the interrupted painted bounds.
+    const start = interruptMotion(content);
     const target = content.getBoundingClientRect();
     const origin = overlayOrigin.get(overlay) || takeOrigin() || centerOrigin(target);
     if (!(target.width > 0 && target.height > 0)) {
@@ -217,10 +259,11 @@ function animateClose(overlay, content, finish) {
     overlay.classList.remove('modal-animate-enter');
     overlay.classList.add('modal-animate-leave');
     const flip = flipRects(origin, target);
+    animateBackdrop(overlay, false);
     playModalMotion(
         content,
-        readPose(content),
-        { ...flip, tx: flip.dx, ty: flip.dy, opacity: 0.25, visualRadius: origin.radius },
+        start,
+        { ...flip, tx: flip.dx, ty: flip.dy, opacity: 0, visualRadius: origin.radius },
         () => {
             overlay.classList.remove('modal-animate-leave');
             finish();
@@ -235,11 +278,17 @@ export function cancelModalClose(overlay) {
     if (!state?.closing) return;
     const content = modalContentOf(overlay);
     if (!content) return;
-    activeAnimations.get(content)?.cancel();
-    activeAnimations.delete(content);
+    const start = interruptMotion(content);
+    const radius = readRadius(content);
     state.closing = false;
     state.opened = true;
-    overlay.classList.remove('modal-animate-leave', 'modal-animate-enter');
+    overlay.classList.remove('modal-animate-leave');
+    if (!enabled || prefersReducedMotion()) return;
+    overlay.classList.add('modal-animate-enter');
+    animateBackdrop(overlay, true);
+    playModalMotion(content, start,
+        { tx: 0, ty: 0, sx: 1, sy: 1, opacity: 1, visualRadius: radius },
+        () => overlay.classList.remove('modal-animate-enter'));
 }
 
 function handleOverlayShown(overlay) {
@@ -334,19 +383,21 @@ function onMutations(records) {
     }
 }
 
-export function setModalAnimateEnabled(on) {
-    if (on === enabled) return;
-    enabled = on;
-    if (!on) {
-        observer?.disconnect();
-        observer = null;
-        document.removeEventListener('pointerdown', onPointerDown, true);
-        document.removeEventListener('keydown', onKeyDown, true);
+function syncMotionPreference() {
+    observer?.disconnect();
+    observer = null;
+    document.removeEventListener('pointerdown', onPointerDown, true);
+    document.removeEventListener('keydown', onKeyDown, true);
+    if (!enabled || motionPreference.matches) {
+        for (const animation of activeAnimations.values()) animation.finish();
+        for (const overlay of document.querySelectorAll('.modal-overlay')) {
+            if (!overlayState.get(overlay)?.closing) overlayState.delete(overlay);
+        }
+        originRect = null;
         return;
     }
-    if (prefersReducedMotion()) return;
     document.addEventListener('pointerdown', onPointerDown, true);
-    document.addEventListener('keydown', onKeyDown);
+    document.addEventListener('keydown', onKeyDown, true);
     observer = new MutationObserver(onMutations);
     observer.observe(document.body, {
         childList: true,
@@ -355,4 +406,16 @@ export function setModalAnimateEnabled(on) {
         attributeFilter: ['class'],
         attributeOldValue: true,
     });
+}
+
+export function setModalAnimateEnabled(on) {
+    if (on === enabled) return;
+    enabled = on;
+    if (enabled) {
+        motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
+        motionPreference.addEventListener('change', syncMotionPreference);
+    } else {
+        motionPreference?.removeEventListener('change', syncMotionPreference);
+    }
+    syncMotionPreference();
 }

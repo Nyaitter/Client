@@ -1,3 +1,4 @@
+import { createDraftFixture } from './support/client-harness.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
@@ -25,6 +26,7 @@ async function openClient(t, theme) {
     });
     page.setDefaultTimeout(10_000);
     const errors = [];
+    const draftFixture=createDraftFixture();
     page.on('pageerror', error => errors.push(error.message));
     await page.route('**/*', async route => {
         const url = new URL(route.request().url());
@@ -44,7 +46,10 @@ async function openClient(t, theme) {
             }
         }
         const api = path.slice('/fixture-api'.length);
+        if(await draftFixture.handle({api,url,route}))return;
         let json = {};
+        if(api==='/uploads/prepare')json={key:'attachments/17/note.txt',id:'attachments/17/note.txt'};
+        if(api.startsWith('/uploads/')&&route.request().method()==='PUT')json={key:'attachments/17/note.txt',id:'attachments/17/note.txt'};
         if (api === '/status') json = { client_limits: {}, client_config: {} };
         if (api === '/auth/me') json = { user: viewer };
         if (api === '/auth/providers') json = { providers: [], guestBrowsingAllowed: true };
@@ -57,8 +62,8 @@ async function openClient(t, theme) {
     return { page, errors };
 }
 
-async function swipeUp(page) {
-    const nav = await page.locator('#left-nav').boundingBox();
+async function swipeUp(page, stableDock = null) {
+    const nav = stableDock || await page.locator('#left-nav').boundingBox();
     const cdp = await page.context().newCDPSession(page);
     const x = nav.x + nav.width / 2;
     const y = nav.y + nav.height / 2;
@@ -176,9 +181,30 @@ for (const theme of ['light', 'dark']) {
         await swipeUp(page);
         await page.waitForFunction(() => document.documentElement.classList.contains('modern-dock-composer-open')
             && !document.documentElement.classList.contains('modern-dock-composer-animating'));
-        await page.evaluate(() => document.querySelector('.modern-dock-composer .modal-close-btn').click());
-        await page.waitForTimeout(110);
-        await swipeUp(page);
+        // Hold the actual animation at its middle pose until a trusted touch
+        // arrives. A wall-clock delay can accidentally start after close
+        // completed on a busy runner, never exercising reversal at all.
+        await page.evaluate(() => {
+            const nav = document.getElementById('left-nav');
+            document.querySelector('.modern-dock-composer .modal-close-btn').click();
+            const animations = nav.getAnimations({ subtree: true });
+            for (const animation of animations) {
+                animation.pause();
+                animation.currentTime = 110;
+            }
+            document.addEventListener('touchstart', event => {
+                window.__dockReversalStart = {
+                    closing: document.documentElement.classList.contains('modern-dock-composer-closing'),
+                    inside: nav.contains(event.target), trusted: event.isTrusted,
+                    height: nav.getBoundingClientRect().height, t: performance.now(),
+                };
+                for (const animation of animations) animation.play();
+            }, { capture: true, once: true });
+        });
+        await swipeUp(page, dock);
+        const reversalStart = await page.evaluate(() => window.__dockReversalStart);
+        assert.ok(reversalStart?.closing && reversalStart.inside && reversalStart.trusted,
+            `${theme}: expected trusted press during close, got ${JSON.stringify(reversalStart)}`);
         await page.waitForTimeout(900);
         const reopened = await page.evaluate(() => ({
             open: document.documentElement.classList.contains('modern-dock-composer-open'),
@@ -201,3 +227,119 @@ for (const theme of ['light', 'dark']) {
         assert.deepEqual(errors, []);
     });
 }
+
+test('quick editor promotes the live composer by swiping its editor body', { skip: !deps }, async t => {
+    const { page, errors } = await openClient(t, 'light');
+    assert.equal(await page.locator('#main-screen .post-form').count(), 0);
+    await swipeUp(page);
+    await page.waitForFunction(() => document.documentElement.classList.contains('modern-dock-composer-open')
+        && !document.documentElement.classList.contains('modern-dock-composer-animating'));
+    const quick = page.locator('.modern-dock-composer');
+    const editor = quick.locator('#post-content');
+    await editor.click();
+    await page.keyboard.insertText('引き継ぐ内容');
+    const chosen = quick.locator('#file-input');
+    await chosen.setInputFiles({ name: 'note.txt', mimeType: 'text/plain', buffer: Buffer.from('attachment') });
+    await quick.locator('.file-preview-container').getByText('note.txt', { exact: false }).first().waitFor();
+    await quick.locator('.post-lock-button').click();
+    await editor.evaluate(el => { el.dataset.testIdentity = 'same-node'; });
+    await page.evaluate(() => {
+        window.__composerFrames = [];
+        window.__recordComposer = true;
+        const tick = () => {
+            if (!window.__recordComposer) return;
+            const overlay = document.getElementById('post-modal');
+            const content = overlay.querySelector('.modal-content');
+            if (!overlay.classList.contains('hidden')) {
+                const r = content.getBoundingClientRect();
+                window.__composerFrames.push({ time: performance.now(), x: r.x, y: r.y, height: r.height, width: r.width, opacity: Number(getComputedStyle(content).opacity) });
+            }
+            requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+    });
+    const grab = await quick.locator('.modern-dock-composer-grab').boundingBox();
+    const cdp = await page.context().newCDPSession(page);
+    const x = grab.x + grab.width / 2, y = grab.y + grab.height / 2;
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - 90 }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
+    await page.waitForTimeout(300);
+    assert.equal(await page.locator('#post-modal:not(.hidden)').count(), 0);
+    assert.equal(await editor.getAttribute('data-test-identity'), 'same-node');
+    const bounds = await editor.boundingBox();
+    const bodyX=bounds.x+bounds.width*.8, bodyY=bounds.y+bounds.height*.7;
+    assert.ok(bodyY>grab.y+grab.height+30, JSON.stringify({bounds,grab}));
+    const swipe = async (x, y, dx, dy, cancel = false) => {
+        await cdp.send('Input.dispatchTouchEvent', {type:'touchStart',touchPoints:[{x,y}]});
+        for(let i=1;i<=5;i++){
+            await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x+dx*i/5,y:y+dy*i/5}]});
+            await page.waitForTimeout(16);
+        }
+        await cdp.send('Input.dispatchTouchEvent',{type:cancel?'touchCancel':'touchEnd',touchPoints:[]});
+    };
+    for(const [dx,dy,cancel] of [[-80,-10,false],[0,-30,false],[0,-90,true]]){
+        await swipe(bodyX,bodyY,dx,dy,cancel);
+        await page.waitForTimeout(300);
+        assert.equal(await page.locator('#post-modal:not(.hidden)').count(),0);
+        assert.ok(await quick.isVisible());
+    }
+    // Selection and attachment controls are not sheet handles.
+    await editor.evaluate(el=>{ el.focus(); if(el instanceof HTMLTextAreaElement) el.setSelectionRange(0,2);
+        else { const r=document.createRange();r.selectNodeContents(el);const s=getSelection();s.removeAllRanges();s.addRange(r); } });
+    await swipe(bodyX,bodyY,0,-90);
+    assert.equal(await page.locator('#post-modal:not(.hidden)').count(),0);
+    await editor.evaluate(el=>{ if(el instanceof HTMLTextAreaElement) el.setSelectionRange(el.value.length,el.value.length);
+        else getSelection().collapse(el,el.childNodes.length); });
+    // Clear measurement of the rejected gestures before measuring accepted promotion.
+    await page.evaluate(()=>{window.__composerFrames=[];});
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x:bodyX, y:bodyY }] });
+    for (let i = 1; i <= 6; i++) {
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x:bodyX, y: bodyY - i * 15 }] });
+        await page.waitForTimeout(16);
+    }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await cdp.detach();
+    const modal = page.locator('#post-modal:not(.hidden)');
+    await modal.waitFor();
+    await quick.waitFor({ state: 'detached' });
+    assert.match(await modal.locator('#post-content').innerText(), /引き継ぐ内容/);
+    assert.equal(await modal.locator('#post-content').getAttribute('data-test-identity'), 'same-node');
+    assert.equal(await modal.locator('#file-input').evaluate(input => input.files[0].name), 'note.txt');
+    assert.equal(await modal.locator('.post-lock-button').evaluate(el => el.classList.contains('active')), true);
+    await page.waitForFunction(() => !document.documentElement.classList.contains('modern-dock-composer-open'));
+    await page.waitForFunction(() => !document.getElementById('post-modal').classList.contains('modal-animate-enter'));
+    await page.waitForTimeout(50);
+    const frames = await page.evaluate(() => { window.__recordComposer = false; return window.__composerFrames; });
+    assert.ok(frames.length >= 5, JSON.stringify(frames));
+    assert.ok(frames[0].height < 650, JSON.stringify(frames.slice(0, 3)));
+    assert.ok(frames[0].height > 120, JSON.stringify(frames.slice(0, 3)));
+    for (let i = 1; i < frames.length; i++) {
+        assert.ok(frames[i].height >= frames[i-1].height - 1, JSON.stringify(frames));
+        assert.ok(frames[i].opacity >= 0.99, JSON.stringify(frames[i]));
+    }
+    assert.ok(Math.abs(frames.at(-1).height - 844) < 1, JSON.stringify(frames.at(-1)));
+    if (process.env.NYAITTER_CAPTURE_EDITOR) await page.screenshot({ path: process.env.NYAITTER_CAPTURE_EDITOR });
+    const modalBounds = await modal.boundingBox();
+    assert.equal(Math.round(modalBounds.width), 390);
+    assert.equal(Math.round(modalBounds.height), 844);
+    const submit = await modal.locator('#post-submit-button').boundingBox();
+    const tools = await modal.locator('.post-form-tools-row').boundingBox();
+    assert.ok(tools.y > 740 && submit.y >= tools.y && submit.y+submit.height <= tools.y+tools.height && submit.x >= tools.x+tools.width, JSON.stringify({ submit, tools }));
+    const row = await modal.locator('.post-composer-header > .post-composer-options').evaluate(el=>{
+        const buttons=[...el.querySelectorAll('button')].filter(b=>b.getClientRects().length);
+        const r=el.getBoundingClientRect(), header=el.parentElement;
+        const close=header.querySelector('.modal-close-btn').getBoundingClientRect(), submit=header.closest('.post-form').querySelector('#post-submit-button').getBoundingClientRect();
+        return {position:getComputedStyle(el).position,inlinePosition:el.style.position,layout:buttons.map(b=>b.getBoundingClientRect().top-r.top),scroll:el.scrollWidth,client:el.clientWidth,top:r.top,left:r.left,right:r.right,closeRight:close.right,submitLeft:submit.left};
+    });
+    assert.equal(row.position,'static',JSON.stringify(row));
+    assert.equal(row.inlinePosition,'');
+    assert.ok(row.layout.length>=5 && row.layout.every(y=>Math.abs(y-row.layout[0])<1 && y>=0),JSON.stringify(row));
+    assert.ok(row.scroll>=row.client && row.top<60 && row.left>=row.closeRight && row.right<=390,JSON.stringify(row));
+    const writing=await modal.locator('.post-form-tools-row button:visible').evaluateAll(nodes=>nodes.map(b=>['attachment-button','emoji-pic-button','markdown-preview-button','nyaitter-ime-button','markdown-decoration-button'].find(role=>b.classList.contains(role))));
+    assert.deepEqual(writing,['attachment-button','emoji-pic-button','markdown-preview-button','nyaitter-ime-button','markdown-decoration-button']);
+    await modal.locator('.modal-close-btn').click();
+    await modal.waitFor({ state: 'hidden' });
+    assert.equal(await page.locator('#main-screen .post-form').count(), 0);
+    assert.deepEqual(errors, []);
+});

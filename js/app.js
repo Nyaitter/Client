@@ -18,11 +18,22 @@ import { checkSession } from './modules/auth.js';
 import { i18nReady } from './modules/i18n.js';
 import { ensureNyarkDownReady } from './modules/nyarkdown.js';
 import { getCurrentUser } from './state.js';
+import { bindDockGestureInput } from './modules/dockGestureInput.js';
 import { applyInterfaceTheme } from './modules/theme.js';
-import { loadServerClientLimits } from './utils/helpers.js';
+import { loadServerClientLimits, scheduleNextFrame } from './utils/helpers.js';
 import { hideConnectionErrorOverlay, showConnectionErrorOverlay } from './appShell.js';
 
 export { loadServerClientLimits };
+
+function queueOptionalFontStyles() {
+    const template = document.getElementById('deferred-font-styles');
+    if (!template || !DOM.loadingOverlay?.classList.contains('hidden')) return;
+    const styles = template.content;
+    template.remove();
+    // Startup's actual screen (or offline/error fallback) is readable with
+    // system fonts. Start optional typography only after its first paint.
+    scheduleNextFrame(() => scheduleNextFrame(() => document.head.append(styles)));
+}
 
 // ---------------------------------------------------------------------------
 // Application bootstrap
@@ -43,6 +54,7 @@ export function initApp() {
 
     // ── Global event listeners (delegated — attached only once) ─────────────
     setupGlobalEventListeners();
+    bindDockGestureInput();
 
     window.addEventListener('online', () => {
         if (document.documentElement.dataset.offlineSession !== 'true') return;
@@ -62,8 +74,8 @@ export function initApp() {
             // セッション確定後に処理する。ここで先に処理すると getCurrentUser() が
             // まだ null のため、コール通知が通話参加前画面ではなくDMへ飛んでしまう。
             const [ok] = await Promise.all([
-                navigator.onLine !== false && loadServerClientLimits(),
-                checkSession({ route: false }),
+                navigator.onLine !== false && loadServerClientLimits({ startup: true }),
+                checkSession({ route: false, startup: true }),
             ]);
             await i18nReady;
             if (document.documentElement.dataset.offlineSession === 'true') {
@@ -84,9 +96,13 @@ export function initApp() {
         } catch (err) {
             if (reloadAfterChunkFailure(err)) return;
             console.error('[startup] app initialization failed:', err);
-            DOM.loadingOverlay?.classList.add('hidden');
-            showConnectionErrorOverlay();
+            if (window.NyaitterErrorFeedback) window.NyaitterErrorFeedback.report(err, 'startup');
+            else {
+                DOM.loadingOverlay?.classList.add('hidden');
+                showConnectionErrorOverlay();
+            }
         } finally {
+            queueOptionalFontStyles();
             void import('./modules/pwa.js')
                 .then(async module => module.cachePwaStartupAssets(await module.registerPwaServiceWorker()))
                 .catch((error) => console.warn('Offline startup setup failed:', error));

@@ -21,7 +21,7 @@ async function startFixture(t, guestBrowsingAllowed) {
     mkdirSync(site, { recursive: true });
     const git = (...args) => execFileSync('git', ['-C', site, ...args], { stdio: 'pipe' });
     for (const file of [
-        'index.html', 'css', 'dist', 'langs', 'vendor', 'icons', 'sw.js',
+        'index.html', 'css', 'dist', 'langs', 'vendor', 'icons', 'sw.js', 'client-version-entry.js', 'client-version-policy.js',
         'favicon.png', 'logo.png', 'logo.webp', 'manifest.webmanifest',
         'config.js', 'dm-key-code-store.js',
     ]) cpSync(join(root, file), join(site, file), { recursive: true });
@@ -199,6 +199,8 @@ for (const guestBrowsingAllowed of [false, true]) {
         assert.ok(metrics.jsBytes > 0 && metrics.cssBytes > 0);
         assert.ok(initial.every(item => !item.status || item.status < 400), JSON.stringify(initial));
         assert.ok(!initial.some(item => item.url.includes('/turnstile/')));
+        assert.ok(!initial.some(item => new URL(item.url).pathname.endsWith('/client-version-policy.js')),
+            'fresh/default startup must not load the raw version policy');
         for (const [metric, limit] of Object.entries(budgets)) {
             assert.ok(metrics[metric] <= limit, `${metric}: ${metrics[metric]} > ${limit}`);
         }

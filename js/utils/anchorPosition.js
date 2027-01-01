@@ -44,14 +44,21 @@ export function positionElementRelativeToAnchor(
         gap = 6,
         useFixed = false,
         avoidAnchor = false,
+        useVisualViewport = false,
+        minUsableHeight = 0,
+        constrainHeightWithCss = false,
+        matchAnchorSize = false,
+        signal = null,
         // 置き直しの再帰を1回で止めるための印。呼び出し側は指定しない。
         settled = false,
     } = {},
 ) {
-    if (!element || !anchor) return;
+    if (!element || !anchor || signal?.aborted) return;
 
     const inTopLayer = element.showPopover && element.matches(':popover-open');
-    const viewport = inTopLayer ? window.visualViewport : null;
+    const inFullComposer = useFixed && element.closest('#post-modal')
+        && window.matchMedia('(max-width: 544px)').matches;
+    const viewport = useVisualViewport || inTopLayer || inFullComposer ? window.visualViewport : null;
     const viewportWidth = viewport?.width || window.innerWidth || document.documentElement.clientWidth || 360;
     const viewportHeight = viewport?.height || window.innerHeight || document.documentElement.clientHeight || 640;
     const viewportLeft = viewport?.offsetLeft ?? 0;
@@ -61,22 +68,39 @@ export function positionElementRelativeToAnchor(
     const scrollX = useFixed ? 0 : (window.scrollX || window.pageXOffset || 0);
     const scrollY = useFixed ? 0 : (window.scrollY || window.pageYOffset || 0);
 
-    const maxAllowedWidth = Math.max(120, viewportWidth - margin * 2);
-    const maxAllowedHeight = Math.max(120, viewportHeight - margin * 2);
+    const minimum = useVisualViewport ? 0 : 120;
+    const maxAllowedWidth = Math.max(minimum, viewportWidth - margin * 2);
+    const maxAllowedHeight = Math.max(minimum, viewportHeight - margin * 2);
 
     element.style.maxWidth = `${maxAllowedWidth}px`;
-    // CSS で max-height が指定されている要素は、その上限を優先する。
-    element.style.maxHeight = '';
-    const cssMaxHeight = Number.parseFloat(getComputedStyle(element).maxHeight);
-    const viewportMaxHeight = maxAllowedHeight;
-    element.style.maxHeight = `${Number.isFinite(cssMaxHeight) && cssMaxHeight > 0 ? Math.min(viewportMaxHeight, cssMaxHeight) : viewportMaxHeight}px`;
+    // Fixed-height panels publish their preferred height in CSS and consume
+    // the same geometric budget. This avoids resetting/reapplying inline
+    // max-height (WebKit may retain the unbounded layout) and measuring a
+    // previous capped frame while the keyboard grows or shrinks.
+    const preferredStyles = constrainHeightWithCss ? getComputedStyle(element) : null;
+    const preferredHeight = Number.parseFloat(preferredStyles?.getPropertyValue('--anchored-preferred-height'));
+    const preferredWidth = Number.parseFloat(preferredStyles?.getPropertyValue('--anchored-preferred-width'));
+    const fixedCssHeight = Number.isFinite(preferredHeight) && preferredHeight > 0;
+    if (!fixedCssHeight) {
+        element.style.maxHeight = '';
+        const cssMaxHeight = Number.parseFloat(getComputedStyle(element).maxHeight);
+        element.style.maxHeight = `${Number.isFinite(cssMaxHeight) && cssMaxHeight > 0 ? Math.min(maxAllowedHeight, cssMaxHeight) : maxAllowedHeight}px`;
+    }
     element.style.position = useFixed ? 'fixed' : 'absolute';
 
     const anchorRect = anchor.getBoundingClientRect();
     const menuRect = element.getBoundingClientRect();
     const elementScale = getElementScale(element);
-    const menuWidth = (menuRect.width || element.offsetWidth || 180) / elementScale;
-    let menuHeight = (menuRect.height || element.offsetHeight || 120) / elementScale;
+    // A hidden fixed-size surface also has no measurable width on its
+    // first layout. Its declared preferred width is the source of truth.
+    const menuWidth = matchAnchorSize ? anchorRect.width
+        : Number.isFinite(preferredWidth) && preferredWidth > 0
+            ? Math.min(preferredWidth, maxAllowedWidth)
+            : (menuRect.width || element.offsetWidth || 180) / elementScale;
+    let menuHeight = matchAnchorSize
+        ? anchorRect.height
+        : fixedCssHeight ? Math.min(preferredHeight, maxAllowedHeight)
+            : (menuRect.height || element.offsetHeight || 120) / elementScale;
 
     const preferTop = placement.startsWith('top');
     const spaceBelow = viewportBottom - anchorRect.bottom - gap - margin;
@@ -86,9 +110,15 @@ export function positionElementRelativeToAnchor(
         ? spaceAbove >= menuHeight || spaceAbove >= spaceBelow
         : spaceBelow < menuHeight && spaceAbove > spaceBelow;
     const availableHeight = placeAbove ? spaceAbove : spaceBelow;
-    if (avoidAnchor && availableHeight > 0 && menuHeight > availableHeight) {
+    const respectSide = avoidAnchor && availableHeight > 0 && availableHeight >= minUsableHeight;
+    if (fixedCssHeight) {
+        const budget = respectSide ? Math.min(maxAllowedHeight, availableHeight) : maxAllowedHeight;
+        element.style.setProperty('--anchored-available-height', `${budget}px`);
+        menuHeight = Math.min(preferredHeight, budget);
+        element.style.height = `${menuHeight}px`;
+    } else if (respectSide && menuHeight > availableHeight) {
         element.style.maxHeight = `${availableHeight}px`;
-        menuHeight = availableHeight;
+        menuHeight = element.getBoundingClientRect().height / elementScale;
     }
     const top = placeAbove ? anchorRect.top - menuHeight - gap : anchorRect.bottom + gap;
 
@@ -130,10 +160,18 @@ export function positionElementRelativeToAnchor(
     // 大きさが変わっていたら置き直す。
     if (!settled) {
         requestAnimationFrame(() => {
-            if (!element.isConnected || element.getClientRects().length === 0) return;
+            if (signal?.aborted || !element.isConnected || element.getClientRects().length === 0
+                || !anchor.isConnected || anchor.getClientRects().length === 0) return;
             const rect = element.getBoundingClientRect();
             const scale = getElementScale(element);
+            const latestAnchor = anchor.getBoundingClientRect();
+            // The visual viewport can also move the trigger (for instance, a
+            // bottom composer toolbar) on its own layout frame.
+            const anchorMoved = ['top', 'right', 'bottom', 'left'].some(
+                edge => Math.abs(latestAnchor[edge] - anchorRect[edge]) > 0.5,
+            );
             if (
+                anchorMoved ||
                 Math.abs(rect.height / scale - menuHeight) > 0.5 ||
                 Math.abs(rect.width / scale - menuWidth) > 0.5
             ) {
@@ -143,6 +181,11 @@ export function positionElementRelativeToAnchor(
                     gap,
                     useFixed,
                     avoidAnchor,
+                    useVisualViewport,
+                    minUsableHeight,
+                    constrainHeightWithCss,
+                    matchAnchorSize,
+                    signal,
                     settled: true,
                 });
             }
@@ -150,10 +193,43 @@ export function positionElementRelativeToAnchor(
     }
 }
 
-export function trackAnchoredElement(position, signal) {
+export function trackAnchoredElement(position, signal, { defer = false, ignoreScrollWithin = null, anchor = null } = {}) {
+    if (signal?.aborted) return;
+    let frame = null;
+    const update = (event) => {
+        if (signal?.aborted) return;
+        if (event?.type === 'scroll' && event.target instanceof Node && ignoreScrollWithin?.contains(event.target)) return;
+        if (!defer) return position();
+        if (frame == null) frame = requestAnimationFrame(() => {
+            frame = null;
+            if (!signal?.aborted) position();
+        });
+    };
     position();
-    window.addEventListener('resize', position, { signal });
-    window.visualViewport?.addEventListener('resize', position, { signal });
-    window.visualViewport?.addEventListener('scroll', position, { signal });
-    window.addEventListener('scroll', position, { capture: true, signal });
+    if (signal?.aborted) return;
+    window.addEventListener('resize', update, { signal });
+    window.visualViewport?.addEventListener('resize', update, { signal });
+    window.visualViewport?.addEventListener('scroll', update, { signal });
+    window.addEventListener('scroll', update, { capture: true, signal });
+    // The source can be hidden or removed without a viewport event.
+    const observer = anchor && typeof MutationObserver === 'function' ? new MutationObserver(() => {
+        if (!anchor.isConnected || !anchor.getClientRects().length || anchor.closest('[inert]')) update();
+    }) : null;
+    if (observer) {
+        for (let node = anchor; node && node !== document.body; node = node.parentElement) {
+            observer.observe(node, { attributes: true, attributeFilter: ['class', 'hidden', 'inert'], childList: true });
+        }
+    }
+    signal?.addEventListener('abort', () => {
+        if (frame != null) cancelAnimationFrame(frame);
+        observer?.disconnect();
+    }, { once: true });
+}
+
+// A surface can move from an anchored popover back to normal document flow.
+export function clearAnchoredElementPosition(element) {
+    if (element.style.getPropertyValue('--anchored-available-height')) element.style.removeProperty('height');
+    for (const name of ['position', 'top', 'right', 'bottom', 'left', 'max-width', 'max-height', '--anchored-available-height']) {
+        element.style.removeProperty(name);
+    }
 }

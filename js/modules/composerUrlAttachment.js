@@ -237,7 +237,7 @@ export function setupComposerUrlAttachments(editor, openAttachSettings, { legacy
         if (event.inputType === 'deleteContentBackward') removeAtCaret(event);
     }, true);
     function showMenu(block) {
-        openAttachSettings(block, { onRemove: () => removeCard(cardAtBlock(block), true) });
+        openAttachSettings(block, { onRemove: () => removeCard(cardAtBlock(block)) });
     }
     editor.addEventListener('contextmenu', event => {
         const block = event.target.closest?.('.markdown-url-attachment');

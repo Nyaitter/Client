@@ -1,3 +1,4 @@
+import { openNewPostComposer, createDraftFixture } from './support/client-harness.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
@@ -31,6 +32,7 @@ async function openClient(t, hash, width = 390, engine = 'chromium') {
     page.setDefaultTimeout(8_000);
     const errors = [];
     const requests = [];
+    const draftFixture=createDraftFixture();
     const folders = [{ id: readingFolderId, name: 'Reading' }];
     const filed = new Map([[2, readingFolderId]]);
     const lists = [{ id: 'news', name: 'News', owner_id: viewer.id, is_private: true }];
@@ -61,6 +63,7 @@ async function openClient(t, hash, width = 390, engine = 'chromium') {
         const method = request.method();
         const data = request.postDataJSON();
         requests.push({ api, method, data, query: Object.fromEntries(url.searchParams) });
+        if(await draftFixture.handle({api,url,route}))return;
         let json = {};
         if (api === '/status') json = { client_limits: {}, client_config: {} };
         if (api === '/auth/me') json = { user: viewer };
@@ -138,7 +141,7 @@ async function openClient(t, hash, width = 390, engine = 'chromium') {
         return route.fulfill({ json });
     });
     await page.goto(origin + '/' + hash);
-    return { page, requests, errors, periods };
+    return { page, requests, errors, periods, draftFixture };
 }
 
 async function answerDialog(page, text) {
@@ -197,6 +200,7 @@ for (const width of [390, 1440]) {
         await post.waitFor();
 
         const tapAbove = async button => {
+            await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
             const bounds = await button.boundingBox();
             const point = { x: bounds.x + bounds.width / 2, y: bounds.y - 6 };
             assert.ok(await button.evaluate((node, { x, y }) => node.contains(document.elementFromPoint(x, y)), point));
@@ -386,6 +390,7 @@ test('More contains Lists and Analytics with distinct icons, and Lists supports 
     await page.waitForURL('**/#lists/added/manage');
     await checkBackHeader();
     const nameInput = screen.locator('.lists-name-editor input');
+    await nameInput.waitFor();
     assert.equal(await screen.locator('.post').count(), 0);
     assert.equal(await nameInput.inputValue(), 'Weekend');
     const privacy = screen.getByRole('switch', { name: 'Private' });
@@ -499,49 +504,149 @@ test('Analytics renders daily metrics and ignores an older period response', { s
     assert.deepEqual(errors, []);
 });
 
-for (const [width, engine] of [[360, 'chromium'], [390, 'webkit']]) {
-    test(`Composer actions fit at ${width}px in ${engine}`, {
+for (const [width, engine] of [[280, 'chromium'], [320, 'chromium'], [390, 'chromium'], [540, 'chromium'], [280, 'webkit'], [390, 'webkit'], [540, 'webkit']]) {
+    test(`Full composer has a scrollable header options row, separate writing tools and unframed close control at ${width}px in ${engine}`, {
         skip: !deps || (engine === 'webkit' && !process.env.NYAITTER_WEBKIT_PATH),
     }, async t => {
         const { page, errors } = await openClient(t, '#', width, engine);
-        const composer = page.locator('#main-screen .post-form-container');
-        const visible = async () => composer.locator('.post-composer-actions').evaluate(actions => {
-            const row = actions.getBoundingClientRect();
-            return [...actions.querySelectorAll('.post-form-tools-row > button, .post-form-submit-row > button')].every(button => {
-                if (!button.getClientRects().length) return true;
-                const rect = button.getBoundingClientRect();
-                return rect.left >= row.left - 1 && rect.right <= row.right + 1 && rect.right <= innerWidth;
-            });
+        assert.equal(await page.locator('#main-screen .post-form').count(), 0);
+        const composer = await openNewPostComposer(page);
+        const row = composer.locator('.post-composer-header > .post-composer-options');
+        await row.waitFor();
+        await composer.locator('.markdown-preview-button').waitFor();
+        assert.equal(await composer.locator('.post-options-button').isVisible(), false);
+        const toolbar = await row.evaluate(el => {
+            const r = el.getBoundingClientRect();
+            const buttons = [...el.querySelectorAll('button')].filter(b => b.getClientRects().length);
+            return {client: el.clientWidth, scroll:el.scrollWidth, x:r.left, right:r.right,
+                wrap:getComputedStyle(el).flexWrap, overflow:getComputedStyle(el).overflowX,
+                buttons:buttons.map(b => {
+                    const rect=b.getBoundingClientRect();return {label:b.getAttribute('aria-label'),top:rect.top,height:rect.height,width:rect.width,right:rect.right,option:['announcement','lock','mask','reply-control','schedule','group'].find(role=>b.classList.contains('post-'+role+'-button'))};
+                })};
         });
-        const attach = composer.locator('.attachment-button');
-        await attach.waitFor();
+        assert.equal(toolbar.wrap, 'nowrap');
+        assert.equal(toolbar.overflow, 'auto');
+        assert.ok(toolbar.x >= 0 && toolbar.right <= width+1, JSON.stringify(toolbar));
+        assert.deepEqual(toolbar.buttons.map(b=>b.option).filter(role=>role!=='announcement'), ['group','lock','reply-control','mask','schedule'], JSON.stringify(toolbar));
+        assert.equal(new Set(toolbar.buttons.map(b=>Math.round(b.top))).size, 1);
+        assert.ok(toolbar.buttons.every(b => b.label && b.width >=40 && b.height >=40));
+        if(width === 280) assert.ok(toolbar.scroll>toolbar.client, JSON.stringify(toolbar));
+        else assert.ok(toolbar.buttons.at(-1).right <= toolbar.right+1 || toolbar.scroll>toolbar.client, JSON.stringify(toolbar));
+        const headerLayout=await composer.locator('.post-composer-header').evaluate(header=>{
+            const close=header.querySelector('.modal-close-btn').getBoundingClientRect();
+            const submit=header.closest('.post-form').querySelector('.post-composer-actions > .post-form-submit-row #post-submit-button').getBoundingClientRect();
+            const options=header.querySelector('.post-composer-options').getBoundingClientRect();
+            const bottom=header.closest('.post-form').querySelector('.post-form-tools-row');
+            const writing=[...bottom.querySelectorAll('button')].filter(b=>b.getClientRects().length);
+            return {close:close.toJSON(),submit:submit.toJSON(),options:options.toJSON(),bottom:bottom.getBoundingClientRect().toJSON(),writing:writing.map(b=>['attachment-button','emoji-pic-button','markdown-preview-button','nyaitter-ime-button','markdown-decoration-button'].find(role=>b.classList.contains(role))),bottomWrap:getComputedStyle(bottom).flexWrap,bottomOverflow:getComputedStyle(bottom).overflowX,buttons:header.querySelectorAll('#post-submit-button,.modal-close-btn').length};
+        });
+        assert.ok(headerLayout.close.right <= headerLayout.options.left+1
+            && headerLayout.options.right <= width+1, JSON.stringify(headerLayout));
+        assert.ok(headerLayout.options.top < 60 && headerLayout.bottom.top > 740, JSON.stringify(headerLayout));
+        assert.ok(headerLayout.bottom.right <= headerLayout.submit.left-3 && headerLayout.submit.right+4 <= width, JSON.stringify(headerLayout));
+        assert.ok(headerLayout.submit.top >= headerLayout.bottom.top && headerLayout.submit.bottom <= headerLayout.bottom.bottom, JSON.stringify(headerLayout));
+        assert.equal(await composer.locator('#post-submit-button').count(),1);
+        assert.deepEqual(headerLayout.writing,['attachment-button','emoji-pic-button','markdown-preview-button','nyaitter-ime-button','markdown-decoration-button']);
+        assert.equal(headerLayout.bottomWrap,'nowrap');
+        assert.equal(headerLayout.bottomOverflow,'auto');
+        const lowerTools=composer.locator('.post-form-tools-row button:visible');
+        for(let i=0;i<await lowerTools.count();i++) {
+            const tool=lowerTools.nth(i);
+            await tool.scrollIntoViewIfNeeded();
+            await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+            const geometry=await tool.evaluate(b=>{
+                const r=b.closest('.post-form-tools-row').getBoundingClientRect(), box=b.getBoundingClientRect();
+                const hit=document.elementFromPoint(box.left+box.width/2,box.top+box.height/2);
+                return {role:b.className,inside:box.left>=r.left-1&&box.right<=r.right+1,hit:b.contains(hit)};
+            });
+            assert.ok(geometry.inside&&geometry.hit,JSON.stringify(geometry));
+        }
+        await composer.locator('.post-form-tools-row').evaluate(row=>{row.scrollLeft=0;});
+        if(process.env.NYAITTER_CAPTURE_EDITOR && width===390&&engine==='chromium') await page.screenshot({path:process.env.NYAITTER_CAPTURE_EDITOR});
+        assert.equal(headerLayout.buttons,1);
+        assert.equal(await composer.locator('.post-composer-options').count(),1);
+        assert.deepEqual(await composer.locator('.post-edit-tools .post-tool-subgroup').evaluateAll(nodes=>nodes.map(n=>n.className.split(' ').at(-1))),['post-insert-tools','post-editor-mode-tools']);
+        assert.deepEqual(await row.locator('.post-tool-subgroup').evaluateAll(nodes=>nodes.map(n=>n.className.split(' ').at(-1))),['post-audience-tools','post-attribute-tools','post-timing-tools']);
+        const close = composer.locator('.modal-close-btn');
+        const closeStyle=await close.evaluate(b=>{const s=getComputedStyle(b), r=b.getBoundingClientRect();return {border:s.borderTopWidth,bg:s.backgroundColor,shadow:s.boxShadow,width:r.width,height:r.height,label:b.getAttribute('aria-label')};});
+        assert.equal(closeStyle.border,'0px');
+        assert.match(closeStyle.bg,/rgba\(0, 0, 0, 0\)|transparent/);
+        assert.equal(closeStyle.shadow,'none');
+        assert.ok(closeStyle.width>=44 && closeStyle.height>=44 && closeStyle.label);
+        const attachment=composer.locator('.attachment-button');
+        const attachmentMenu=composer.locator('.post-attachment-expansion');
+        await attachment.click();
+        await attachmentMenu.waitFor();
+        await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+        const placement=await attachmentMenu.evaluate(menu=>{
+            const a=menu.closest('.post-form').querySelector('.attachment-button').getBoundingClientRect();
+            const r=menu.getBoundingClientRect(), poll=menu.querySelector('button');
+            return {above:Math.abs(r.bottom-a.top)<=1.5,within:r.top>=0&&r.bottom<=innerHeight,aligned:Math.abs(r.left-a.left)<=1&&Math.abs(r.width-a.width)<=1&&Math.abs(r.height-a.height)<=1,onlyPoll:menu.querySelectorAll('button').length===1&&poll.classList.contains('post-poll-button')&&poll.textContent.trim()==='',direction:menu.dataset.expandDirection,anchor:a.toJSON(),reveal:r.toJSON()};
+        });
+        assert.ok(placement.above&&placement.within&&placement.aligned&&placement.onlyPoll&&placement.direction==='up',JSON.stringify(placement));
+        assert.equal(await composer.locator('.post-form-tools-row .post-poll-button').count(),0);
+        assert.equal(await composer.locator('.attachment-button').count(),1);
+        if(process.env.NYAITTER_CAPTURE_ATTACHMENT && width===390&&engine==='chromium') {
+            await page.waitForTimeout(220);
+            await page.screenshot({path:process.env.NYAITTER_CAPTURE_ATTACHMENT});
+        }
         const chosen = page.waitForEvent('filechooser');
-        await attach.click();
+        await attachment.click();
         await chosen;
-        assert.ok(await visible());
-        const options = composer.locator('.post-options-button');
-        await options.click();
-        await composer.locator('.post-poll-button').waitFor();
-        assert.ok(await visible());
-        await options.click();
-        await composer.locator('.post-poll-button').waitFor({ state: 'hidden' });
-        assert.ok(await composer.locator('#post-submit-button').isVisible());
-
-        await page.locator('#page-header > #account-button').evaluate(button => button.click());
-        await page.locator('.mobile-sidebar-panel .nav-item-post').click();
-        const modal = page.locator('#post-modal');
-        await modal.locator('#post-content').fill('A draft');
-        await modal.locator('.post-options-button').click();
-        await modal.locator('.post-poll-button').waitFor();
-        const bounds = await modal.locator('.post-composer-actions').evaluate(actions => ({
-            width: actions.clientWidth,
-            scroll: actions.scrollWidth,
-            tools: [...actions.querySelector('.post-form-tools-row').children]
-                .map(button => Math.round(button.getBoundingClientRect().top)),
+        await attachment.click();
+        await attachmentMenu.locator('.post-poll-button').click();
+        await page.locator('#create-poll-modal:not(.hidden)').waitFor();
+        await page.locator('#poll-modal-close-btn').click();
+        await page.locator('#create-poll-modal').waitFor({state:'hidden'});
+        // Keep a mobile viewport but provide space under the trigger. This
+        // verifies placement is based on geometry, not a mobile/desktop switch.
+        if(width===390) {
+            const actions=composer.locator('.post-form-actions');
+            const original=await actions.getAttribute('style');
+            await actions.evaluate(el=>Object.assign(el.style,{position:'absolute',top:'130px',bottom:'auto',left:'0px',marginInlineStart:'0',width:'100%'}));
+            await attachment.click(); await attachmentMenu.waitFor();
+            await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+            const mobileBelow=await attachmentMenu.evaluate(el=>{
+                const a=el.closest('.post-form').querySelector('.attachment-button').getBoundingClientRect();
+                const r=el.getBoundingClientRect();
+                return {available:innerHeight-a.bottom>=r.height+14,below:Math.abs(r.top-a.bottom)<=1.5,anchor:a.toJSON(),reveal:r.toJSON(),direction:el.dataset.expandDirection};
+            });
+            assert.ok(mobileBelow.available&&mobileBelow.below,JSON.stringify(mobileBelow));
+            await page.keyboard.press('Escape');
+            await attachmentMenu.waitFor({state:'hidden'});
+            await actions.evaluate((el,old)=>old===null?el.removeAttribute('style'):el.setAttribute('style',old),original);
+        }
+        if(engine==='chromium' && toolbar.scroll>toolbar.client) {
+            const box=await row.boundingBox();
+            const cdp=await page.context().newCDPSession(page);
+            const y=box.y+box.height/2,x=box.x+box.width*.75;
+            await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
+            for(let i=1;i<=5;i++){
+                await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x-i*22,y}]});
+                await page.waitForTimeout(20);
+            }
+            await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+            await cdp.detach();
+            await page.waitForFunction(expected=>document.querySelector('#post-modal .post-composer-header > .post-composer-options').scrollLeft>=expected,
+                Math.min(20, Math.max(1,(toolbar.scroll-toolbar.client)/2)));
+        }
+        // Horizontally reveal the final tool itself, not another overflow menu.
+        const finalTool=composer.locator('.post-schedule-button');
+        await finalTool.focus();
+        await row.evaluate(el=>{el.scrollLeft=el.scrollWidth;});
+        await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+        assert.ok(await finalTool.evaluate(b=>{
+            const r=b.getBoundingClientRect(), row=b.closest('.post-composer-options').getBoundingClientRect();
+            const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+            return r.right<=row.right+1 && r.left>=row.left-1 && b.contains(hit);
         }));
-        assert.ok(bounds.scroll <= bounds.width + 1, JSON.stringify(bounds));
-        assert.equal(new Set(bounds.tools).size, 1, 'essential tools fit on one row');
-        assert.ok(await modal.locator('#post-submit-button').isVisible());
+        await finalTool.click();
+        await composer.locator('.post-schedule-menu').waitFor();
+        await page.keyboard.press('Escape');
+        await composer.locator('.post-schedule-menu').waitFor({state:'hidden'});
+        assert.ok(await composer.isVisible());
+        await close.click();
+        await composer.waitFor({state:'hidden'});
         assert.deepEqual(errors, []);
     });
 }
@@ -549,10 +654,11 @@ for (const [width, engine] of [[360, 'chromium'], [390, 'webkit']]) {
 
 for (const width of [390, 1440]) {
     test(`Composer overlays preserve layout and keyboard access at ${width}px`, { skip: !deps }, async t => {
-        const { page, errors } = await openClient(t, '#', width);
+        const { page, errors, draftFixture } = await openClient(t, '#', width);
         const home = page.locator('#main-screen');
-        const composer = home.locator('.post-form-container');
-        const options = composer.locator('.post-options-button');
+        assert.equal(await home.locator('.post-form').count(), 0);
+        await home.locator('.post').first().waitFor();
+        const composer = await openNewPostComposer(page);
         const panel = composer.locator('.post-composer-options');
         const schedule = composer.locator('.post-schedule-menu');
         const submit = composer.locator('#post-submit-button');
@@ -560,7 +666,7 @@ for (const width of [390, 1440]) {
         const draft = composer.locator('.post-drafts-menu-item');
         const firstPost = home.locator('.post').first();
         await firstPost.waitFor();
-        await options.waitFor();
+        await panel.waitFor();
 
         const layout = async () => ({
             composer: await composer.boundingBox(),
@@ -573,8 +679,8 @@ for (const width of [390, 1440]) {
             assert.ok(box.y >= 0 && box.y + box.height <= page.viewportSize().height, JSON.stringify(box));
             return box;
         };
-        const offsets = await options.locator('..').evaluate(row =>
-            [...row.querySelectorAll('button')].map(button => {
+        const offsets = await composer.locator('.post-form-tools-row').evaluate(row =>
+            [...row.querySelectorAll('button')].filter(button=>button.getClientRects().length && button.querySelector('svg')).map(button => {
                 const hit = button.getBoundingClientRect();
                 const svg = button.querySelector('svg');
                 const icon = svg.getBoundingClientRect();
@@ -582,15 +688,21 @@ for (const width of [390, 1440]) {
                     icon.y + icon.height / 2 - hit.y - hit.height / 2];
             }));
         assert.ok(offsets.every(offset => offset.every(value => Math.abs(value) <= 0.5)), JSON.stringify(offsets));
-        assert.deepEqual(await options.locator('svg').evaluate(svg => {
-            const art = svg.getBBox();
-            const view = svg.viewBox.baseVal;
-            return [art.x + art.width / 2 - view.x - view.width / 2,
-                art.y + art.height / 2 - view.y - view.height / 2];
-        }).then(offset => offset.map(value => Math.abs(value) < 0.001)), [true, true]);
-
         const closed = await layout();
-        await options.click();
+        if(width===1440) {
+            const attach=composer.locator('.attachment-button');
+            const menu=composer.locator('.post-attachment-expansion');
+            await attach.click(); await menu.waitFor();
+            const geometry=await menu.evaluate(el=>{
+                const b=el.closest('.post-form').querySelector('.attachment-button').getBoundingClientRect();
+                const r=el.getBoundingClientRect();
+                return {below:Math.abs(r.top-b.bottom)<=1.5,available:innerHeight-b.bottom>=r.height+14};
+            });
+            assert.ok(geometry.available&&geometry.below,JSON.stringify(geometry));
+            await page.keyboard.press('Escape');
+            await menu.waitFor({state:'hidden'});
+            assert.ok(await attach.evaluate(el=>el===document.activeElement));
+        }
         await panel.waitFor();
         await assertInViewport(panel);
         assert.deepEqual(await layout(), closed);
@@ -598,8 +710,8 @@ for (const width of [390, 1440]) {
         await scheduleButton.click();
         await schedule.waitFor();
         await page.waitForFunction(() => {
-            const menu = document.querySelector('#main-screen .post-schedule-menu');
-            const toolbar = document.querySelector('#main-screen .post-composer-options');
+            const menu = document.querySelector('#post-modal .post-schedule-menu');
+            const toolbar = document.querySelector('#post-modal .post-schedule-button');
             if (!menu || !toolbar || menu.classList.contains('hidden')) return false;
             const scheduleBox = menu.getBoundingClientRect();
             const panelBox = toolbar.getBoundingClientRect();
@@ -609,22 +721,21 @@ for (const width of [390, 1440]) {
             );
         });
         const scheduleBox = await assertInViewport(schedule);
-        const panelBox = await panel.boundingBox();
+        const panelBox = await scheduleButton.boundingBox();
         assert.ok(scheduleBox.y >= panelBox.y + panelBox.height + 4
             || scheduleBox.y + scheduleBox.height <= panelBox.y - 4);
         assert.deepEqual(await layout(), closed);
         await schedule.locator('.post-schedule-close').click();
         await schedule.waitFor({ state: 'hidden' });
         assert.ok(await scheduleButton.evaluate(button => button === document.activeElement));
-        await page.keyboard.press('Escape');
-        await panel.waitFor({ state: 'hidden' });
-        assert.ok(await options.evaluate(button => button === document.activeElement));
+        assert.ok(await panel.isVisible());
+        assert.equal(await composer.locator('.post-options-button').count(),0);
 
         const editorText = () => editor.evaluate(el => (el.value ?? el.textContent ?? '').trim());
         await editor.fill('Draft to restore');
         await submit.press('Shift+F10');
         await page.waitForFunction(() => {
-            const el = document.querySelector('#main-screen #post-content');
+            const el = document.querySelector('#post-modal #post-content');
             return !(el?.value ?? el?.textContent ?? '').trim();
         });
         const beforeDraft = await layout();
@@ -636,22 +747,19 @@ for (const width of [390, 1440]) {
         await page.keyboard.press('Escape');
         await draft.waitFor({ state: 'hidden' });
         assert.ok(await submit.evaluate(button => button === document.activeElement));
-        await page.evaluate(() => {
-            const key = 'nyaitter-composer-drafts:17';
-            const drafts = JSON.parse(localStorage.getItem(key));
-            drafts.unshift(
-                { id: 'first', content: '\n[attach=abc /]\n  Preview  \nHidden line' },
-                { id: 'second', content: '[attach=def /]', files: [{ name: 'image.png' }] },
-            );
-            localStorage.setItem(key, JSON.stringify(drafts));
-        });
+        // Simulate another device saving drafts; reopening the list must
+        // refresh the same private cloud record and preserve its summaries.
+        draftFixture.prependManual(17,[
+            { id:'first',content:'\n[attach=abc /]\n  Preview  \nHidden line',files:[],polls:[],savedAt:Date.now()},
+            { id:'second',content:'[attach=def /]',files:[{id:'def',key:'attachments/17/image.png',name:'image.png',type:'image/png'}],polls:[],savedAt:Date.now()},
+        ]);
         await submit.press('Shift+F10');
         const summaries = draft.locator('.post-drafts-menu-summary');
-        await summaries.first().waitFor();
+        await page.waitForFunction(()=>document.querySelectorAll('#post-modal .post-drafts-menu-summary').length===3);
         assert.deepEqual(await summaries.allTextContents(), ['Preview', 'image.png', 'Draft to restore']);
         await summaries.last().click();
         await page.waitForFunction(() => {
-            const el = document.querySelector('#main-screen #post-content');
+            const el = document.querySelector('#post-modal #post-content');
             return (el?.value ?? el?.textContent ?? '').includes('Draft to restore');
         });
         assert.equal(await editorText(), 'Draft to restore');
@@ -705,3 +813,108 @@ for (const width of [390, 1440]) {
         assert.deepEqual(errors, []);
     });
 }
+
+for (const engine of ['chromium', 'webkit']) {
+    test('Mobile full composer preserves visible keyboard area and recovered drafts in ' + engine, {
+        skip: !deps || (engine === 'webkit' && !process.env.NYAITTER_WEBKIT_PATH),
+    }, async t => {
+        const { page, errors } = await openClient(t, '#', 390, engine);
+        await page.locator('#timeline .post').first().waitFor();
+        await page.evaluate(() => {
+            localStorage.setItem('nyaitter-composer-draft:17', JSON.stringify({ content: 'Previous timeline draft', files: [], polls: [] }));
+        });
+        const modal = await openNewPostComposer(page);
+        const submit = modal.locator('#post-submit-button');
+        await modal.locator('#post-submit-button[aria-keyshortcuts]').waitFor();
+        await modal.locator('.markdown-preview-button').waitFor();
+        await page.waitForFunction(()=>!document.querySelector('#post-modal #post-submit-button')?.disabled);
+        // Existing provisional drafts restore automatically without
+        // opening the explicit saved-draft selector.
+        await page.waitForFunction(() => (document.querySelector('#post-modal #post-content')?.value ?? document.querySelector('#post-modal #post-content')?.textContent ?? '').includes('Previous timeline draft'));
+        await page.waitForFunction(() => localStorage.getItem('nyaitter-composer-draft:17')===null);
+        await page.evaluate(() => {
+            Object.defineProperty(visualViewport, 'height', { configurable: true, value: 470 });
+            Object.defineProperty(visualViewport, 'offsetTop', { configurable: true, value: 0 });
+            visualViewport.dispatchEvent(new Event('resize'));
+        });
+        await page.waitForFunction(() => Math.abs(document.querySelector('#post-modal').getBoundingClientRect().height - 470) < 1);
+        const form = await modal.locator('.post-form').boundingBox();
+        const tools = await modal.locator('.post-form-tools-row').boundingBox();
+        const post = await submit.boundingBox();
+        assert.ok(form.height <= 471 && tools.y + tools.height <= 470 && tools.y >= 380 && post.y >= tools.y && post.y+post.height <= tools.y+tools.height,
+            JSON.stringify({ form, tools, post }));
+        assert.equal(await modal.locator('.post-options-button').isVisible(),false);
+        const panel = modal.locator('.post-composer-header > .post-composer-options');
+        await panel.waitFor();
+        const panelBox = await panel.boundingBox();
+        assert.ok(panelBox.y >= 0 && panelBox.y + panelBox.height <= 65, JSON.stringify(panelBox));
+        // All composer options use the actual visual viewport, including
+        // when the keyboard pans the visible page independently of layout.
+        const openAndCheck = async (buttonSelector, menuSelector) => {
+            const trigger=modal.locator(buttonSelector), menu=modal.locator(menuSelector);
+            await trigger.click(); await menu.waitFor();
+            const verify = () => menu.evaluate((el, selector)=>{
+                const a=el.closest('.post-form').querySelector(selector).getBoundingClientRect();
+                const r=el.getBoundingClientRect(),v=visualViewport;
+                return {ok:r.top>=v.offsetTop-1 && r.bottom<=v.offsetTop+v.height+1
+                    && (r.bottom<=a.top+1 || r.top>=a.bottom-1),menu:r.toJSON(),anchor:a.toJSON(),height:v.height,offset:v.offsetTop};
+            },buttonSelector);
+            await page.waitForFunction(async ({menuSelector,buttonSelector})=>{
+                const el=document.querySelector('#post-modal '+menuSelector),a=document.querySelector('#post-modal '+buttonSelector);
+                if(!el||!a||el.classList.contains('hidden'))return false;
+                const r=el.getBoundingClientRect(),b=a.getBoundingClientRect(),v=visualViewport;
+                return r.top>=v.offsetTop-1&&r.bottom<=v.offsetTop+v.height+1&&(r.bottom<=b.top+1||r.top>=b.bottom-1);
+            },{menuSelector,buttonSelector});
+            for (let frame=0;frame<3;frame++) {
+                await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(resolve)));
+                const geometry=await verify();
+                assert.equal(geometry.ok,true,menuSelector+' '+JSON.stringify(geometry));
+            }
+            await page.keyboard.press('Escape');
+            await menu.waitFor({state:'hidden'});
+        };
+        for(const [trigger,menu] of [['.post-mask-button','.post-mask-menu'],['.post-reply-control-button','.post-reply-control-menu'],['.post-group-button','.post-group-menu'],['.post-schedule-button','.post-schedule-menu'],['.post-account-selector','.post-account-menu']]){
+            await openAndCheck(trigger,menu);
+        }
+        assert.deepEqual(errors, []);
+    });
+}
+
+test('Full composer retains one set of controls when resizing across mobile breakpoint', {skip:!deps},async t=>{
+    const {page,errors}=await openClient(t,'#',390);
+    await page.locator('#timeline .post').first().waitFor();
+    const modal=await openNewPostComposer(page);
+    const panel=modal.locator('.post-composer-options');
+    const group=modal.locator('.post-group-button');
+    const editor=modal.locator('#post-content');
+    await modal.locator('.post-composer-header > .post-composer-options').waitFor();
+    await editor.fill('A retained draft');
+    const submit = modal.locator('#post-submit-button');
+    await submit.evaluate(e=>{window._retainedSubmit=e;});
+    await submit.focus();
+    await group.evaluate(e=>{window._retainedTool=e;});
+    const writingTool=modal.locator('.markdown-preview-button');
+    await writingTool.waitFor();
+    await writingTool.evaluate(e=>{window._retainedWritingTool=e;});
+    assert.equal(await writingTool.evaluate(e=>e.parentElement.classList.contains('post-editor-mode-tools')),true);
+    await page.setViewportSize({width:800,height:844});
+    await modal.locator('.post-form-tools-row > .post-composer-options').waitFor();
+    await group.waitFor();
+    assert.equal(await submit.evaluate(e=>e===window._retainedSubmit && document.activeElement===e),true);
+    assert.equal(await writingTool.evaluate(e=>e===window._retainedWritingTool && e.parentElement.classList.contains('post-editor-mode-tools')),true);
+    await group.click();
+    await modal.locator('.post-group-menu').waitFor();
+    await page.setViewportSize({width:390,height:844});
+    await modal.locator('.post-composer-header > .post-composer-options').waitFor();
+    await modal.locator('.post-group-menu').waitFor({state:'hidden'});
+    assert.equal(await modal.locator('.post-composer-options').evaluate(el=>getComputedStyle(el).position),'static');
+    assert.equal(await modal.locator('.post-composer-options').evaluate(el=>el.style.position),'');
+    assert.equal(await group.count(),1);
+    assert.equal(await modal.locator('#post-submit-button').count(),1);
+    assert.equal(await submit.evaluate(e=>e===window._retainedSubmit),true);
+    assert.equal(await group.evaluate(e=>e===window._retainedTool),true);
+    assert.equal(await writingTool.evaluate(e=>e===window._retainedWritingTool && e.parentElement.classList.contains('post-editor-mode-tools')),true);
+    assert.equal(await modal.locator('.post-options-button').count(),0);
+    assert.match(await editor.evaluate(e=>e.value??e.textContent),/A retained draft/);
+    assert.deepEqual(errors,[]);
+});

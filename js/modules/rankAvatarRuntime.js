@@ -1,4 +1,5 @@
 import { t } from './i18n.js';
+import { isPresentationSnapshot } from '../utils/presentationSnapshot.js';
 import { getCurrentUser, getAllUsersCache } from '../state.js';
 import { getRankAppearance, RANK_TYPES } from './rankTypes.js';
 import { subscribePresence, getPresenceSnapshot } from './presence.js';
@@ -188,8 +189,9 @@ export function refreshRankAvatars() {
 }
 
 function discover(root) {
-    if (root.nodeType !== 1 || root.closest(PORTAL)) return;
+    if (root.nodeType !== 1 || root.closest(PORTAL) || isPresentationSnapshot(root)) return;
     const add = image => {
+        if (isPresentationSnapshot(image)) return;
         if (records.has(image)) {
             dirtyImages.add(image);
             return;
@@ -245,7 +247,7 @@ function start() {
     observer = new MutationObserver(mutations => {
         for (const mutation of mutations) {
             const target = mutation.target.nodeType === 1 ? mutation.target : mutation.target.parentElement;
-            if (target?.closest(PORTAL)) continue;
+            if (target?.closest(PORTAL) || isPresentationSnapshot(target)) continue;
             if (mutation.type === 'characterData') {
                 layoutDirty = true;
                 continue;
@@ -260,7 +262,7 @@ function start() {
                     layoutDirty = true;
                     continue;
                 }
-                if (node.nodeType !== 1 || node.matches(PORTAL)) continue;
+                if (node.nodeType !== 1 || node.matches(PORTAL) || isPresentationSnapshot(node)) continue;
                 discover(node);
                 // ラッパーの差し込みは表示の生成そのものなので、周囲の再配置は要らない。
                 if (!node.classList.contains('rank-avatar-wrap')) layoutDirty = true;
@@ -270,7 +272,7 @@ function start() {
                     layoutDirty = true;
                     continue;
                 }
-                if (node.nodeType !== 1 || node.matches(PORTAL)) continue;
+                if (node.nodeType !== 1 || node.matches(PORTAL) || isPresentationSnapshot(node)) continue;
                 const mark = image => {
                     if (records.has(image)) dirtyImages.add(image);
                 };

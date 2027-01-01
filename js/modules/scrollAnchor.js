@@ -5,7 +5,7 @@ const ANCHOR_POST_SELECTOR = '.post[data-post-id]:not(.post .post)';
 let activeSession = null;
 
 export function getActiveScreenRoot() {
-    return document.querySelector('.screen:not(.hidden)') || document;
+    return document.querySelector('.screen:not(.hidden):not([inert])') || document;
 }
 
 // transform の影響を受けない文書内の位置。画面の入場アニメーション中でも
@@ -46,8 +46,15 @@ export function findPostAnchorElement(id, root = null) {
 
 function detachSession(session) {
     session.observer?.disconnect();
+    if (session.resizeFrame !== null) cancelAnimationFrame(session.resizeFrame);
+    session.resizeFrame = null;
     clearTimeout(session.timeoutId);
     window.removeEventListener('scroll', session.onScroll);
+    if (session.scrollRoot) {
+        const { scrollRoot, nativeAnchor, nativeAnchorPriority } = session;
+        if (nativeAnchor) scrollRoot.style.setProperty('overflow-anchor', nativeAnchor, nativeAnchorPriority);
+        else scrollRoot.style.removeProperty('overflow-anchor');
+    }
 }
 
 function releaseSession(session, { adjusted = false } = {}) {
@@ -102,11 +109,23 @@ export function startScrollAnchorSession(anchor, anchorTop, {
     if (!(anchor instanceof Element) || !anchor.isConnected) return null;
     if (!Number.isFinite(anchorTop)) return null;
     stopScrollAnchorSession();
+    // While preserving this explicit anchor, native CSS scroll anchoring
+    // must not compete by moving scrollY independently (which is otherwise
+    // correctly interpreted as a user scroll). Restore the prior value at
+    // every release/supersession; unsupported browsers ignore it.
+    const scrollRoot = document.scrollingElement || document.documentElement;
+    const nativeAnchor = scrollRoot.style.getPropertyValue('overflow-anchor');
+    const nativeAnchorPriority = scrollRoot.style.getPropertyPriority('overflow-anchor');
+    scrollRoot.style.setProperty('overflow-anchor', 'none');
     const session = {
+        scrollRoot,
+        nativeAnchor,
+        nativeAnchorPriority,
         anchor,
         anchorTop,
         expectedScrollY: window.scrollY || 0,
         observer: null,
+        resizeFrame: null,
         timeoutId: null,
         onRelease,
         onAdjust,
@@ -123,7 +142,18 @@ export function startScrollAnchorSession(anchor, anchorTop, {
     window.addEventListener('scroll', session.onScroll, { passive: true });
     activeSession = session;
     if (typeof ResizeObserver !== 'undefined') {
-        session.observer = new ResizeObserver(() => correctSession(session));
+        // ResizeObserver runs after layout. A synchronous scroll correction
+        // can change sticky/layout dimensions during that same delivery,
+        // causing undeliverable ResizeObserver notifications in WebKit.
+        // Keep the initial correction synchronous, but coalesce later
+        // observer-driven writes in the next frame and cancel on release.
+        session.observer = new ResizeObserver(() => {
+            if (session.resizeFrame !== null || activeSession !== session) return;
+            session.resizeFrame = requestAnimationFrame(() => {
+                session.resizeFrame = null;
+                correctSession(session);
+            });
+        });
         const targets = new Set([document.documentElement, document.body]);
         for (const target of watch) {
             if (target instanceof Element) targets.add(target);

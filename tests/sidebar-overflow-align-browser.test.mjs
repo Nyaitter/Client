@@ -144,7 +144,12 @@ async function measureOverflow(page, { mobile }) {
         await page.locator('#left-nav .nav-overflow-toggle').click();
         await page.waitForSelector('#nav-overflow-panel:not(.hidden)');
     }
-    await page.waitForTimeout(200);
+    await page.waitForFunction(isMobile => {
+        const panel=document.querySelector(isMobile?'#mobile-nav-overflow-panel':'#nav-overflow-panel');
+        const drawer=isMobile?document.querySelector('#mobile-sidebar-overlay .mobile-sidebar-panel'):null;
+        const settled=el=>!el||el.getAnimations().every(a=>a.playState==='idle'||a.playState==='finished');
+        return panel&&settled(panel)&&settled(drawer)&&getComputedStyle(panel).opacity==='1';
+    },mobile,{timeout:2500});
     return page.evaluate((isMobile) => {
         const column = [...document.querySelectorAll(isMobile
             ? '.mobile-sidebar-menu > a.nav-item, .mobile-sidebar-menu .nav-overflow-toggle'

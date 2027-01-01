@@ -125,9 +125,9 @@ export function setupComposerAttach(container, editor) {
     };
     setMarkdownEditorAttachDropHandler(editor, dropInsert);
     editor.addEventListener('input', () => syncAttachTray(container, editor));
-    editor.addEventListener('nyaitter-attach-dragstart', () => {
+    editor.addEventListener('nyaitter-attach-dragstart', (event) => {
         closeAttachSettings();
-        markAttachTrayDropTarget(container);
+        if (event.detail?.id) markAttachTrayDropTarget(container);
     });
     editor.addEventListener('nyaitter-attach-dragout', (event) => {
         // 本文の外へ持ち出したアタッチメントは、トレイの上で離したら本文から外す。
@@ -425,6 +425,19 @@ export async function ensureFileAttachKey(file, asUserId) {
     const accountId = Number(asUserId);
     const normalizedId = Number.isInteger(accountId) && accountId > 0 ? accountId : null;
     if (file._attachKey && file._attachUserId === normalizedId) return file._attachKey;
+    // A selected image may still be compressed. The pending draft and submit
+    // both wait for the same prepared File and share its upload promise.
+    if (file._draftPreparation) {
+        const prepared=await file._draftPreparation;
+        if(prepared!==file){
+            const key=await ensureFileAttachKey(prepared,asUserId);
+            file._attachKey=key;
+            file._attachUserId=normalizedId;
+            file._attachWidth=prepared._attachWidth;
+            file._attachHeight=prepared._attachHeight;
+            return key;
+        }
+    }
     // 進行中のアップロードは共有し、同じファイルを多重に上げない。
     if (file._attachPromise && file._attachPromiseUserId === normalizedId) return file._attachPromise;
     if (file._attachKey) {
@@ -528,30 +541,37 @@ export async function handleFileSelection(event, container) {
     previewContainer.innerHTML = '<div class="spinner" style="margin: 1rem;"></div>';
 
     const files = Array.from(event.target.files);
-    const compressedFiles = [];
-    let compressImage = null;
-    try {
-        ({ compressImage } = await import('../utils/imageFile.js'));
-    } catch (_) {}
-
-    for (const file of files) {
-        try {
-            const compressed = compressImage ? await compressImage(file) : file;
-            compressedFiles.push(compressed);
-        } catch (error) {
-            console.error('ファイル処理エラー:', error);
-            compressedFiles.push(file);
+    if(!files.length){renderSelectedFilePreviews(container);return;}
+    // Reserve selected files and IDs immediately. A close during compression
+    // keeps the file snapshot in the shared draft model, not parked DOM.
+    setComposerFiles(container,[...getComposerFiles(container),...files]);
+    const compressor=import('../utils/imageFile.js').then(module=>module.compressImage).catch(()=>null);
+    for(const file of files){
+        if(!file._attachId)file._attachId=generateComposerAttachmentId(container);
+        file._draftPreparation=compressor.then(async compress=>{
+            let prepared=file;
+            try{if(compress)prepared=await compress(file);}catch(error){console.error('ファイル処理エラー:',error);}
+            if(prepared!==file){
+                prepared._attachId=file._attachId;
+                prepared._nyaitterMask=Boolean(file._nyaitterMask);
+                prepared._draftPendingIds=file._draftPendingIds;
+            }
+            return prepared;
+        });
+    }
+    scheduleComposerDraftSave(container);
+    const compressedFiles=await Promise.all(files.map(file=>file._draftPreparation));
+    if(!form.isConnected||form.closest('[inert]')||container.querySelector('.post-form')!==form)return;
+    const replacement=new Map(files.map((file,index)=>[file,compressedFiles[index]]));
+    setComposerFiles(container,getComposerFiles(container).map(file=>{
+        const prepared=replacement.get(file)||file;
+        if(prepared!==file){
+            prepared._nyaitterMask=Boolean(file._nyaitterMask);
+            prepared._draftPendingIds=file._draftPendingIds;
+            revokeFilePreviewUrl(file);
         }
-    }
-
-    if (!form.isConnected || form.closest('[inert]')) return;
-    setComposerFiles(container, [...getComposerFiles(container), ...compressedFiles]);
-
-    // アタッチメントIDは追加した時点で採番する。アップロードは送信時に行う。
-    for (const file of getComposerFiles(container)) {
-        if (!file._attachId) file._attachId = generateComposerAttachmentId(container);
-    }
-
+        return prepared;
+    }));
     const fileInput = container.querySelector('#file-input');
     if (fileInput && typeof DataTransfer !== 'undefined') {
         const selectedFileList = new DataTransfer();
@@ -672,33 +692,37 @@ export function renderSelectedFilePreviews(container) {
         if (file._attachId) previewItem.dataset.attachId = file._attachId;
         if (file._nyaitterMask) previewItem.classList.add('is-masked');
         previewItem.draggable = true;
+        // Reserve the item's only slot now, in file order. Reads may finish
+        // out of order or after another render has replaced this item.
+        previewContainer.appendChild(previewItem);
 
         if (file.type.startsWith('image/')) {
+            if (typeof file._previewDataUrl === 'string' && file._previewDataUrl.startsWith('data:image/')) {
+                previewItem.innerHTML = `<img src="${file._previewDataUrl}" alt="${escapeHTML(file.name)}">`;
+                syncTray();
+                return;
+            }
             const reader = new FileReader();
             reader.onload = (e) => {
-                if (!getComposerFiles(container).includes(file)) return;
+                if (previewItem.parentElement !== previewContainer || !getComposerFiles(container).includes(file)) return;
                 file._previewDataUrl = e.target.result;
                 previewItem.innerHTML = `<img src="${e.target.result}" alt="${escapeHTML(file.name)}">`;
-                previewContainer.appendChild(previewItem);
                 syncTray();
             };
             reader.readAsDataURL(file);
         } else if (file.type.startsWith('video/')) {
             const reader = new FileReader();
             reader.onload = (e) => {
-                if (!getComposerFiles(container).includes(file)) return;
+                if (previewItem.parentElement !== previewContainer || !getComposerFiles(container).includes(file)) return;
                 previewItem.innerHTML = `<video src="${e.target.result}" preload="metadata"></video>`;
-                previewContainer.appendChild(previewItem);
                 syncTray();
             };
             reader.readAsDataURL(file);
         } else if (file.type.startsWith('audio/')) {
             previewItem.innerHTML = `<span>${getEmoji('🎵')} ${getEmoji(escapeHTML(file.name))}</span>`;
-            previewContainer.appendChild(previewItem);
             syncTray();
         } else {
             previewItem.innerHTML = `<span>${getEmoji('📄')} ${getEmoji(escapeHTML(file.name))}</span>`;
-            previewContainer.appendChild(previewItem);
             syncTray();
         }
     });
@@ -708,5 +732,4 @@ export function renderSelectedFilePreviews(container) {
 
     renderPollAttachmentPreviews(container);
     syncTray();
-    scheduleComposerDraftSave(container);
 }

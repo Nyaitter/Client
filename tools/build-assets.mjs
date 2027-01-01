@@ -9,6 +9,7 @@ import { retainedBuilds, retainedGitBuilds, shellAssetPriority } from './buildRe
 process.chdir(fileURLToPath(new URL('../', import.meta.url)));
 const index = readFileSync('index.html', 'utf8');
 const prioritizePreviousAsset = shellAssetPriority(index);
+const versionEntryHash = createHash('sha256').update(readFileSync('client-version-entry.js')).digest('hex').slice(0, 16);
 const siblingEsbuild = '../Nyaitter_Nyaitter/node_modules/.bin/esbuild';
 const executable = process.env.ESBUILD || (existsSync(siblingEsbuild) ? siblingEsbuild : 'esbuild');
 const esbuild = executable.includes('/') ? resolve(executable) : executable;
@@ -43,11 +44,12 @@ const globals = [
     'vendor/nyaitter.js/dist/nyaitter.js', 'vendor/nyaitterui/dist/nyaitter-ui.js',
 ];
 const globalSource = globals.map(file => readFileSync(file, 'utf8')).join('\n;\n') +
-    '\nObject.assign(globalThis, { Nyaitter, NyaitterUI });\n';
-const globalHash = createHash('sha256').update(globalSource).digest('hex').slice(0, 16);
+    '\nObject.assign(globalThis, { Nyaitter, NyaitterUI });\n' + readFileSync('js/startupPreflight.js', 'utf8');
+const globalDefines = ['--define:NYAITTER_BUNDLED=true'];
+const globalHash = createHash('sha256').update(globalSource).update(globalDefines.join(' ')).digest('hex').slice(0, 16);
 const globalFile = `boot-globals.${globalHash}.js`;
 execFileSync(esbuild, [
-    '--bundle', '--format=iife', '--minify', '--loader=js', '--sourcemap', '--sourcefile=boot-globals.js', `--outfile=${globalFile}`,
+    '--bundle', '--format=iife', '--minify', '--loader=js', '--sourcemap', '--sourcefile=boot-globals.js', `--outfile=${globalFile}`, ...globalDefines,
 ], { input: globalSource });
 
 const RETAIN_PREVIOUS_BUILDS = 2;
@@ -73,7 +75,7 @@ try {
             if (dependency.kind === 'import-statement') includeStatic(dependency.path);
         }
     }
-    for (const source of ['bootstrap.js', 'js/appShellLogin.js', 'js/modules/tabSwipe.js', 'js/utils/inputLimits.js', 'js/modules/pullToRefresh.js', 'js/modules/sidebarDeferred.js']) {
+    for (const source of ['bootstrap.js', 'js/appShellLogin.js', 'js/modules/tabSwipe.js', 'js/utils/inputLimits.js', 'js/modules/pullToRefresh.js']) {
         includeStatic(byEntry.get(source));
     }
     // Merge startup chunks while keeping their live exports available to lazy imports.
@@ -154,7 +156,8 @@ for (const file of previousGlobals.slice(RETAIN_PREVIOUS_BUILDS * 2)) unlinkSync
 writeFileSync('index.html', index
     .replace(/(id="shell-styles" href="\.\/css\/)[^"]+/, `$1${assets.shell}`)
     .replace(/(id="boot-globals" src="\.\/)[^"]+/, `$1${globalFile}`)
-    .replace(/(id="boot-module" src="\.\/)[^"]+/, `$1${entry}`));
+    .replace(/(id="boot-module" src="\.\/)[^"]+/, `$1${entry}`)
+    .replace(/(id="client-version-bridge" data-default type="module" src="\.\/)client-version-entry\.js[^"]*/, `$1client-version-entry.js?v=${versionEntryHash}`));
 
 const keptCss = new Set(Object.values(assets));
 const cssByBundle = new Map();

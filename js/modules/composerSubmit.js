@@ -1,7 +1,6 @@
 import { randomUUID } from '../utils/requestId.js';
 import { serializePostUrlAttachments } from '../utils/urlAttachment.js';
 import { isTimelineReadOnly } from './offlineTimeline.js';
-import { DOM } from '../dom.js';
 import { withRequestTimeout } from '../utils/requestTimeout.js';
 import { t } from './i18n.js';
 import { getComposerFiles, setComposerFiles } from './composerFiles.js';
@@ -12,15 +11,19 @@ import {
 } from '../state.js';
 import {
     invalidateTimelinePageCache,
+    getPostDetailCacheKey,
 } from './cache.js';
+import { updatePostDetailReplyCache } from './auxiliaryCaches.js';
 import { invalidateProfileTabPageCache } from './profilePageCache.js';
 import { updateCachedPost } from './cacheIndex.js';
 import { showAppAlert, showToast } from '../utils/helpers.js';
 import { beginRepost, finishRepost, isCurrentRepost, acceptRepostAction } from './postRepostActions.js';
+import { capturePostCreateIdentity, observePostCreateResult } from './postCreateResults.js';
 
 import {
-    clearComposerDraft,
     closeAttachSettings,
+    saveAutomaticDraftBeforeSubmit,
+    clearSubmittedAutomaticDraft,
     closeComposerDrafts,
     closePostMaskMenu,
     ensureFileAttachKey,
@@ -29,9 +32,7 @@ import {
     getPostingGroup,
     getPostingReplyControl,
     isFileKeyInPostDrafts,
-    readComposerDraftStorage,
     revokeFilePreviewUrl,
-    scheduleComposerDraftSave,
     setPostMaskActive,
     setPostingGroup,
     setPostingReplyControl,
@@ -58,20 +59,20 @@ function reportPostUiError(error) {
     console.warn('受付後のポスト表示を更新できませんでした:', error);
 }
 
-export async function handlePostSubmit(container, onPostSuccess = null) {
+export async function handlePostSubmit(container, onPostSuccess = null, onPostConfirmed = null) {
     const form = container.querySelector('.post-form');
     if (!form?.isConnected || form.closest('[inert]') || sendingForms.has(form)) return;
     if (isTimelineReadOnly(container)) return;
     const viewerId = getCurrentUser()?.id;
     if (!viewerId) return showAppAlert(t('common.login_required'));
+    const postCreateIdentity = capturePostCreateIdentity();
     const postingAccountId = getPostingAccountId(container);
     if (!postingAccountId) return showAppAlert(t('post.posting_account_unknown'));
     const content = getMarkdownEditorValue(form.querySelector('#post-content')).trim();
     const files = [...getComposerFiles(container)];
     const polls = (container._attachedPolls || []).map((poll) => ({ ...poll }));
-    const isHomeComposer = container === DOM.postFormContainer;
-    const replyTargetId = isHomeComposer ? null : getReplyingTo()?.id || null;
-    const quoteTargetId = isHomeComposer ? null : getQuotingPost()?.id || null;
+    const replyTargetId = getReplyingTo()?.id || null;
+    const quoteTargetId = getQuotingPost()?.id || null;
     if (!content && !files.length && !polls.length && !quoteTargetId) {
         return showAppAlert(t('post.content_required'));
     }
@@ -97,8 +98,14 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
         replyControl: getPostingReplyControl(container),
         postAsUserId: postingAccountId,
     };
+    const sameViewer = () => {
+        const identity = capturePostCreateIdentity();
+        return identity.owner === postCreateIdentity.owner && identity.client === postCreateIdentity.client
+            && identity.epoch === postCreateIdentity.epoch;
+    };
     const sameComposer = () => form.isConnected && container.contains(form)
-        && !container.closest('[inert]') && getCurrentUser()?.id === viewerId;
+        && !container.closest('[inert]') && sameViewer();
+    const submissionDraft = saveAutomaticDraftBeforeSubmit(container);
     const submitHref = location.href;
     const button = form.querySelector('#post-submit-button');
     const wasDisabled = button?.disabled || false;
@@ -115,16 +122,6 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
         button.textContent = t('post.sending');
     }
     announcement.textContent = t('post.sending');
-    const draftVersion = (container._composerDraftSnapshotVersion || 0) + 1;
-    container._composerDraftSnapshotVersion = draftVersion;
-    clearTimeout(container._composerDraftTimer);
-    let storedDraft;
-    try {
-        storedDraft = readComposerDraftStorage(container, postingAccountId);
-    } catch (_) {
-        // ストレージが使えない場合も送信は続ける。
-    }
-
     const attachmentsData = [];
     const uploadedFileKeys = [];
     let createAttempted = false;
@@ -173,39 +170,57 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
             && Number(getCurrentUser()?.id)===Number(viewerId)) {
             repostRecord=beginRepost(quoteTargetId,true,"quote");
         }
+        if (!sameViewer()) return;
         createAttempted = true;
         const newPost = await withRequestTimeout(POST_CREATE_TIMEOUT_MS, (signal) =>
-            globalThis.NyaitterClientInstance.posts.create(createParams, { signal }),
+            postCreateIdentity.client.posts.create(createParams, { signal }),
         );
         accepted = true;
+        form._composerAccepted = true;
         acceptRepostAction(repostRecord,newPost);
 
         const wasScheduled = Boolean(createParams.scheduledAt);
-        showToast(t(wasScheduled ? 'post.scheduled_posted' : 'post.posted'));
-        if (!wasScheduled) {
+        observePostCreateResult(newPost, {
+            identity: postCreateIdentity, scheduled: wasScheduled,
+            onConfirmed: async (event) => {
+                if (typeof onPostConfirmed === 'function') {
+                    // A route-specific update cannot delay global success feedback
+                    // or definitive draft cleanup.
+                    void Promise.resolve().then(() => {
+                        if (sameViewer()) return onPostConfirmed({
+                            replyTargetId, postingAccountId, postId: Number(event.post_id),
+                            scheduled: wasScheduled || event.scheduled === true,
+                        });
+                    }).catch(reportPostUiError);
+                }
+                await submissionDraft?.promise;
+                clearSubmittedAutomaticDraft(container,submissionDraft);
+            },
+        });
+        if (!wasScheduled && sameViewer()) {
             if (replyTargetId) void markNotificationsReadForPost(replyTargetId).catch(reportPostUiError);
             if (quoteTargetId) void markNotificationsReadForPost(quoteTargetId).catch(reportPostUiError);
         }
-        if (replyTargetId && !wasScheduled) {
+        if (replyTargetId && !wasScheduled && sameViewer()) {
+            // Invalidate even if this detail was left before HTTP acceptance.
+            // Legacy servers with no exact receipt still refetch on Back/Forward.
+            updatePostDetailReplyCache(getPostDetailCacheKey(replyTargetId));
             updateCachedPost(replyTargetId, (p) => {
                 const currentCount = Number(p.reply_count ?? p.replyCount) || 0;
                 p.reply_count = currentCount + 1;
                 p.replyCount = currentCount + 1;
             });
         }
-        invalidateTimelinePageCache();
-        invalidateProfileTabPageCache(postingAccountId, 'posts');
-        if (scheduledGroupId) {
-            invalidateProfileTabPageCache(postingAccountId, `group:${scheduledGroupId}`);
+        if (sameViewer()) {
+            invalidateTimelinePageCache();
+            invalidateProfileTabPageCache(postingAccountId, 'posts');
+            if (scheduledGroupId) {
+                invalidateProfileTabPageCache(postingAccountId, `group:${scheduledGroupId}`);
+            }
         }
         for (const file of files) revokeFilePreviewUrl(file);
         const current = sameComposer();
         if (current) {
-            try {
-                if (storedDraft !== undefined) clearComposerDraft(container, storedDraft);
-            } catch (error) {
-                console.warn('投稿済みの下書きを消せませんでした:', error);
-            }
             setComposerFiles(container, []);
             container._attachedPolls = [];
             container._scheduledAt = null;
@@ -228,7 +243,7 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
 
         if (current && location.href === submitHref) {
             if (typeof onPostSuccess === 'function') {
-                await onPostSuccess({ replyTargetId, newPost });
+                await onPostSuccess({ replyTargetId, newPost, scheduled: wasScheduled });
             } else if (replyTargetId) {
                 window.location.hash = `#post/${replyTargetId}`;
             }
@@ -275,9 +290,6 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
         }
         if (sameComposer()) {
             updatePostLimitIndicator(container);
-            if (!accepted && container._composerDraftSnapshotVersion === draftVersion) {
-                scheduleComposerDraftSave(container);
-            }
         }
     }
 }

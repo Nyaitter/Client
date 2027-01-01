@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { makePosts, openClient } from './support/client-harness.mjs';
 
-test('右欄を表示する幅になってからおすすめを取得し、再表示では再利用する', async t => {
+for (const initialWidth of [390, 800]) test(`右欄を表示する幅になってからおすすめを取得し、再表示では再利用する (${initialWidth}px)`, async t => {
     let requests = 0;
     const { page, close } = await openClient({
-        width: 800,
+        width: initialWidth,
         posts: makePosts(2),
         async onApi({ api, json }) {
             if (api !== '/users/recommended') return false;
@@ -22,7 +22,7 @@ test('右欄を表示する幅になってからおすすめを取得し、再�
     await page.setViewportSize({ width: 1200, height: 800 });
     await item.waitFor();
     assert.equal(requests, 1);
-    await page.setViewportSize({ width: 800, height: 800 });
+    await page.setViewportSize({ width: initialWidth, height: 800 });
     await item.waitFor({ state: 'hidden' });
     await page.setViewportSize({ width: 1200, height: 800 });
     await item.waitFor();

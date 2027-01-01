@@ -1,7 +1,7 @@
 import { clientBase } from '../utils/clientBase.js';
 import { ICONS } from '../icons.js';
 import { escapeHTML, showAppConfirm, svgEmojiAttr } from '../utils/helpers.js';
-import { positionElementRelativeToAnchor } from '../utils/anchorPosition.js';
+import { positionElementRelativeToAnchor, trackAnchoredElement } from '../utils/anchorPosition.js';
 import { t } from './i18n.js';
 import {
     customEmojiFormats,
@@ -150,11 +150,16 @@ export async function emoji_picker_create({
         })
         .join('');
 
+    const composerForm = triggerButton?.closest('.post-form');
+    const composerPicker = Boolean(composerForm);
     const picker = document.createElement('div');
     picker.id = 'emoji-picker';
     picker.className = 'emoji-panel';
     picker.style.position = 'absolute';
     picker.style.zIndex = '1000';
+    // The composer knows the picker height from CSS and the anchor before
+    // it is shown. Do not let WebKit build an unbounded first flex layout.
+    if (composerPicker) picker.style.display = 'none';
 
     let pickerSets = [];
     let activeTab = null;
@@ -380,11 +385,14 @@ export async function emoji_picker_create({
     });
 
     let classObserver = null;
+    let anchorTracking = null;
+    const stopTracking = () => { anchorTracking?.abort(); anchorTracking = null; };
     const registration = {
         picker,
         cleanup: () => {
             document.removeEventListener('pointerdown', handleOutsidePointer, true);
             classObserver?.disconnect();
+            stopTracking();
             clearScrollSpy();
         },
     };
@@ -404,12 +412,46 @@ export async function emoji_picker_create({
     pickerRegistrations.add(registration);
 
     if (triggerButton) {
+        if (composerPicker) picker.addEventListener('pointerdown', event => {
+            if (document.activeElement === composerForm.querySelector('#post-content')) event.preventDefault();
+        });
+        const isVisible = () => picker.isConnected && !picker.classList.contains('hidden')
+            && triggerButton.isConnected && !triggerButton.closest('[inert]') && triggerButton.getClientRects().length;
         const reposition = () => {
-            if (!picker.isConnected || picker.classList.contains('hidden')) return;
-            positionElementRelativeToAnchor(picker, triggerButton, { placement: 'top-start', gap: 6, useFixed: true });
+            if (!isVisible()) {
+                if (composerPicker) picker.classList.add('hidden');
+                stopTracking(); return;
+            }
+            const header = picker.querySelector('.emoji-panel-header');
+            const item = picker.querySelector('.emoji-panel-item');
+            positionElementRelativeToAnchor(picker, triggerButton, {
+                placement: composerPicker ? 'bottom-start' : 'top-start', gap: 6, useFixed: true,
+                useVisualViewport: composerPicker, avoidAnchor: composerPicker,
+                constrainHeightWithCss: composerPicker,
+                minUsableHeight: (header?.offsetHeight ?? 0) + (item?.offsetHeight ?? 0) + 8,
+                signal: anchorTracking?.signal,
+            });
         };
-        requestAnimationFrame(reposition);
-        classObserver = new MutationObserver(reposition);
+        const syncPosition = () => {
+            if (!isVisible()) { stopTracking(); return; }
+            if (!composerPicker) { reposition(); return; }
+            if (anchorTracking) { reposition(); return; }
+            anchorTracking = new AbortController();
+            const { signal } = anchorTracking;
+            // Establish the shared height budget before the first visible
+            // layout (also on reopening). Then measure the real panel width
+            // and position it using the same anchor after enabling display.
+            picker.style.display = 'none';
+            try {
+                reposition();
+            } finally {
+                picker.style.removeProperty('display');
+            }
+            trackAnchoredElement(reposition, signal, { defer: true, ignoreScrollWithin: picker, anchor: triggerButton });
+            window.addEventListener('hashchange', () => { picker.classList.add('hidden'); stopTracking(); }, { signal });
+        };
+        requestAnimationFrame(syncPosition);
+        classObserver = new MutationObserver(syncPosition);
         classObserver.observe(picker, { attributes: true, attributeFilter: ['class'] });
     }
 

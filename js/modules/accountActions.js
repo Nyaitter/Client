@@ -1,4 +1,5 @@
 import { t } from './i18n.js';
+import { accountParentId, isImposterAccount } from '../utils/accountHierarchy.js';
 import { getCurrentUser, setCurrentUser, setRecommendedUsersCache, getDmUnreadCounts } from '../state.js';
 import { clearAccountLocalState, invalidateTimelinePageCache } from './cache.js';
 import { applyInterfaceTheme } from './theme.js';
@@ -57,13 +58,8 @@ export function updateAccountData(user, previousId = null) {
         || (user.uuid && acc.uuid === user.uuid)
     ));
     if (index !== -1) {
-        const isImposter = Boolean(
-            user.is_imposter ||
-            user.auth_provider === 'imposter' ||
-            user.account_provider === 'imposter' ||
-            user.settings?.imposter?.parent_id ||
-            list[index].is_imposter
-        );
+        const isImposter = isImposterAccount(user) || isImposterAccount(list[index]);
+        const parentId = accountParentId(user);
         list[index] = {
             ...list[index],
             id: Number(user.id),
@@ -73,6 +69,7 @@ export function updateAccountData(user, previousId = null) {
             nyaitter_id: user.nyaitter_id ?? list[index].nyaitter_id ?? Number(user.id),
             handle_id: user.handle_id !== undefined ? user.handle_id : (list[index].handle_id || null),
             is_imposter: isImposter,
+            ...(parentId !== undefined ? { imposter_parent_id: parentId } : {}),
             auth_provider: user.auth_provider || list[index].auth_provider,
         };
         setAccountList(list);

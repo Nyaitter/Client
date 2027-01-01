@@ -65,6 +65,38 @@ export function postRoutes(postById) {
     };
 }
 
+// Shared simulated private draft CAS API for adjacent composer tests.
+// Explicit onApi fixtures can override it to exercise real conflicts/failures.
+export function createDraftFixture() {
+    const records = new Map();
+    function get(account) {
+        if (!records.has(account)) records.set(account,{revision:0,state:{full:null,quick:null,manual:[]}});
+        return records.get(account);
+    }
+    return {
+        async handle({api,url,route}) {
+            if(api!=='/post-drafts')return false;
+            const request=route.request(),method=request.method();
+            const data=method==='PUT'?request.postDataJSON():null;
+            const account=Number(data?.as_user_id??url.searchParams.get('as_user_id')??17);
+            const record=get(account);
+            if(method==='GET'){await route.fulfill({json:record});return true;}
+            if(method==='PUT'){
+                if(data.base_revision!==record.revision){
+                    await route.fulfill({status:409,json:{error:'draft_revision_conflict',...record}});
+                }else{
+                    record.revision++;record.state=data.state;
+                    await route.fulfill({json:record});
+                }
+                return true;
+            }
+            return false;
+        },
+        prependManual(account,drafts){const record=get(account);record.state.manual.unshift(...drafts);record.revision++;},
+        state(account=17){return structuredClone(get(account).state);},
+    };
+}
+
 export async function openClient({
     mobile = true,
     engine = 'chromium',
@@ -80,6 +112,7 @@ export async function openClient({
     transformAsset = null,
     accountSettings = {},
     initialHash = '',
+    initialLocalStorage = null,
     reducedMotion = 'reduce',
 } = {}) {
     const { [engine]: browserType } = await loadPlaywright();
@@ -102,6 +135,9 @@ export async function openClient({
     if (onRealtime) await context.routeWebSocket(/\/realtime/, onRealtime);
     const page = await context.newPage();
     page.setDefaultTimeout(15000);
+    if(initialLocalStorage) await page.addInitScript(values=>{
+        for(const [key,value] of Object.entries(values))localStorage.setItem(key,value);
+    },initialLocalStorage);
     const account = {
         id: 17,
         name: 'Viewer',
@@ -109,6 +145,7 @@ export async function openClient({
         settings: { theme, large_post_display: 'clamp', ...accountSettings },
     };
     const errors = [];
+    const draftFixture=createDraftFixture();
     page.on('pageerror', (error) => errors.push(error.message));
     await page.addInitScript(() => {
         window.__cls = 0;
@@ -152,6 +189,7 @@ export async function openClient({
         const api = path.slice('/fixture-api'.length);
         const json = (value) => route.fulfill({ json: value });
         if (onApi && await onApi({ api, url, json, route })) return;
+        if (await draftFixture.handle({api,url,route})) return;
         let body = {};
         if (api === '/status') body = { client_limits: {}, client_config: {} };
         if (api === '/auth/me') body = { user: account };
@@ -198,4 +236,17 @@ export function dispatchPostClick(page, id) {
         const element = document.querySelector(`#timeline > .post[data-post-id="${postId}"] .post-content`);
         element.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
     }, id);
+}
+
+export async function openNewPostComposer(page) {
+    const desktop = page.locator('#left-nav .nav-item-post:visible');
+    if (page.viewportSize().width > 544) {
+        await desktop.click();
+    } else {
+        await page.locator('#page-header > #account-button').click();
+        await page.locator('.mobile-sidebar-panel .nav-item-post').click();
+    }
+    const modal = page.locator('#post-modal:not(.hidden)');
+    await modal.locator('#post-content').waitFor();
+    return modal;
 }

@@ -235,7 +235,9 @@ async function cacheStartupAssets(assets) {
   await configReady;
   await Promise.allSettled(assets.map(async (asset) => {
     const url = new URL(asset);
-    if (!url.href.startsWith(scope) || url.search || !STATIC_ASSET_PATTERN.test(url.pathname)
+    const versionEntry = url.pathname === new URL('client-version-entry.js', scope).pathname
+      && /^\?v=[a-f0-9]{16}$/.test(url.search);
+    if (!url.href.startsWith(scope) || (url.search && !versionEntry) || !STATIC_ASSET_PATTERN.test(url.pathname)
       || /\/(?:emoji\/|sw\.js$)/.test(url.pathname)
       || matchesEndpointPath(url, apiEndpointPath) || matchesEndpointPath(url, userFileEndpointPath)) return;
     const href = url.href;
@@ -561,7 +563,12 @@ self.addEventListener('fetch', (event) => {
   const isStaticAsset = STATIC_ASSET_PATTERN.test(url.pathname);
   const scopePath = new URL(self.registration.scope).pathname;
   const relativePath = url.pathname.startsWith(scopePath) ? url.pathname.slice(scopePath.length) : '';
-  if (relativePath === 'client-version-policy.js' || (relativePath === 'index.html' && url.searchParams.get('nyaitter_latest_probe') === '1')) {
+  if (relativePath === 'client-version-entry.js' && /^\?v=[a-f0-9]{16}$/.test(url.search)) {
+    event.respondWith(matchAsset(request).then(cached => cached || fetchAsset(request, request, event, 'no-cache')
+      .catch(() => networkUnavailable())));
+    return;
+  }
+  if (['client-version-policy.js', 'client-version-entry.js'].includes(relativePath) || (relativePath === 'index.html' && url.searchParams.get('nyaitter_latest_probe') === '1')) {
     event.respondWith(fetch(request, {cache:'no-store'}).catch(() => networkUnavailable()));
     return;
   }

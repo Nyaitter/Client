@@ -575,7 +575,12 @@ function searchRequest(page, condition) {
             await checkbox.press('Space');
             assert.equal(await checkbox.isChecked(), true);
             await page.waitForFunction(() => document.querySelector('.advanced-search-editor .nui-toggle-track').matches(':has(+ .nui-toggle-label)'), null, { timeout: 1000 });
-            await page.waitForTimeout(250);
+            // Wait for the color end state, not 250 ms of possibly stalled host time.
+            // Intermediate OKLab values are legitimate while the track is animating.
+            await page.waitForFunction(expected => {
+                const track = document.querySelector('.advanced-search-editor .nui-toggle-track');
+                return track && getComputedStyle(track).backgroundColor === expected;
+            }, accent, { timeout: 2500 });
             assert.equal(await authorSheet.locator('#advanced-search-editor-title').innerText(), '投稿者を除く');
             assert.equal(await authorSheet.locator('.nui-toggle-track').evaluate(el => getComputedStyle(el).backgroundColor), accent);
             await page.keyboard.press('Escape');

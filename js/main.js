@@ -15,7 +15,12 @@ function startApp() {
     // 認証状態の取得より前にローディング画面を確実に描画する。
     showInitialLoadingScreen();
 
-    window.setTimeout(initApp, 0);
+    window.setTimeout(() => {
+        try { initApp(); } catch (error) {
+            if (!window.NyaitterErrorFeedback) throw error;
+            window.NyaitterErrorFeedback.report(error, 'startup');
+        }
+    }, 0);
 }
 
 let started = false;

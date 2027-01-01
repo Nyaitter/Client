@@ -473,7 +473,7 @@ function clonePostSkeleton() {
             '<div class="post-main">' +
             '<div class="post-header has-post-menu">' +
             '<div class="post-author-block">' +
-            '<a class="post-author"><span class="post-author-name"></span></a>' +
+            '<span class="post-author-identity"><a class="post-author"><span class="post-author-name"></span></a></span>' +
             '<span class="post-author-extra"><span class="post-author-id nui-list-meta"></span></span>' +
             '</div>' +
             '<a class="post-time nui-list-meta"></a>' +
@@ -675,7 +675,8 @@ export async function renderPost(post, author, options = {}) {
     }
 
     const authorBlock = postHeader.children[0];
-    const authorLink = authorBlock.children[0];
+    const authorIdentity = authorBlock.children[0];
+    const authorLink = authorIdentity.children[0];
     authorLink.setAttribute('href', `#profile/${displayAuthor.id}`);
     const authorName = authorLink.children[0];
     const authorNameHtml = getEmoji(escapeHTML(displayAuthor.name || t('dm.unknown_name')));
@@ -688,7 +689,7 @@ export async function renderPost(post, author, options = {}) {
     const authorExtra = authorBlock.children[1];
     const authorId = authorExtra.children[0];
     const badges = renderUserBadges(displayAuthor);
-    if (badges) authorExtra.prepend(badges);
+    if (badges) authorIdentity.append(badges);
     authorId.textContent = getUserDisplayId(displayAuthor);
 
     const postTime = postHeader.children[1];
@@ -717,9 +718,11 @@ export async function renderPost(post, author, options = {}) {
         groupIndicator.href = `#group/${encodeURIComponent(group.id)}`;
         groupIndicator.innerHTML = renderPostGroupMenuIcon(group);
         const groupLabel = document.createElement('span');
+        groupLabel.className = 'group-post-label';
         groupLabel.textContent = group.name;
         groupIndicator.append(groupLabel);
         groupIndicator.title = `${group.name}${post.group_announcement || post.groupAnnouncement ? t('post.announcement_suffix') : ''}`;
+        groupIndicator.setAttribute('aria-label', groupIndicator.title);
         postHeader.insertBefore(groupIndicator, menuBtn);
     } else if (post.announcement) {
         const announcementIndicator = document.createElement('span');
@@ -1472,21 +1475,33 @@ export function createPostFormHTML(isModal = false, { draftScope = null } = {}) 
                 ${isModal ? '<div id="quoting-preview-container"></div>' : ''}
                 <div class="post-form-actions post-composer-actions">
                     <div class="post-form-tools-row">
-                        ${composerToolButton('attachment-button', 'attachment', t('composer.attach'))}
-                        ${composerToolButton('emoji-pic-button', 'emoji', t('composer.emoji'))}
-                        ${composerToolButton('post-tool-btn post-options-button', 'more', t('composer.options'), 'expand')}
+                        <div class="post-edit-tools">
+                            <div class="post-tool-subgroup post-insert-tools">
+                                ${composerToolButton('attachment-button', 'attachment', t('composer.attach'), 'expand')}
+                                ${composerToolButton('emoji-pic-button', 'emoji', t('composer.emoji'))}
+                            </div>
+                            <div class="post-tool-subgroup post-editor-mode-tools"></div>
+                        </div>
+                        <div class="post-tools-group post-tools-right-start post-composer-options" role="group" aria-label="${t('composer.options')}">
+                            <div class="post-tool-subgroup post-audience-tools">
+                                ${composerToolButton('post-tool-btn post-group-button', 'group', t('composer.destination', { name: 'Nyaitter' }), 'menu')}
+                                ${composerToolButton('post-tool-btn post-lock-button', 'lock', t('group.visibility.open'), 'toggle')}
+                                ${composerToolButton('post-tool-btn post-reply-control-button', 'reply_control', t('composer.reply_control.everyone'), 'menu')}
+                            </div>
+                            <div class="post-tool-subgroup post-attribute-tools">
+                                ${composerToolButton('post-tool-btn post-mask-button', 'mask', t('composer.mask'), 'menu')}
+                                ${composerToolButton('post-tool-btn post-announcement-button hidden', 'megaphone', t('composer.announcement'), 'toggle')}
+                            </div>
+                            <div class="post-tool-subgroup post-timing-tools">
+                                ${composerToolButton('post-tool-btn post-schedule-button', 'schedule', t('composer.schedule'), 'dialog')}
+                            </div>
+                        </div>
                     </div>
                     <div class="post-form-submit-row">
                         <button id="post-submit-button" class="nui-button" data-nui="button">${t('composer.submit')}</button>
                     </div>
-                    <div class="post-tools-group post-composer-options hidden" role="group" aria-label="${t('composer.options')}">
+                    <div class="post-attachment-expansion hidden">
                         ${composerToolButton('post-poll-button', 'poll', t('composer.poll'))}
-                        ${composerToolButton('post-tool-btn post-announcement-button hidden', 'megaphone', t('composer.announcement'), 'toggle')}
-                        ${composerToolButton('post-tool-btn post-lock-button', 'lock', t('group.visibility.open'), 'toggle')}
-                        ${composerToolButton('post-tool-btn post-mask-button', 'mask', t('composer.mask'), 'menu')}
-                        ${composerToolButton('post-tool-btn post-reply-control-button', 'reply_control', t('composer.reply_control.everyone'), 'menu')}
-                        ${composerToolButton('post-tool-btn post-schedule-button', 'schedule', t('composer.schedule'), 'dialog')}
-                        ${composerToolButton('post-tool-btn post-group-button', 'group', t('composer.destination', { name: 'Nyaitter' }), 'menu')}
                     </div>
                     <input type="file" id="file-input" class="hidden" multiple>
                     <div id="emoji-picker" class="hidden"></div>
@@ -1512,16 +1527,12 @@ function composerCall(name, args) {
     return undefined;
 }
 
-export function attachPostFormListeners(container, onPostSuccess = null) {
-    if (loadComposer.current) return loadComposer.current.attachPostFormListeners(container, onPostSuccess);
+export function attachPostFormListeners(container, onPostSuccess = null, onPostConfirmed = null) {
+    if (loadComposer.current) return loadComposer.current.attachPostFormListeners(container, onPostSuccess, onPostConfirmed);
     const ready = loadComposer().then(
-        (module) => module.attachPostFormListeners(container, onPostSuccess),
+        (module) => module.attachPostFormListeners(container, onPostSuccess, onPostConfirmed),
     );
     return () => ready.then((ensure) => (ensure ? ensure() : undefined));
-}
-
-export function syncPostFormDestinationWithTimeline(...args) {
-    return composerCall('syncPostFormDestinationWithTimeline', args);
 }
 
 export function setPostingGroup(...args) {
@@ -1563,7 +1574,12 @@ export function closePostModal() {
 // 下部メニューを広げて使う投稿エディタ。通常の投稿モーダルと同じ依存を
 // 先に読み込んでから開く。
 export function openDockComposer(options = {}) {
+    if (loadPostModal.current) return loadPostModal.current.openDockComposer(options);
     return loadPostModal().then((module) => module.openDockComposer(options));
+}
+
+export function expandDockComposer() {
+    return loadPostModal.current?.expandDockComposer() ?? false;
 }
 
 export function closeDockComposer() {

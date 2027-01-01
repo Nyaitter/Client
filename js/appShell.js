@@ -44,9 +44,6 @@ export function renderAppShellHTML() {
                             <button type="button" data-action="refresh-realtime-timeline" data-i18n="timeline.new_posts">${t('timeline.new_posts')}</button>
                         </div>
                         <p id="timeline-offline-status" class="nui-help-text" role="status" hidden></p>
-                        <div class="post-form-sticky-container">
-                            <div class="post-form-container"></div>
-                        </div>
                         <div id="timeline"></div>
                     </div>
                     <div id="explore-screen" class="screen hidden">
@@ -201,22 +198,6 @@ const CONNECTION_ERROR_OVERLAY_HTML = () => `
         </div>
     </div>`;
 
-const MAINJS_ERROR_OVERLAY_HTML = () => `
-    <div id="mainjs-error-overlay" class="modal-overlay nui-modal-backdrop" style="z-index: 3001">
-        <div class="nui-card" style="background: var(--nui-bg); color: var(--nui-text); padding: 2rem; border-radius: var(--nui-radius); text-align: center; max-width: 320px; margin: 2rem auto;">
-            <h2 style="margin-top: 0; color: var(--nui-danger)" data-i18n="common.error">${t('common.error')}</h2>
-            <div id="mainjs-error-text" style="color: var(--nui-danger); margin: 1em 0; word-break: break-all"></div>
-            <p style="color: var(--nui-muted); font-size: 0.96em" data-i18n="error.app.body">${t('error.app.body')}</p>
-            <ul style="text-align: left; color: var(--nui-muted); margin: 1.2em 0 1.5em 0; font-size: 0.98em">
-                <li data-i18n="error.app.hint_cache">${t('error.app.hint_cache')}</li>
-                <li data-i18n="error.app.hint_contact">${t('error.app.hint_contact')}</li>
-            </ul>
-            <button id="mainjs-error-reload-btn" class="nui-button" style="padding: 0.7em 1.5em; font-size: 1em; border-radius: 9999px; background: var(--nui-accent); color: white; border: none; font-weight: 700;">
-                <span data-i18n="common.reload">${t('common.reload')}</span>
-            </button>
-        </div>
-    </div>`;
-
 function ensureBodyOverlay(id, html) {
     const existing = document.getElementById(id);
     if (existing) return existing;
@@ -233,15 +214,6 @@ export function showConnectionErrorOverlay() {
 
 export function hideConnectionErrorOverlay() {
     document.getElementById('connection-error-overlay')?.remove();
-}
-
-export function ensureMainJsErrorOverlay() {
-    const overlay = ensureBodyOverlay('mainjs-error-overlay', MAINJS_ERROR_OVERLAY_HTML);
-    if (overlay && !overlay.dataset.reloadBound) {
-        overlay.dataset.reloadBound = '1';
-        overlay.querySelector('#mainjs-error-reload-btn')?.addEventListener('click', () => window.location.reload());
-    }
-    return overlay;
 }
 
 let isAppShellMounted = false;

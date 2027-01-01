@@ -19,7 +19,6 @@ export const state = {
     recommendedUsersCache: null,
     publicProfileCache: new Map(),
     allUsersCache: new Map(),
-    pwaRegistrationPromise: null,
     isLoadingMore: false,
     postLoadObserver: undefined,
     currentSearchTab: 'posts',
@@ -95,9 +94,6 @@ export function getPublicProfileCacheKey(userId, viewerId = getCurrentUser()?.id
 }
 
 export const getAllUsersCache = () => state.allUsersCache;
-
-export const getPwaRegistrationPromise = () => state.pwaRegistrationPromise;
-export const setPwaRegistrationPromise = (val) => { state.pwaRegistrationPromise = val; return val; };
 
 export const getIsLoadingMore = () => state.isLoadingMore;
 export const setIsLoadingMore = (val) => { state.isLoadingMore = val; return val; };

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {openClient,makePosts} from './support/client-harness.mjs';
+import {openClient,makePosts,openNewPostComposer} from './support/client-harness.mjs';
 
 const colors={color_theme:'custom',custom_colors:{primary_color:'#80e0d0',primary_hover_color:'#70cfc0'}};
 const read = el => {
@@ -32,10 +32,10 @@ for (const engine of ['chromium','webkit']) for (const theme of ['light','dark']
         const c=await openClient({posts:makePosts(2),engine,theme,accountSettings:colors,width:1280,height:800});
         t.after(c.close);
         const {page,errors}=c;
-        await page.locator('#main-screen .post-options-button').first().click();
-        await page.locator('#main-screen .post-schedule-button').first().click();
-        await assertForegroundPreserved(page,page.locator('#main-screen .post-schedule-apply').first(),'rgb(255, 255, 255)');
-        await assertForegroundPreserved(page,page.locator('#main-screen .post-schedule-clear').first());
+        await openNewPostComposer(page);
+        await page.locator('#post-modal .post-schedule-button').first().click();
+        await assertForegroundPreserved(page,page.locator('#post-modal .post-schedule-apply').first(),'rgb(255, 255, 255)');
+        await assertForegroundPreserved(page,page.locator('#post-modal .post-schedule-clear').first());
         assert.deepEqual(errors,[]);
     });
     test(`incoming-call actions preserve foreground during hover (${engine}/${theme})`,{timeout:60000},async t=>{

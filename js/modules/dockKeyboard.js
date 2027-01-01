@@ -23,20 +23,16 @@ function measureKeyboardHeight() {
     return Math.min(hidden, layoutHeight * MAX_KEYBOARD_RATIO);
 }
 
-// ドックと会話は別々に開閉する。監視と未処理のフレームを表示先ごとに破棄する。
-export function observeKeyboardInset(target, property, signal) {
-    if (!target || signal.aborted) return;
+function observeViewport(update, cleanup, signal) {
+    if (signal.aborted) return;
     let frame = null;
-    function updateInset() {
+    function refresh() {
         frame = null;
-        const height = measureKeyboardHeight();
-        if (height > 0) target.style.setProperty(property, `${height.toFixed(1)}px`);
-        else target.style.removeProperty(property);
+        update();
     }
     function scheduleUpdate() {
-        if (frame === null) frame = window.requestAnimationFrame(updateInset);
+        if (frame === null) frame = window.requestAnimationFrame(refresh);
     }
-
     const viewport = window.visualViewport;
     viewport?.addEventListener('resize', scheduleUpdate, { signal });
     viewport?.addEventListener('scroll', scheduleUpdate, { signal });
@@ -46,9 +42,36 @@ export function observeKeyboardInset(target, property, signal) {
     document.addEventListener('focusout', scheduleUpdate, { signal, capture: true });
     signal.addEventListener('abort', () => {
         if (frame !== null) window.cancelAnimationFrame(frame);
-        target.style.removeProperty(property);
+        cleanup();
     }, { once: true });
-    updateInset();
+    refresh();
+}
+
+export function observeKeyboardInset(target, property, signal) {
+    if (!target) return;
+    observeViewport(() => {
+        const height = measureKeyboardHeight();
+        if (height > 0) target.style.setProperty(property, `${height.toFixed(1)}px`);
+        else target.style.removeProperty(property);
+    }, () => target.style.removeProperty(property), signal);
+}
+
+export function observeComposerViewport(target, signal) {
+    if (!target) return;
+    const clear = () => {
+        target.style.removeProperty('--composer-viewport-height');
+        target.style.removeProperty('--composer-viewport-top');
+    };
+    observeViewport(() => {
+        const viewport = window.visualViewport;
+        if (!window.matchMedia('(max-width: 544px)').matches || !viewport
+            || Math.abs((viewport.scale || 1) - 1) >= 0.05) {
+            clear();
+            return;
+        }
+        target.style.setProperty('--composer-viewport-height', `${viewport.height}px`);
+        target.style.setProperty('--composer-viewport-top', `${viewport.offsetTop}px`);
+    }, clear, signal);
 }
 
 export function attachDockKeyboardInset() {

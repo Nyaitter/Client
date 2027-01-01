@@ -27,6 +27,12 @@
         }
     })();
 
+    function resolveManifestApiUrl(value) {
+        const url = String(value ?? '').trim();
+        return url.startsWith('/') && !url.startsWith('//') && pageBaseUrl
+            ? new URL(url.replace(/^\/+/, ''), pageBaseUrl).href : url;
+    }
+
     // api_url (クライアント自身の設定) をサーバーの client_config.api_endpoint より優先し、
     // 未設定ならサーバー設定、それも無ければ配信ベース配下の server/ を使う。
     const getConfig = (name, fallback) => {
@@ -36,10 +42,7 @@
             const manifestApiUrl = String(manifestConfig?.[manifestName] ?? '').trim();
             if (manifestApiUrl) {
                 // ルート相対の api_url は配信ベース配下として解決し、接頭辞付き配信でも API を失わない。
-                if (manifestApiUrl.startsWith('/') && !manifestApiUrl.startsWith('//') && pageBaseUrl) {
-                    return new URL(manifestApiUrl.replace(/^\/+/, ''), pageBaseUrl).href;
-                }
-                return manifestApiUrl;
+                return resolveManifestApiUrl(manifestApiUrl);
             }
             return status?.api_endpoint ?? fallback ?? defaultApiEndpoint;
         }
@@ -216,6 +219,7 @@
     }
 
     const clientConfig = {
+        resolveManifestApiUrl,
         ready: manifestReady,
         apiUrl,
         userFileUrl,
@@ -314,26 +318,6 @@
     // config.jsはService Workerからも読み込まれるため、DOMを持つ画面環境だけで
     // ログインモーダルの初期化を登録する。
     if (typeof document !== 'undefined') {
-        // 固定版で配信記録を失った場合だけ、通常の起動に先立って復元処理を読み込む。
-        try {
-            if (pageBaseUrl && !document.getElementById('client-version-bridge')
-                && localStorage.getItem('nyaitter-always-latest') === '0'
-                && /^[0-9a-f]{40}$/.test(localStorage.getItem('nyaitter-current-version') || '')) {
-                const policy = globalThis[Symbol.for('nyaitter.client-version-policy')] ||= {
-                    checkInFlight: null, initialized: false, reloading: false, lastCheck: 0,
-                };
-                if (!policy.initialized) {
-                    // 既存ビルド側の自動更新初期化と競合させない。
-                    policy.initialized = true;
-                    void import(new URL('client-version-policy.js', pageBaseUrl).href).then(module => {
-                        policy.initialized = false;
-                        module.startAutomaticVersionChecks();
-                    }, () => {
-                        policy.initialized = false;
-                    });
-                }
-            }
-        } catch (_) {}
         document.addEventListener('DOMContentLoaded', () => {
             installGetCodeButtonFailureRecovery();
             installLoginApprovalFailureReset();

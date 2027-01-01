@@ -1,10 +1,9 @@
 import { clientBase } from '../utils/clientBase.js';
 import { t } from './i18n.js';
+import { ensureClientServiceWorker, startAutomaticVersionChecks } from '../../client-version-policy.js';
 
 import {
     getCurrentUser,
-    getPwaRegistrationPromise,
-    setPwaRegistrationPromise,
 } from '../state.js';
 import { showAppAlert } from '../utils/helpers.js';
 import { setLoadingButtonContent } from '../utils/loadingIndicator.js';
@@ -64,26 +63,12 @@ function listenNotificationOpen() {
 
 export function registerPwaServiceWorker() {
     listenNotificationOpen();
-    if (!('serviceWorker' in navigator)) return Promise.resolve(null);
-    if (!getPwaRegistrationPromise()) {
-        // プロキシ配下のパス接頭辞を保つため、このモジュール (js/modules/pwa.js) からの
-        // 相対で sw.js と、その配信ディレクトリを scope に指定する。
-        const swUrl = new URL('sw.js', clientBase).href;
-        const swScope = new URL('.', clientBase).href;
-        const registrationPromise = navigator.serviceWorker
-            .register(swUrl, { scope: swScope })
-            .catch((error) => {
-                console.warn('Service Worker registration failed:', error);
-                return null;
-            });
-        setPwaRegistrationPromise(registrationPromise);
-    }
-    return getPwaRegistrationPromise();
+    return ensureClientServiceWorker(clientBase);
 }
 
 export async function cachePwaStartupAssets(registration) {
     if (!registration) return;
-    void import('../../client-version-policy.js').then(module => module.startAutomaticVersionChecks());
+    startAutomaticVersionChecks();
     const { active } = await navigator.serviceWorker.ready;
     const scope = registration.scope;
     const assets = performance.getEntriesByType('resource')

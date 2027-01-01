@@ -312,6 +312,12 @@ function bindToastSwipe(entry) {
  * 画面右上（モバイルでは上部）に表示するトースト通知。
  * タイトルと本文のほか、項目のリストも渡せる。
  */
+// The normal toast deck owns error-toast deduplication and dismissal.
+export function showErrorToast(onClick) {
+    if ([...activeToasts].some(entry => entry.el.classList.contains('is-error'))) return;
+    showToast(t('error.app.open_details'), { title: t('common.error'), variant: 'error', onClick });
+}
+
 export function showToast(message, { title, body, items, duration, onClick, onInteract, actions = null, variant = '' } = {}) {
     if (typeof document === 'undefined') return;
     const effectiveDuration = duration ?? getToastDurationMs();
@@ -385,6 +391,13 @@ export function showToast(message, { title, body, items, duration, onClick, onIn
         setOnClick(handler) {
             entry.onClick = typeof handler === 'function' ? handler : null;
             el.classList.toggle('is-clickable', entry.onClick !== null);
+            if (entry.onClick) {
+                content.setAttribute('role', 'button');
+                content.tabIndex = 0;
+            } else {
+                content.removeAttribute('role');
+                content.removeAttribute('tabindex');
+            }
         },
         dismiss() {
             dismissToast(entry);
@@ -443,7 +456,14 @@ export function showToast(message, { title, body, items, duration, onClick, onIn
         entry.hovered = false;
         syncToastAnimations();
     });
-    if (entry.onClick) el.classList.add('is-clickable');
+    entry.setOnClick(entry.onClick);
+    content.addEventListener('keydown', event => {
+        if (entry.onClick && (event.key === 'Enter' || event.key === ' ')) {
+            event.preventDefault();
+            event.stopPropagation();
+            el.click();
+        }
+    });
     el.addEventListener('click', () => {
         if (entry.dragMoved || typeof entry.onClick !== 'function') return;
         const handler = entry.onClick;

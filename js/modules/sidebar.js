@@ -1,6 +1,10 @@
 import { lazyModule } from '../utils/lazyModule.js';
+import { openMobileSidebar, preloadMobileSidebar } from './mobileSidebarLoader.js';
 import { DOM } from '../dom.js';
 import { ICONS, renderNyaitterLogo } from '../icons.js';
+// Initial navigation itself uses extra icons. Do not rely on loading the
+// optional mobile drawer to populate a shared icon registry.
+import '../iconsExtra.js';
 
 import { rankAvatarAttributes } from './rankAvatarIntegration.js';
 import { getCurrentUser } from '../state.js';
@@ -742,19 +746,29 @@ window.addEventListener('resize', () => {
 // 右サイドバーとあふれメニューはナビ表示のあとに読み込む。
 
 const loadSidebarDeferred = lazyModule(() => import('./sidebarDeferred.js'));
+const rightSidebarHidden = window.matchMedia?.('(max-width: 880px)');
+rightSidebarHidden?.addEventListener?.('change', ({ matches }) => {
+    if (!matches) void loadRightSidebar();
+});
+window.matchMedia?.('(max-width: 544px)')?.addEventListener?.('change', ({ matches }) => {
+    if (!matches && !loadSidebarDeferred.current && lastNavStructureKey !== null) setupSidebarOverflowMenu();
+});
 
 export async function loadRightSidebar() {
+    // Do not load a desktop-only sidebar on an initial narrow viewport.
+    if (rightSidebarHidden?.matches && !loadSidebarDeferred.current) return;
     const module = loadSidebarDeferred.current || (await loadSidebarDeferred());
     return module.loadRightSidebar();
 }
 
-export function setupSidebarOverflowMenu() {
+export function setupSidebarOverflowMenu(options) {
     if (loadSidebarDeferred.current) {
-        loadSidebarDeferred.current.setupSidebarOverflowMenu();
+        loadSidebarDeferred.current.setupSidebarOverflowMenu(options);
         return;
     }
+    if (isMobileSidebarViewport()) return;
     void loadSidebarDeferred().then(
-        (module) => module.setupSidebarOverflowMenu(),
+        (module) => module.setupSidebarOverflowMenu(options),
         (error) => console.error(error),
     );
 }
@@ -816,6 +830,10 @@ function updateNavItemBadge(itemEl, badge) {
 }
 
 export async function updateNavAndSidebars({ badgesOnly = false } = {}) {
+    // Desktop needs overflow geometry before its first visible route. Keep
+    // the module out of mobile boot without adding a late desktop reflow.
+    const initialDesktop = lastNavStructureKey === null && !isMobileSidebarViewport();
+    if (initialDesktop) await loadSidebarDeferred().catch(error => console.error(error));
     const hash = window.location.hash || '#';
     const currentUser = getCurrentUser();
     const totalUnreadDmCount = currentUser
@@ -960,6 +978,7 @@ export async function updateNavAndSidebars({ badgesOnly = false } = {}) {
         }
     }
     const prevNavIndicator = badgesOnly && inPlaceItems ? null : captureNavIndicatorState(DOM.navMenuTop);
+    const restoreMoreFocus = !inPlaceItems && Boolean(document.activeElement?.closest('#nav-menu-top .nav-overflow-toggle, #nav-overflow-panel'));
     if (inPlaceItems) {
         let activeChanged = false;
         for (const entry of pcEntries) {
@@ -992,17 +1011,15 @@ export async function updateNavAndSidebars({ badgesOnly = false } = {}) {
         DOM.pageHeader?.querySelector(':scope > #account-button')?.remove();
         DOM.navMenuBottom.innerHTML =
             dmConversationBackButtonMarkup + accountButtonMarkup;
-        DOM.navMenuBottom
-            .querySelector('#account-button')
-            ?.addEventListener('click', (event) => {
-                if (isMobileSidebarViewport()) {
-                    const opener = event.currentTarget;
-                    void import('./sidebarMobile.js').then(
-                        ({ openMobileSidebar }) => openMobileSidebar({ opener }),
-                    );
-                }
-                else void openAccountSwitcherModal();
-            });
+        const accountButton = DOM.navMenuBottom.querySelector('#account-button');
+        accountButton?.addEventListener('pointerdown', () => {
+            if (isMobileSidebarViewport()) preloadMobileSidebar();
+        }, { passive: true });
+        accountButton?.addEventListener('click', (event) => {
+            if (isMobileSidebarViewport()) {
+                void openMobileSidebar({ opener: event.currentTarget });
+            } else void openAccountSwitcherModal();
+        });
         DOM.navMenuTop
             .querySelector('.nav-item-post')
             ?.addEventListener('click', () => openPostModal());
@@ -1032,8 +1049,13 @@ export async function updateNavAndSidebars({ badgesOnly = false } = {}) {
     );
     bindHoldableNav(DOM.navMenuTop);
 
-    if (!DOM.navMenuTop.querySelector('.nav-overflow-menu.is-open')) {
-        scheduleNextFrame(setupSidebarOverflowMenu);
+    // Badge and active-route updates keep both the existing nav and its
+    // anchored overflow lifecycle. Only structure or viewport changes
+    // require redistributing items.
+    if (!inPlaceItems) {
+        const options = { restoreMoreFocus };
+        if (initialDesktop && loadSidebarDeferred.current) setupSidebarOverflowMenu(options);
+        else scheduleNextFrame(() => setupSidebarOverflowMenu(options));
     }
     // おすすめユーザーの取得は画面遷移を止めない。届いた時点で右側へ出す。
     void loadRightSidebar();

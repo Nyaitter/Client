@@ -109,9 +109,16 @@ export async function resolveGitVersion(entry) {
             const manifest = JSON.parse(manifestText);
             if (!DIST.test(dist || '') || normalizeVersionSource(manifest.client_nap) !== source)
                 throw new Error('Incompatible version source');
-            const currentApi = globalThis.NyaitterClientConfig?.apiEndpoint;
-            if (currentApi && new URL(manifest.api_url, document.baseURI).href.replace(/\/$/, '') !==
-                new URL(currentApi, document.baseURI).href.replace(/\/$/, ''))
+            const clientConfig = globalThis.NyaitterClientConfig;
+            const currentApi = clientConfig?.apiEndpoint;
+            const resolveApi = value => {
+                // Older pinned config.js versions do not export the helper,
+                // but already implement the same prefix-relative rule.
+                const text = clientConfig?.resolveManifestApiUrl?.(value) ?? String(value ?? '').trim();
+                const relative = text.startsWith('/') && !text.startsWith('//') ? text.replace(/^\/+/, '') : text;
+                return new URL(relative, document.baseURI).href.replace(/\/$/, '');
+            };
+            if (currentApi && (!manifest.api_url || resolveApi(manifest.api_url) !== resolveApi(currentApi)))
                 throw new Error('Incompatible version endpoint');
             return { dist, html, manifestText };
         })();
@@ -257,12 +264,31 @@ export function consumeLegacyPostQuery() {
     history.replaceState(history.state, '', url);
 }
 
-function safeToReload() {
+// Both the independent recovery bridge and the lazy app PWA share one
+// registration. Keep this module self-contained for older pinned workers.
+export function ensureClientServiceWorker(base = document.baseURI) {
+    const serviceWorker = globalThis.navigator?.serviceWorker;
+    if (!serviceWorker?.register) return Promise.resolve(null);
+    if (!state.registrationPromise) {
+        const registration = serviceWorker.register(new URL('sw.js', base).href, { scope: new URL('.', base).href })
+            .catch(error => {
+                if (state.registrationPromise === registration) state.registrationPromise = null;
+                console.warn('Service Worker registration failed:', error);
+                return null;
+            });
+        state.registrationPromise = registration;
+    }
+    return state.registrationPromise;
+}
+
+function safeToReload({ manual = false } = {}) {
     if (window !== window.top || document.visibilityState !== 'visible' || navigator.onLine === false) return false;
-    if (location.search || protectedRoute(location.hash)) return false;
+    if (protectedRoute(location.hash)) return false;
+    const legacyPost = /^\?post=[0-9]+$/.test(location.search || '');
+    if (location.search && !(manual && legacyPost)) return false;
     if (document.querySelector('.call-panel, .call-floating-bar')) return false;
     const visible = element => !element.closest('.hidden,[hidden],[aria-hidden="true"]') && !!element.getClientRects().length;
-    if ([...document.querySelectorAll('[aria-modal="true"]')].some(visible)) return false;
+    if ([...document.querySelectorAll('[aria-modal="true"],dialog[open]')].some(visible)) return false;
     // 他の設定画面の未保存の変更には干渉しない。
     if (document.body.dataset.activeScreen === 'settings-screen'
         && ![...document.querySelectorAll('#settings-client-always-latest')].some(visible)) return false;
@@ -310,7 +336,13 @@ export async function restoreManualVersion() {
                 sessionStorage.removeItem(MANUAL_RESTORE_ATTEMPT);
                 return false;
             }
-            if (!navigator.serviceWorker?.controller || !safeToReload()) return false;
+            // A default page may have lost its startup module and thus never
+            // reached app registration. Restore the exact selection first,
+            // then arrange for the worker to claim the page.
+            if (!navigator.serviceWorker?.controller) await ensureClientServiceWorker();
+            if (readAlwaysLatest() || !navigator.serviceWorker?.controller || !safeToReload({ manual: true })
+                || (localStorage.getItem(CURRENT_VERSION_KEY) || '') !== preference
+                || await readVersionRecord() !== commit) return false;
             if (sessionStorage.getItem(MANUAL_RESTORE_ATTEMPT) === commit) return false;
             sessionStorage.setItem(MANUAL_RESTORE_ATTEMPT, commit);
             state.reloading = true;
@@ -397,8 +429,11 @@ if (typeof document !== 'undefined' && document.getElementById('client-version-b
     if (!document.getElementById('client-version-bridge')?.hasAttribute('data-default')) consumeLegacyPostQuery();
     startAutomaticVersionChecks();
     // 旧版の設定画面からONにした場合も反映する。
-    document.addEventListener('change', event => {
-        if (event.target?.id === 'settings-client-always-latest' && event.target.checked)
-            setTimeout(() => void checkForLatest(undefined, {explicit:true}), 0);
-    });
+    if (!state.bridgeListener) {
+        state.bridgeListener = true;
+        document.addEventListener('change', event => {
+            if (event.target?.id === 'settings-client-always-latest' && event.target.checked)
+                setTimeout(() => void checkForLatest(undefined, {explicit:true}), 0);
+        });
+    }
 }

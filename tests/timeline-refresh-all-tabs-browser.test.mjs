@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { openClient, makePosts, postTop, topVisiblePostId } from './support/client-harness.mjs';
+import { openClient, makePosts } from './support/client-harness.mjs';
 
 const existing = makePosts(10, { startId: 100 });
 const author = { id: 18, name: 'Author', handle_id: 'author' };
@@ -128,8 +128,15 @@ async function swipePullToRefresh(page, cdp) {
 }
 
 async function triggerPullToRefresh(page, mobile, cdp) {
-    if (mobile) await swipePullToRefresh(page, cdp);
-    else await page.keyboard.press('Alt+KeyR');
+    if (!mobile) await page.keyboard.press('Alt+KeyR');
+    else if(cdp) await swipePullToRefresh(page, cdp);
+    else await page.evaluate(()=>{
+        scrollTo(0,0);
+        const target=document.elementFromPoint(195,300);
+        const fire=(type,y)=>{const touch={identifier:1,clientX:195,clientY:y,pageX:195,pageY:y,screenX:195,screenY:y,target};
+            const e=new Event(type,{bubbles:true,cancelable:true});Object.defineProperties(e,{touches:{value:type==='touchend'?[]:[touch]},changedTouches:{value:[touch]}});target.dispatchEvent(e);};
+        fire('touchstart',300);fire('touchmove',500);fire('touchend',500);
+    });
 }
 
 async function waitForPost(page, id) {
@@ -145,13 +152,13 @@ function assertTabRequest(request, key) {
     else assert.equal(request.tab, key);
 }
 
-for (const [label, mobile] of [['mobile', true], ['pc', false]]) {
-    test(`manual reload replaces ForYou and prepends other timelines (${label})`, { timeout: 180000 }, async (t) => {
+for (const [engine, mobile] of [['chromium',true],['chromium',false],['webkit',true],['webkit',false]]) {
+    test(`manual reload replaces every Home timeline (${engine} ${mobile?'mobile':'pc'})`, { timeout: 180000, skip:engine==='webkit'&&!process.env.NYAITTER_WEBKIT_PATH }, async (t) => {
         const { states, onApi } = createApi();
-        const client = await openClient({ mobile, posts: existing, onApi });
+        const client = await openClient({ engine, mobile, posts: existing, onApi });
         t.after(client.close);
         const { page, errors } = client;
-        const cdp = await client.context.newCDPSession(page);
+        const cdp = engine==='chromium'&&mobile ? await client.context.newCDPSession(page) : null;
         await page.locator('#timeline > .post').first().waitFor();
         await page.waitForTimeout(250);
 
@@ -170,66 +177,59 @@ for (const [label, mobile] of [['mobile', true], ['pc', false]]) {
             assert.deepEqual(await postIds(page), existing.map((post) => String(post.id)));
             await page.evaluate(() => window.scrollTo(0, 0));
 
-            // 1. At the top: active timeline tab re-tap.
+            // Active re-tap must use the response as the entire new head:
+            // removed rows disappear, and overlapping rows can change rank.
             const firstId = 1000 + tabIndex * 10 + 1;
-            state.posts = [newPost(firstId), ...state.posts];
+            state.posts = [newPost(firstId), existing[6], ...existing.slice(0,6)];
             state.requests.length = 0;
             await markNodes(page);
             await tapActiveTab(page, mobile);
             await waitForPost(page, firstId);
-            let ids = await postIds(page);
             assert.equal(state.requests.length, 1, `${tab.key} active tab should request once`);
             assertTabRequest(state.requests[0], tab.key);
-            assert.deepEqual(ids, [String(firstId), ...existing.map((post) => String(post.id))]);
-            assert.equal(new Set(ids).size, ids.length);
-            assert.equal(await keptNodesConnected(page), tab.key !== 'foryou', `${tab.key} active tab DOM identity`);
+            assert.deepEqual(await postIds(page), state.posts.map(post=>String(post.id)));
+            assert.equal(await keptNodesConnected(page), false);
             assert.equal(await page.evaluate(() => window.scrollY), 0);
 
-            // 2. While scrolled: active bottom navigation / sidebar Home re-tap.
-            await scrollToPost(page, '106');
-            const anchorId = await topVisiblePostId(page);
-            const topBefore = await postTop(page, anchorId);
-            const yBefore = await page.evaluate(() => window.scrollY);
+            // Explicit active Home re-tap shares the same replacement.
+            await scrollToPost(page, '105');
             const secondId = firstId + 1;
-            state.posts = [newPost(secondId), ...state.posts];
+            state.posts = [newPost(secondId), existing[1], existing[4], newPost(firstId)];
             state.requests.length = 0;
             await markNodes(page);
             await clickActiveHome(page, mobile);
             await waitForPost(page, secondId);
-            await page.waitForTimeout(200);
-            ids = await postIds(page);
-            assert.equal(state.requests.length, 1, `${tab.key} active Home should request once`);
-            assert.deepEqual(ids, [String(secondId), String(firstId), ...existing.map((post) => String(post.id))]);
-            assert.equal(new Set(ids).size, ids.length);
-            assert.equal(await keptNodesConnected(page), tab.key !== 'foryou', `${tab.key} active Home DOM identity`);
-            if (tab.key === 'foryou') {
-                assert.equal(await page.evaluate(() => window.scrollY), 0);
-            } else {
-                assert.ok(Math.abs((await postTop(page, anchorId)) - topBefore) <= 3,
-                    `${tab.key} active Home moved anchor ${anchorId}`);
-                assert.equal(await topVisiblePostId(page), anchorId);
-                assert.ok(await page.evaluate(() => window.scrollY) > yBefore);
-            }
+            assert.equal(state.requests.length, 1);
+            assert.deepEqual(await postIds(page), state.posts.map(post=>String(post.id)));
+            assert.equal(await keptNodesConnected(page), false);
+            assert.equal(await page.evaluate(() => window.scrollY), 0);
 
-            // 3. Pull-to-refresh.
-            await page.evaluate(() => window.scrollTo(0, 0));
-            await page.waitForTimeout(80);
-            const thirdId = firstId + 2;
-            state.posts = [newPost(thirdId), ...state.posts];
+            // PTR is also an authoritative replacement, including empty.
+            state.posts = [];
             state.requests.length = 0;
-            await markNodes(page);
+            const completed = page.waitForResponse(response => {
+                const u = new URL(response.url());
+                const req = {api:u.pathname.replace('/fixture-api',''),tab:u.searchParams.get('tab')};
+                try {assertTabRequest(req,tab.key);return true;} catch {return false;}
+            });
+            await triggerPullToRefresh(page, mobile, cdp);
+            await completed;
+            await page.waitForFunction(()=>document.querySelector('#timeline .load-more-trigger:not([aria-busy])')&&!document.querySelector('#timeline > .post'));
+            assert.equal(state.requests.length, 1,`${tab.key} PTR should request once`);
+            assert.deepEqual(await postIds(page), []);
+            assert.equal(await page.evaluate(() => window.scrollY), 0);
+
+            // Wait for the previous PTR lifecycle to finish (including its
+            // 220 ms completion feedback), then pull on an empty feed.
+            await page.waitForFunction(()=>!document.querySelector('#pull-to-refresh-indicator.is-refreshing'));
+            const thirdId = firstId + 2;
+            state.posts = [newPost(thirdId)];
+            state.requests.length = 0;
             await triggerPullToRefresh(page, mobile, cdp);
             await waitForPost(page, thirdId);
-            await page.waitForTimeout(200);
-            ids = await postIds(page);
-            assert.equal(state.requests.length, 1, `${tab.key} PTR should request once`);
-            assert.deepEqual(ids, [
-                String(thirdId), String(secondId), String(firstId),
-                ...existing.map((post) => String(post.id)),
-            ]);
-            assert.equal(new Set(ids).size, ids.length);
-            assert.equal(await keptNodesConnected(page), tab.key !== 'foryou', `${tab.key} PTR DOM identity`);
-            assert.equal(await page.evaluate(() => window.scrollY), 0);
+            assert.equal(state.requests.length,1);
+            assert.deepEqual(await postIds(page),[String(thirdId)]);
+            await page.waitForFunction(()=>!document.querySelector('#pull-to-refresh-indicator.is-refreshing'));
 
             if (tab.key === 'group:grp1') {
                 for (const [modeIndex, mode] of ['recommended', 'announcements'].entries()) {
@@ -237,14 +237,15 @@ for (const [label, mobile] of [['mobile', true], ['pc', false]]) {
                         localStorage.setItem('nyaitter_group_timeline_mode_17_grp1', value);
                     }, mode);
                     const modeId = firstId + 3 + modeIndex;
-                    state.posts = [newPost(modeId), ...state.posts];
+                    state.posts = [newPost(modeId)];
                     state.requests.length = 0;
                     await markNodes(page);
                     await tapActiveTab(page, mobile);
                     await waitForPost(page, modeId);
                     assert.equal(state.requests.length, 1);
                     assert.equal(state.requests[0].mode, mode);
-                    assert.equal(await keptNodesConnected(page), true);
+                    assert.deepEqual(await postIds(page), [String(modeId)]);
+                    assert.equal(await keptNodesConnected(page),false);
                 }
             }
             assert.deepEqual(errors, []);
@@ -280,57 +281,45 @@ test('mobile sidebar active Home re-tap replaces ForYou', { timeout: 60000 }, as
     assert.deepEqual(errors, []);
 });
 
-test('consecutive taps on following queue an Add and a failed Add recovers', { timeout: 60000 }, async (t) => {
-    const existingIds = existing.map((post) => String(post.id));
-    let phase = 'initial';
-    let refreshCalls = 0;
-    const onApi = async ({ api, json, route }) => {
-        if (api !== '/posts/page' && api !== '/posts/recommended/head') return false;
-        if (phase === 'initial') return json({ posts: existing, context: { users: [viewer] }, has_more: false }), true;
-        if (phase === 'error') {
-            return route.fulfill({ status: 500, json: { error: 'failed' } }), true;
+test('consecutive following refreshes share one replacement and failed replacement can retry', { timeout: 60000 }, async (t) => {
+    const started = Promise.withResolvers(), release = Promise.withResolvers();
+    let phase = 'initial', calls=0;
+    const onApi=async ({api,json,route})=>{
+        if(api!=='/posts/page'&&api!=='/posts/recommended/head') return false;
+        if(phase==='initial') return json({posts:existing,has_more:false}),true;
+        calls++;
+        if(phase==='held'){
+            started.resolve();await release.promise;
+            return json({posts:[newPost(910),existing[4]],has_more:false}),true;
         }
-        refreshCalls += 1;
-        if (phase === 'consecutive' && refreshCalls === 1) {
-            await new Promise((resolve) => setTimeout(resolve, 220));
-            return json({ posts: [newPost(910), ...existing], context: { users: [viewer] }, has_more: false }), true;
-        }
-        if (phase === 'consecutive') {
-            return json({ posts: [newPost(909), newPost(910), ...existing], context: { users: [viewer] }, has_more: false }), true;
-        }
-        return json({ posts: [newPost(908), newPost(909), newPost(910), ...existing], context: { users: [viewer] }, has_more: false }), true;
+        if(phase==='error') return route.fulfill({status:500,json:{error:'failed'}}),true;
+        return json({posts:[newPost(908)],has_more:false}),true;
     };
-    const client = await openClient({ mobile: true, posts: existing, onApi });
-    t.after(client.close);
-    const { page, errors } = client;
+    const client=await openClient({mobile:true,posts:existing,onApi});
+    t.after(async()=>{release.resolve();await client.close();});
+    const {page}=client;
     await page.locator('#timeline > .post').first().waitFor();
     await page.locator('.timeline-tab-button[data-tab="following"]').click();
     await page.locator('#timeline > .post').first().waitFor();
-    await page.waitForTimeout(200);
     await markNodes(page);
-
-    phase = 'consecutive';
-    await tapActiveTab(page, true);
-    await page.waitForTimeout(40);
-    await tapActiveTab(page, true);
-    await waitForPost(page, 909);
-    await page.waitForTimeout(250);
-    assert.equal(refreshCalls, 2);
-    assert.deepEqual(await postIds(page), ['909', '910', ...existingIds]);
-    assert.equal(await keptNodesConnected(page), true);
-
-    phase = 'error';
-    await tapActiveTab(page, true);
-    await page.waitForTimeout(350);
-    assert.deepEqual(await postIds(page), ['909', '910', ...existingIds]);
-    assert.equal(await keptNodesConnected(page), true);
-
-    phase = 'recover';
-    await tapActiveTab(page, true);
-    await waitForPost(page, 908);
-    assert.deepEqual(await postIds(page), ['908', '909', '910', ...existingIds]);
-    assert.equal(new Set(await postIds(page)).size, 13);
-    assert.deepEqual(errors, []);
+    phase='held';
+    await tapActiveTab(page,true);
+    await started.promise;
+    await tapActiveTab(page,true);
+    assert.equal(calls,1);
+    release.resolve();
+    await waitForPost(page,910);
+    assert.deepEqual(await postIds(page),['910','104']);
+    assert.equal(await keptNodesConnected(page),false);
+    phase='error';
+    const failed=page.waitForResponse(r=>r.status()===500&&r.url().includes('/posts/page'));
+    await tapActiveTab(page,true);
+    await failed;
+    await page.locator('#timeline .load-more-trigger').waitFor();
+    phase='recover';
+    await tapActiveTab(page,true);
+    await waitForPost(page,908);
+    assert.deepEqual(await postIds(page),['908']);
 });
 
 
@@ -436,4 +425,123 @@ test('Changing Home tabs cancels an unfinished old page and never paints its res
     await page.waitForTimeout(250);
     assert.equal(await page.locator('#timeline > .post[data-post-id="777"]').count(), 0);
     assert.deepEqual(errors, []);
+});
+
+for(const engine of ['chromium','webkit']) test(`${engine}: following and group new-post notices remain Add and wait for explicit replacement`,{
+    timeout:90000,skip:engine==='webkit'&&!process.env.NYAITTER_WEBKIT_PATH
+},async t=>{
+    const {states,onApi}=createApi();
+    let socket, held=null, idReads=[];
+    const client=await openClient({engine,mobile:true,posts:existing,onRealtime:ws=>{
+        socket=ws;ws.onMessage(raw=>{if(JSON.parse(String(raw)).type==='ping')ws.send(JSON.stringify({type:'pong'}));});
+    },onApi:async args=>{
+        const {api,url,json}=args;
+        if(api==='/posts/page'&&url.searchParams.get('mode')==='ids'){
+            const raw=url.searchParams.get('ids');
+            const ids=raw?.split(',').map(Number)||[];
+            idReads.push(...ids);
+            return json({posts:ids.map(newPost),context:{users:[author]},has_more:false}),true;
+        }
+        if(held && (api==='/groups/grp1/posts'||api==='/posts/page'&&url.searchParams.get('tab')==='following')){
+            const gate=held;held=null;gate.started.resolve();await gate.release.promise;
+        }
+        return onApi(args);
+    }});
+    t.after(client.close);
+    const {page,errors}=client;
+    await page.locator('#timeline > .post').first().waitFor();
+    for(const [index,tab] of ['following','group:grp1'].entries()){
+        const state=states.get(tab);
+        const selected=page.locator(`.timeline-tab-button[data-tab="${tab}"]`);
+        await selected.click();
+        await page.waitForFunction(()=>document.querySelectorAll('#timeline > .post').length===10);
+        for(let n=0;n<50&&!socket;n++)await page.waitForTimeout(50);
+        assert.ok(socket);
+        const oldNodes=await page.locator('#timeline > .post').elementHandles();
+        const ordinaryId=800+10*index;
+        const notify=id=>socket.send(JSON.stringify({type:'timeline_post',stream:tab,post_id:id,author_id:author.id}));
+        notify(ordinaryId);
+        await waitForPost(page,ordinaryId);
+        assert.deepEqual(await postIds(page),[String(ordinaryId),...existing.map(p=>String(p.id))]);
+        assert.ok(await page.evaluate(nodes=>nodes.every(n=>n.isConnected),oldNodes));
+        const replacementId=ordinaryId+1, realtimeId=ordinaryId+2;
+        state.posts=[newPost(replacementId),existing[4]];
+        const gate={started:Promise.withResolvers(),release:Promise.withResolvers()};
+        held=gate;
+        t.after(()=>gate.release.resolve());
+        await selected.tap();await gate.started.promise;
+        notify(realtimeId);
+        // When the explicit head is pending the ID request must not overtake
+        // it and paint a row that the refreshed head would remove.
+        await page.waitForTimeout(500);
+        assert.equal(idReads.filter(id=>id===realtimeId).length,0);
+        gate.release.resolve();
+        await waitForPost(page,realtimeId);
+        assert.deepEqual(await postIds(page),[String(realtimeId),String(replacementId),'104']);
+        assert.equal(idReads.filter(id=>id===realtimeId).length,1);
+    }
+    assert.deepEqual(errors,[]);
+});
+
+test('aborted replacement for a previously selected Home tab cannot paint into its successor', {timeout:60000},async t=>{
+    const {states,onApi}=createApi();
+    const held=Promise.withResolvers(),release=Promise.withResolvers(),aborted=Promise.withResolvers();
+    let replace=false;
+    const client=await openClient({mobile:true,posts:existing,onApi:async args=>{
+        if(replace&&args.api==='/posts/page'&&args.url.searchParams.get('tab')==='following'){
+            held.resolve();await release.promise;
+            await args.json({posts:[newPost(999)],has_more:false}).catch(()=>{});
+            return true;
+        }
+        return onApi(args);
+    }});
+    t.after(async()=>{release.resolve();await client.close();});
+    const {page}=client;
+    await page.locator('#timeline > .post').first().waitFor();
+    const following=page.locator('.timeline-tab-button[data-tab="following"]');
+    await following.click();
+    await page.waitForFunction(()=>document.querySelector('#timeline [data-post-id="100"]'));
+    await page.waitForTimeout(100);
+    replace=true;
+    page.on('requestfailed',request=>{
+        if(new URL(request.url()).searchParams.get('tab')==='following')aborted.resolve();
+    });
+    await following.tap();await held.promise;
+    await page.locator('.timeline-tab-button[data-tab="list:news"]').click();
+    await page.waitForFunction(()=>document.querySelector('#timeline [data-post-id="100"]'));
+    await Promise.race([aborted.promise,new Promise((_,reject)=>setTimeout(()=>reject(new Error('old request not aborted')),2000))]);
+    release.resolve();
+    await page.waitForTimeout(250);
+    assert.equal(await page.locator('#timeline > .post[data-post-id="999"]').count(),0);
+    assert.deepEqual(await postIds(page),states.get('list:news').posts.map(p=>String(p.id)));
+});
+
+test('replacing one Home tab leaves another retained tab and its independent scroll untouched', {timeout:60000},async t=>{
+    const {states,onApi}=createApi();
+    const original=makePosts(24,{startId:400}), followingRows=makePosts(24,{startId:500}), freshFollowing=makePosts(24,{startId:600});
+    states.get('foryou').posts=original;
+    states.get('following').posts=followingRows;
+    const client=await openClient({mobile:true,posts:original,onApi});
+    t.after(client.close);
+    const {page,errors}=client;
+    await waitForPost(page,418);
+    await scrollToPost(page,418);
+    await page.waitForFunction(()=>JSON.stringify(sessionStorage).includes('418'));
+    const anchor=page.locator('#timeline > .post[data-post-id="418"]');
+    const top=await anchor.evaluate(el=>el.getBoundingClientRect().top);
+    const originalAnchor=await anchor.elementHandle();
+    const requestsBefore=states.get('foryou').requests.length;
+    await page.locator('.timeline-tab-button[data-tab="following"]').click();
+    await waitForPost(page,508);
+    assert.equal(await page.evaluate(()=>scrollY),0);
+    states.get('following').posts=freshFollowing;
+    await tapActiveTab(page,true);
+    await waitForPost(page,608);
+    assert.deepEqual(await postIds(page),freshFollowing.map(p=>String(p.id)));
+    await page.locator('.timeline-tab-button[data-tab="foryou"]').click();
+    await waitForPost(page,418);
+    assert.ok(await anchor.evaluate((el,original)=>el===original,originalAnchor));
+    await page.waitForFunction(({top})=>Math.abs(document.querySelector('#timeline > .post[data-post-id="418"]').getBoundingClientRect().top-top)<=3,{top});
+    assert.equal(states.get('foryou').requests.length,requestsBefore);
+    assert.deepEqual(errors,[]);
 });

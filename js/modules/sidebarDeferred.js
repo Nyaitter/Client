@@ -18,6 +18,7 @@ import {
     matchesMedia,
 } from '../utils/helpers.js';
 import { detachPanelToViewport, positionPanelInViewport, restoreDetachedPanel, restoreDetachedPanelsIn, syncNavIndicator } from './sidebar.js';
+import { createSidebarOverflowMotion } from './sidebarOverflowMotion.js';
 import '../iconsExtra.js';
 
 function getSafeWidgetUrl(value) {
@@ -36,9 +37,6 @@ let lastRecommendationsHTML = null;
 let lastRecommendationsViewer = null;
 
 const sidebarHidden = window.matchMedia?.('(max-width: 880px)');
-sidebarHidden?.addEventListener?.('change', ({ matches }) => {
-    if (!matches) void loadRightSidebar();
-});
 
 export async function loadRightSidebar() {
     const viewer = getCurrentUser()?.id ?? null;
@@ -140,7 +138,10 @@ export async function loadRightSidebar() {
     }
 }
 
-export function setupSidebarOverflowMenu() {
+export function setupSidebarOverflowMenu({ restoreMoreFocus = false } = {}) {
+    const focused = document.activeElement;
+    restoreMoreFocus = restoreMoreFocus || focused?.matches('#nav-menu-top .nav-overflow-toggle') ||
+        Boolean(focused?.closest('#nav-overflow-panel'));
     if (sidebarOverflowAbortController) {
         sidebarOverflowAbortController.abort();
         sidebarOverflowAbortController = null;
@@ -179,6 +180,13 @@ export function setupSidebarOverflowMenu() {
     }
 
     if (matchesMedia('(max-width: 544px)')) return;
+
+    const focusVisibleNav = () => {
+        if (!restoreMoreFocus) return;
+        const target = focused?.isConnected && focused.getClientRects().length
+            ? focused : menu?.querySelector(':scope > a.nav-item.active, :scope > a.nav-item');
+        target?.focus({ preventScroll: true });
+    };
 
     const logo = DOM.navLogo;
     const menuBottom = DOM.navMenuBottom;
@@ -219,7 +227,10 @@ export function setupSidebarOverflowMenu() {
         return total + gap * Math.max(0, count - 1);
     };
 
-    if (!pinnedLinks.length && menuContentHeight() <= availableMenuHeight()) return;
+    if (!pinnedLinks.length && menuContentHeight() <= availableMenuHeight()) {
+        focusVisibleNav();
+        return;
+    }
 
     const overflow = document.createElement('div');
     overflow.className = 'nav-overflow-menu nui-nav';
@@ -245,32 +256,39 @@ export function setupSidebarOverflowMenu() {
 
     if (!pinnedLinks.length && visibleCount === flexLinks.length) {
         overflow.remove();
+        focusVisibleNav();
         return;
     }
 
+    if (restoreMoreFocus) toggle.focus({ preventScroll: true });
     sidebarOverflowAbortController = new AbortController();
     const { signal } = sidebarOverflowAbortController;
 
-    const closeOverflow = () => {
+    const motion = createSidebarOverflowMotion({
+        panel, toggle, signal,
+        position: () => {
+            detachPanelToViewport(panel);
+            positionPanelInViewport(panel, toggle);
+        },
+        restore: () => restoreDetachedPanel(panel),
+    });
+
+    const closeOverflow = ({ restoreFocus = false } = {}) => {
+        if (restoreFocus && overflow.classList.contains('is-open')) toggle.focus({ preventScroll: true });
         overflow.classList.remove('is-open');
         sidebar?.classList.remove('sidebar-overflow-open');
-        panel.classList.add('hidden');
-        restoreDetachedPanel(panel);
-        toggle?.setAttribute('aria-expanded', 'false');
-    };
-
-    const positionOverflowPanel = () => {
-        if (!toggle || panel.classList.contains('hidden')) return;
-        detachPanelToViewport(panel);
-        positionPanelInViewport(panel, toggle);
+        motion.hide();
     };
 
     const toggleOverflow = () => {
-        const isOpen = overflow.classList.toggle('is-open');
-        sidebar?.classList.toggle('sidebar-overflow-open', isOpen);
-        panel.classList.toggle('hidden', !isOpen);
-        toggle?.setAttribute('aria-expanded', String(isOpen));
-        if (isOpen) positionOverflowPanel();
+        if (overflow.classList.contains('is-open')) {
+            closeOverflow({ restoreFocus: true });
+            return;
+        }
+        overflow.classList.add('is-open');
+        sidebar?.classList.add('sidebar-overflow-open');
+        motion.show();
+        panel.querySelector('a[href]')?.focus({ preventScroll: true });
     };
 
     toggle?.addEventListener('click', (event) => {
@@ -283,8 +301,11 @@ export function setupSidebarOverflowMenu() {
     }, { signal });
 
     document.addEventListener('keydown', (event) => {
-        if (event.key === 'Escape') closeOverflow();
-    }, { signal });
+        if (event.key !== 'Escape' || event.isComposing || !overflow.classList.contains('is-open')) return;
+        event.preventDefault();
+        event.stopPropagation();
+        closeOverflow({ restoreFocus: true });
+    }, { signal, capture: true });
 
     syncNavIndicator(menu);
 }

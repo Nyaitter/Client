@@ -333,7 +333,7 @@ test('missing client pin recovers only the committed build requested by a lazy i
 test('pinned navigation annotates the single default bridge with the actually served commit', async()=>{
     const sw=loadServiceWorker();
     const source='fixture/right';
-    const html='<html><head><script id="client-version-bridge" data-default type="module" src="./client-version-policy.js"></script></head></html>';
+    const html='<html><head><script id="client-version-bridge" data-default type="module" src="./client-version-entry.js?v=1234567890abcdef"></script></head></html>';
     sw.caches=fakeCaches(new Map([
         ['nyaitter-version-record',fakeVersionCache({'https://version.record/selected':new Response(COMMIT,{headers:{'X-Nyaitter-Client-Source':source}})})],
         ['client-version:'+source+':'+COMMIT,fakeVersionCache({'index.html':html})]
@@ -343,5 +343,40 @@ test('pinned navigation annotates the single default bridge with the actually se
     const result=await (await response).text();
     assert.equal((result.match(/id="client-version-bridge"/g)||[]).length,1);
     assert.match(result,new RegExp('data-commit="'+COMMIT+'"'));
-    assert.doesNotMatch(result,/data-default/);
+    assert.doesNotMatch(result,/data-default|client-version-entry/);
+    assert.match(result,/src="\.\/client-version-policy\.js"/);
+});
+
+
+test('standalone entry cache is keyed by its exact build query and never falls back to a different loader or pin', async()=>{
+    const sw=loadServiceWorker();
+    const a='https://client.test/client-version-entry.js?v=aaaaaaaaaaaaaaaa';
+    const b='https://client.test/client-version-entry.js?v=bbbbbbbbbbbbbbbb';
+    const map=new Map([[a,new Response('loader-a')]]);
+    const key=input=>typeof input==='string'?input:input.url;
+    sw.caches=fakeCaches(new Map([
+        ['nyaitter-client-static-v1',{match:async k=>map.get(key(k))?.clone(),put:async(k,v)=>map.set(key(k),v.clone())}],
+        ['nyaitter-version-record',fakeVersionCache({'https://version.record/selected':new Response(COMMIT)})]
+    ]));
+    const calls=[];
+    sw.fetch=async input=>{calls.push(key(input));throw new Error('offline')};
+    function request(url) {
+        let response;
+        sw.listeners.get('fetch')({request:new Request(url),clientId:'old-pinned-client',respondWith(p){response=p;},waitUntil(){}});
+        return response;
+    }
+    assert.equal(await (await request(a)).text(),'loader-a');
+    assert.deepEqual(calls,[]);
+    assert.equal((await request(b)).status,503);
+    assert.deepEqual(calls,[b]);
+    sw.fetch=async input=>{
+        calls.push(key(input));
+        const response=new Response('loader-b');
+        Object.defineProperty(response,'type',{value:'basic'});
+        return response;
+    };
+    await sw.cacheStartupAssets([b]);
+    sw.fetch=async()=>{throw new Error('offline after caching')};
+    assert.equal(await (await request(b)).text(),'loader-b');
+    assert.equal(await (await request(a)).text(),'loader-a');
 });

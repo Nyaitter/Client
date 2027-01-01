@@ -11,11 +11,17 @@ function needsLoginScript() {
 }
 
 async function startApp() {
-    await config.ready;
-    const endpoint = new URL(config.apiEndpoint, location.href);
-    globalThis.NyaitterClientInstance = new globalThis.Nyaitter.NyaitterClient({
-        baseUrl: `${endpoint.origin}${endpoint.pathname.replace(/\/+$/, '')}`,
-    });
+    const early = globalThis.NyaitterStartupPreflight;
+    const candidate = early && await early.ready;
+    if (candidate && early.isCurrent(candidate)) {
+        globalThis.NyaitterClientInstance = candidate;
+    } else {
+        await config.ready;
+        const endpoint = new URL(config.apiEndpoint, location.href);
+        globalThis.NyaitterClientInstance = new globalThis.Nyaitter.NyaitterClient({
+            baseUrl: `${endpoint.origin}${endpoint.pathname.replace(/\/+$/, '')}`,
+        });
+    }
 
     if (needsLoginScript()) {
         await import('./login.js');
@@ -35,13 +41,13 @@ try {
 }
 
 const retry = document.getElementById('boot-retry-btn');
-retry.addEventListener('click', () => location.reload());
-window.addEventListener('unhandledrejection', (event) => {
-    if (reloadAfterChunkFailure(event.reason)) event.preventDefault();
-});
+retry.onclick = () => location.reload();
 startApp().catch((error) => {
     if (reloadAfterChunkFailure(error)) return;
     window.dispatchEvent(new CustomEvent('nyaitter-bootstrap-error', { detail: error }));
-    document.getElementById('boot-status').textContent = lt('error.connection.body');
-    retry.hidden = false;
+    // A bare startup fixture / older boot-globals still has a retry path.
+    if (!window.NyaitterErrorFeedback) {
+        document.getElementById('boot-status').textContent = lt('error.connection.body');
+        retry.hidden = false;
+    }
 });

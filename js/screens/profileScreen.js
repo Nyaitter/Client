@@ -55,7 +55,7 @@ import {
 } from '../modules/pagination.js';
 import { loadUsersWithPagination } from '../modules/userPagination.js';
 import { openPostSearch } from '../utils/postSearchOptions.js';
-import { animateTabContentSwitch } from '../modules/tabSwipe.js';
+import { animateTabContentSwitch } from '../modules/tabContentMotion.js';
 import {
     getScrollRouteKey,
     getSavedScrollTargetY,

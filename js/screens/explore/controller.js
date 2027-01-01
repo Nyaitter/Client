@@ -5,7 +5,7 @@ import {
 import { DOM } from '../../dom.js';
 import { getCurrentUser } from '../../state.js';
 
-import { initTabGroup } from '../../modules/tabSwipe.js';
+import { initTabGroup } from '../../modules/tabGroup.js';
 import { getActiveScreenContext } from '../../screenManager.js';
 
 import { trackSearchComposition } from '../../utils/searchIme.js';

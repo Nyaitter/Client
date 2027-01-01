@@ -13,6 +13,7 @@ import {
     restoreDetachedPanel,
     syncNavIndicator,
 } from './sidebar.js';
+import { createSidebarOverflowMotion } from './sidebarOverflowMotion.js';
 import '../iconsExtra.js';
 
 let mobileSidebarOpen = false;
@@ -24,7 +25,7 @@ let sidebarOpener = null;
 const FOCUSABLE = 'a[href], button:not([disabled])';
 
 function canFocus(element) {
-    return element instanceof HTMLElement && element.tabIndex >= 0 && element.getClientRects().length > 0;
+    return element instanceof HTMLElement && element.tabIndex >= 0 && !element.closest('[inert]') && element.getClientRects().length > 0;
 }
 
 export function closeMobileSidebar({ fromHistory = false, restoreFocus = true } = {}) {
@@ -96,38 +97,37 @@ function setupMobileSidebarOverflow(overlay, signal, navigate) {
     const toggle = overflow.querySelector('.nav-overflow-toggle');
     const panel = overflow.querySelector('.nav-overflow-panel');
 
-    const closeOverflow = ({ restoreFocus = false } = {}) => {
+    const motion = createSidebarOverflowMotion({
+        panel, toggle, signal,
+        position: () => {
+            detachPanelToViewport(panel, overlay);
+            positionPanelInViewport(panel, toggle);
+        },
+        restore: () => restoreDetachedPanel(panel),
+    });
+    const closeOverflow = ({ restoreFocus = false, instant = false } = {}) => {
         const wasOpen = overflow.classList.contains('is-open');
         if (restoreFocus && wasOpen && canFocus(toggle)) toggle.focus({ preventScroll: true });
         overflow.classList.remove('is-open');
-        panel.classList.add('hidden');
-        restoreDetachedPanel(panel);
-        toggle?.setAttribute('aria-expanded', 'false');
+        motion.hide({ instant });
         return wasOpen;
-    };
-    const positionOverflowPanel = () => {
-        if (!toggle || panel.classList.contains('hidden')) return;
-        detachPanelToViewport(panel, overlay);
-        positionPanelInViewport(panel, toggle);
     };
     const toggleOverflow = () => {
         if (closeOverflow({ restoreFocus: true })) return;
         overflow.classList.add('is-open');
-        panel.classList.remove('hidden');
-        toggle.setAttribute('aria-expanded', 'true');
-        positionOverflowPanel();
-        const motion = overlay.querySelector('.mobile-sidebar-panel')?.getAnimations() || [];
-        if (motion.length) void Promise.allSettled(motion.map(animation => animation.finished)).then(() => {
-            if (!signal.aborted) positionOverflowPanel();
+        motion.show();
+        const drawerMotion = overlay.querySelector('.mobile-sidebar-panel')?.getAnimations() || [];
+        if (drawerMotion.length) void Promise.allSettled(drawerMotion.map(animation => animation.finished)).then(() => {
+            if (!signal.aborted) motion.reposition();
         });
-        panel.querySelector(FOCUSABLE)?.focus();
+        panel.querySelector(FOCUSABLE)?.focus({ preventScroll: true });
     };
     function applyOverflow() {
         if (!menu.isConnected || signal.aborted) return;
         const focused = document.activeElement;
         const focusWasInMenu = menu.contains(focused) || panel.contains(focused);
         const wasOpen = overflow.classList.contains('is-open');
-        closeOverflow();
+        closeOverflow({ instant: true });
         menu.append(...flexLinks);
         panel.replaceChildren(...pinnedLinks);
         overflow.remove();
@@ -143,9 +143,7 @@ function setupMobileSidebarOverflow(overlay, signal, navigate) {
             }
             if (wasOpen) {
                 overflow.classList.add('is-open');
-                panel.classList.remove('hidden');
-                toggle?.setAttribute('aria-expanded', 'true');
-                positionOverflowPanel();
+                motion.show({ instant: true });
             }
         }
         syncNavIndicator(menu);
@@ -176,7 +174,7 @@ function setupMobileSidebarOverflow(overlay, signal, navigate) {
     signal.addEventListener('abort', () => {
         menuObserver.disconnect();
         cancelAnimationFrame(resizeFrame);
-        closeOverflow();
+        closeOverflow({ instant: true });
     }, { once: true });
     toggle?.addEventListener('click', (event) => {
         event.stopPropagation();

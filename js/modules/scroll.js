@@ -7,6 +7,7 @@ import {
     getLayoutTop,
     startScrollAnchorSession,
     stopScrollAnchorSession,
+    isScrollAnchorSessionActive,
 } from './scrollAnchor.js';
 
 export const MAX_SAVED_SCROLL_POSITIONS = 50;
@@ -15,6 +16,7 @@ export const SCROLL_ANCHOR_STORAGE_KEY = 'nyaitter_scroll_anchors';
 
 let activeScrollRouteKey = null;
 let pendingScrollSaveTimer = null;
+let explicitSmoothScroll = null;
 let savedScrollMemory = new Map();
 let savedAnchorMemory = new Map();
 let scrollRestoreInProgress = false;
@@ -82,10 +84,10 @@ function updateNavigationKind() {
 // ウィンドウを、固定レイアウトの画面では画面内のスクロール領域を対象にする。
 export function scrollActiveScreenToTop() {
     if ((window.scrollY || 0) > 0) {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        smoothScrollWindowTo(0);
         return;
     }
-    const screen = document.querySelector('.screen:not(.hidden)');
+    const screen = document.querySelector('.screen:not(.hidden):not([inert])');
     let scroller = null;
     if (screen) {
         for (const element of screen.querySelectorAll('*')) {
@@ -101,11 +103,61 @@ export function scrollActiveScreenToTop() {
         scroller.scrollTo({ top: reversed ? -scroller.scrollHeight : 0, behavior: 'smooth' });
         return;
     }
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    smoothScrollWindowTo(0);
 }
 
 // scrollY is the persisted visual coordinate. Calibrate scrollTo's input
 // coordinate against the browser's measured result instead of assuming they match.
+function finishExplicitSmoothScroll() {
+    const operation = explicitSmoothScroll;
+    if (!operation) return;
+    explicitSmoothScroll = null;
+    operation.controller.abort();
+    if (operation.frame !== null) cancelAnimationFrame(operation.frame);
+}
+
+// Deliberate navigation (e.g. the new-post indicator) owns native smooth
+// scrolling until it reaches the destination or actually settles. Scroll
+// saving stays enabled; only passive anchor setup is deferred.
+export function smoothScrollWindowTo(visualY) {
+    finishExplicitSmoothScroll();
+    stopScrollAnchorSession();
+    const target = Math.max(0, Number(visualY) || 0);
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || Math.abs(window.scrollY-target)<=1) {
+        scrollWindowTo(target);
+        return;
+    }
+    const operation = { controller: new AbortController(), frame: null };
+    explicitSmoothScroll = operation;
+    const { signal } = operation.controller;
+    const completed = () => {
+        if (explicitSmoothScroll === operation) finishExplicitSmoothScroll();
+    };
+    const atTarget = () => {
+        if (Math.abs((window.scrollY || 0) - target) <= 1) completed();
+    };
+    window.addEventListener('scroll', atTarget, { passive: true, signal });
+    if ('onscrollend' in document) {
+        document.addEventListener('scrollend', completed, { signal });
+    } else {
+        // Older browsers without scrollend can detect native completion
+        // from successive rendered coordinates without a fixed duration.
+        let previous = window.scrollY, steady = 0, moved = false;
+        const frame = () => {
+            if (signal.aborted) return;
+            const y = window.scrollY;
+            if (Math.abs(y-previous) > .1) { moved = true; steady = 0; }
+            else steady++;
+            previous = y;
+            if (Math.abs(y-target)<=1 || steady >= (moved ? 4 : 8)) completed();
+            else operation.frame = requestAnimationFrame(frame);
+        };
+        operation.frame = requestAnimationFrame(frame);
+    }
+    window.scrollTo({ top: target, left: 0, behavior: 'smooth' });
+    atTarget();
+}
+
 export function scrollWindowTo(visualY) {
     const targetY = Math.max(0, Number(visualY) || 0);
     let inputY = targetY;
@@ -320,7 +372,11 @@ export function scheduleScrollPositionSave() {
     pendingScrollSaveTimer = setTimeout(() => {
         pendingScrollSaveTimer = null;
         const anchor = saveScrollPosition();
-        if (anchor) {
+        // A correction also emits a scroll event. Persist its latest
+        // position, but never replace the explicit session with a newly
+        // measured intermediate anchor. User movement releases that
+        // session; the next save then starts ordinary passive following.
+        if (anchor && !explicitSmoothScroll && !isScrollAnchorSessionActive()) {
             startScrollAnchorSession(anchor.element, anchor.top, {
                 watch: [anchor.timeline],
                 timeoutMs: 4000,
@@ -329,7 +385,8 @@ export function scheduleScrollPositionSave() {
     }, 100);
 }
 
-export function beginScrollRouteTransition() {
+export function beginScrollRouteTransition({ skipOutgoingSave = false } = {}) {
+    finishExplicitSmoothScroll();
     stopScrollAnchorSession();
     const wasRestoring = scrollRestoreInProgress;
     const isSameHashTraversal = isSameScrollHashHistoryTraversal();
@@ -338,7 +395,7 @@ export function beginScrollRouteTransition() {
     updateNavigationKind();
     // hashchange runs after the browser may reset scrollY to 0. Do not let
     // that navigation reset erase the outgoing route's previously saved position.
-    if (activeScrollRouteKey) {
+    if (activeScrollRouteKey && !skipOutgoingSave) {
         const currentY = window.scrollY || 0;
         if (activeScrollHash && isHistoryScopedHash(activeScrollHash)) {
             // 復元途中で離れる場合は、元の位置を残す。
@@ -378,7 +435,7 @@ export function claimInitialScrollPosition(routeKey = getScrollRouteKey()) {
     claimedInitialScroll = { routeKey, at: Date.now() };
 }
 
-export function restoreScrollPosition(targetRouteKey = null) {
+export function restoreScrollPosition(targetRouteKey = null, onSettled = null) {
     const routeKey = targetRouteKey || getScrollRouteKey();
     activeScrollRouteKey = routeKey;
     activeScrollHash = window.location.hash;
@@ -395,6 +452,7 @@ export function restoreScrollPosition(targetRouteKey = null) {
                 pendingScrollSaveTimer = null;
             }
             stopScrollAnchorSession();
+            onSettled?.();
             return;
         }
     }
@@ -420,6 +478,7 @@ export function restoreScrollPosition(targetRouteKey = null) {
         }
         scrollRestoreInProgress = false;
         window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+        onSettled?.();
         return;
     }
 
@@ -451,7 +510,13 @@ export function restoreScrollPosition(targetRouteKey = null) {
     let lastHeight = -1;
     let stableChecks = 0;
     let userInterrupted = false;
-    const markUserInterrupt = () => { userInterrupted = true; };
+    const markUserInterrupt = () => {
+        // While the Home viewport is being horizontally moved, the live
+        // document is hidden and its current scrollY may still be a
+        // temporary content-visibility estimate. A new tab gesture must not
+        // save that invisible estimate over the destination's own anchor.
+        if (!document.body.classList.contains('home-tab-motion-active')) userInterrupted = true;
+    };
     window.addEventListener('wheel', markUserInterrupt, { passive: true });
     window.addEventListener('touchstart', markUserInterrupt, { passive: true });
     window.addEventListener('keydown', markUserInterrupt);
@@ -468,6 +533,7 @@ export function restoreScrollPosition(targetRouteKey = null) {
     const finishPolling = () => {
         removeInterruptListeners();
         if (version !== scrollRestoreVersion || activeScrollRouteKey !== routeKey) return;
+        onSettled?.();
         if (userInterrupted) {
             releaseRestore();
             return;

@@ -18,9 +18,8 @@ import { ICONS, decorateMenuButtons } from './icons.js';
 import { getCurrentUser, getCurrentTimelineTab } from './state.js';
 import { router } from './router.js';
 import { tryOpenQuickSpaceDetail } from './modules/quickspaceBridge.js';
-import { clearRealtimeTimelineUpdate } from './modules/cache.js';
-import { switchTimelineTab, scrollToTimelineTop, refreshTimeline } from './screens/timelineScreen.js';
-import { animateTabContentSwitch } from './modules/tabSwipe.js';
+import { scrollToTimelineTop, refreshTimeline } from './screens/timelineScreen.js';
+import { switchHomeTimelineTab } from './modules/tabSwipe.js';
 // DM/admin screens load on navigation (see screenRegistry.js); the modal
 // entry points used here follow the same on-demand loading.
 const openCreateDmModal = async (...args) => {
@@ -788,28 +787,13 @@ function handleGlobalClick(e) {
             void refreshTimeline({ tab: timelineTab.dataset.tab });
             return;
         }
-        clearRealtimeTimelineUpdate();
-        // タップでの切り替えも、スワイプと同じ向きにスクロールで動く。
-        if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-            const tabs = [...document.querySelectorAll('.timeline-tab-button')]
-                .filter((btn) => !btn.classList.contains('hidden') && btn.offsetParent !== null);
-            const prevIndex = tabs.findIndex((btn) => btn.classList.contains('active'));
-            const nextIndex = tabs.indexOf(timelineTab);
-            if (prevIndex >= 0 && nextIndex >= 0 && prevIndex !== nextIndex) {
-                const direction = nextIndex > prevIndex ? 1 : -1;
-                void animateTabContentSwitch(DOM.timeline, direction, () =>
-                    switchTimelineTab(timelineTab.dataset.tab, {
-                        forceRefresh: false,
-                        resetScroll: false,
-                    }),
-                );
-                return;
-            }
-        }
-        void switchTimelineTab(timelineTab.dataset.tab, {
-            forceRefresh: false,
-            resetScroll: false,
-        });
+        const tabs = [...document.querySelectorAll('.timeline-tab-button')]
+            .filter((btn) => !btn.classList.contains('hidden') && btn.offsetParent !== null);
+        const prevIndex = tabs.findIndex((btn) => btn.classList.contains('active'));
+        const nextIndex = tabs.indexOf(timelineTab);
+        const direction = prevIndex >= 0 && nextIndex >= 0 && prevIndex !== nextIndex
+            ? (nextIndex > prevIndex ? 1 : -1) : 0;
+        void switchHomeTimelineTab(timelineTab, direction);
         return;
     }
 

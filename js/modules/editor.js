@@ -1,4 +1,5 @@
 import { lazyModule } from '../utils/lazyModule.js';
+import { convertTextareaToDirectEditor } from './editorElement.js';
 import { buildTableSource, splitTableRowCells, isTableDelimiterLine, findMarkdownTableBlock, canRenderTableBlockAtCaret } from './editorTableSource.js';
 import {
     ensureNyaitterImeReady,
@@ -17,6 +18,7 @@ import {
 import { getCachedUser, getCachedUserByHandleId } from './cache.js';
 import { scheduleNextFrame, showToast } from '../utils/helpers.js';
 import { applyServerInputLimits } from '../utils/inputLimits.js';
+import { positionElementRelativeToAnchor, trackAnchoredElement } from '../utils/anchorPosition.js';
 import { ICONS } from '../icons.js';
 import '../iconsExtra.js';
 
@@ -326,7 +328,7 @@ function snapStrandedTableCaretInActiveEditor() {
     const element = anchor instanceof Element ? anchor : anchor.parentElement;
     const editor = element?.closest('[data-direct-content-editor="true"]');
     if (!(editor instanceof HTMLElement) || !editor.isContentEditable) return;
-    if (editor._markdownEditorCompositionActive || editor._nyaitterImeComposition?.active) return;
+    if (document.activeElement !== editor || editor._markdownEditorCompositionActive || editor._nyaitterImeComposition?.active) return;
     snapStrandedTableCaret(editor);
 }
 
@@ -640,44 +642,45 @@ export function getMarkdownEditorValue(editor) {
     return '';
 }
 
-function getContentEditableSelection(editor) {
+function getEditorSourceOffset(editor, container, offset) {
+    const direct = getDirectEditorSourceOffset(editor, container, offset);
+    if (direct !== null) return direct;
+    const range = document.createRange();
+    range.selectNodeContents(editor);
+    range.setEnd(container, offset);
+    return serializeDirectEditorRange(editor, range).length;
+}
+
+// Source offsets belong to the editor even while a toolbar, menu or another
+// input owns the browser focus. Moving the DOM selection into an unfocused
+// contenteditable can implicitly focus it (and open a mobile keyboard).
+const editorSelections = new WeakMap();
+function readContentEditableSelection(editor) {
     const selection = window.getSelection?.();
-    if (!selection || selection.rangeCount === 0 || !editor.contains(selection.anchorNode)) {
-        const length = getMarkdownEditorValue(editor).length;
-        return { start: length, end: length, direction: 'none' };
-    }
+    if (!selection?.rangeCount || !editor.contains(selection.anchorNode)
+        || !editor.contains(selection.focusNode)) return null;
     const range = selection.getRangeAt(0);
-    const directStart = getDirectEditorSourceOffset(
-        editor,
-        range.startContainer,
-        range.startOffset,
-    );
-    const directEnd = getDirectEditorSourceOffset(
-        editor,
-        range.endContainer,
-        range.endOffset,
-    );
-    if (directStart !== null && directEnd !== null) {
-        return {
-            start: directStart,
-            end: directEnd,
-            direction: 'none',
-        };
-    }
-    const startRange = document.createRange();
-    startRange.selectNodeContents(editor);
-    startRange.setEnd(range.startContainer, range.startOffset);
-    const endRange = document.createRange();
-    endRange.selectNodeContents(editor);
-    endRange.setEnd(range.endContainer, range.endOffset);
     return {
-        start: serializeDirectEditorRange(editor, startRange).length,
-        end: serializeDirectEditorRange(editor, endRange).length,
+        start: getEditorSourceOffset(editor, range.startContainer, range.startOffset),
+        end: getEditorSourceOffset(editor, range.endContainer, range.endOffset),
         direction: 'none',
     };
 }
 
+function getContentEditableSelection(editor) {
+    const current = document.activeElement === editor ? readContentEditableSelection(editor) : null;
+    if (current) {
+        editorSelections.set(editor, current);
+        return current;
+    }
+    const length = getMarkdownEditorValue(editor).length;
+    const saved = editorSelections.get(editor);
+    return { start: Math.min(saved?.start ?? length, length), end: Math.min(saved?.end ?? length, length), direction: 'none' };
+}
+
 function setContentEditableSelection(editor, start, end = start) {
+    editorSelections.set(editor, { start, end, direction: 'none' });
+    if (document.activeElement !== editor || !editor.isContentEditable) return;
     const startBoundary = getMarkdownEditorBoundary(editor, start);
     const endBoundary = getMarkdownEditorBoundary(editor, end);
     if (!startBoundary?.container || !endBoundary?.container) return;
@@ -937,6 +940,31 @@ function setupTextareaAttachDrop(editor) {
     ensureTextareaAttachMirrorSweep();
 }
 
+function attachmentDropRange(editor, clientX, clientY) {
+    const range = document.caretRangeFromPoint?.(clientX, clientY);
+    if (!range || !editor.contains(range.startContainer)) return null;
+    const element = range.startContainer instanceof Element ? range.startContainer : range.startContainer.parentElement;
+    const link = element?.closest('a[href]');
+    if (link && editor.contains(link)) {
+        const prefix = document.createRange();
+        prefix.selectNodeContents(link);
+        prefix.setEnd(range.startContainer, range.startOffset);
+        const before = prefix.toString().length <= link.textContent.length / 2;
+        const walker = document.createTreeWalker(link, NodeFilter.SHOW_TEXT);
+        let text = walker.nextNode();
+        if (text) {
+            if (!before) {
+                let next;
+                while ((next = walker.nextNode())) text = next;
+            }
+            range.setStart(text, before ? 0 : text.length);
+        } else if (before) range.setStartBefore(link);
+        else range.setStartAfter(link);
+        range.collapse(true);
+    }
+    return range;
+}
+
 // ポインタ操作によるドラッグでも、HTML5 ドラッグと同じ落下位置合わせを使うための受け口。
 export function previewMarkdownAttachDrop(editor, clientX, clientY) {
     if (!(editor instanceof HTMLElement)) return false;
@@ -946,7 +974,7 @@ export function previewMarkdownAttachDrop(editor, clientX, clientY) {
         api.ensureMirror();
         return api.offsetFromPoint({ clientX, clientY }) !== null;
     }
-    const range = document.caretRangeFromPoint?.(clientX, clientY);
+    const range = attachmentDropRange(editor, clientX, clientY);
     if (!range || !editor.contains(range.startContainer)) {
         hideAttachDropIndicator();
         return false;
@@ -974,7 +1002,7 @@ export function commitMarkdownAttachDrop(editor, clientX, clientY) {
         handler({ clientX, clientY });
         return true;
     }
-    const range = document.caretRangeFromPoint?.(clientX, clientY);
+    const range = attachmentDropRange(editor, clientX, clientY);
     hideAttachDropIndicator();
     if (!range || !editor.contains(range.startContainer)) return false;
     editor.focus();
@@ -1056,7 +1084,7 @@ function moveUrlAttachBlockSource(editor, block, source, range) {
 
 function relocateAttachSource(editor, range, sourceText, removeStart, removeEnd) {
     const value = getMarkdownEditorValue(editor);
-    const targetOffset = getDirectEditorSourceOffset(editor, range.startContainer, range.startOffset);
+    const targetOffset = getEditorSourceOffset(editor, range.startContainer, range.startOffset);
     if (targetOffset === null || targetOffset === undefined) return false;
     // 要素が単独の行にある場合は、行ごと取り除いて空行を残さない。
     const lineStart = value.lastIndexOf('\n', removeStart - 1) + 1;
@@ -1097,7 +1125,7 @@ function handleAttachBlockDragMove(event) {
     event.preventDefault();
     state.clientX = event.clientX;
     state.clientY = event.clientY;
-    const range = document.caretRangeFromPoint?.(event.clientX, event.clientY);
+    const range = attachmentDropRange(state.editor, event.clientX, event.clientY);
     if (range && state.editor.contains(range.startContainer)) {
         state.range = range;
         state.inside = true;
@@ -1221,7 +1249,6 @@ function buildOwnLineInsertion(current, text, start, end) {
 export function insertMarkdownEditorBlockText(editor, value) {
     if (!(editor instanceof HTMLElement) || !value) return;
     const text = String(value);
-    editor.focus();
     if (isContentEditableEditor(editor)) {
         const { start, end } = getContentEditableSelection(editor);
         const insertion = buildOwnLineInsertion(getMarkdownEditorValue(editor), text, start, end);
@@ -1678,32 +1705,6 @@ function handleNyaitterImeBeforeInput(editor, event) {
             }
             renderDirectContentEditor(editor);
         });
-}
-
-function convertTextareaToDirectEditor(textarea) {
-    const editor = document.createElement('div');
-    const placeholder =
-        textarea.dataset.markdownPlaceholder ??
-        textarea.getAttribute('placeholder') ??
-        '';
-    editor.id = textarea.id;
-    editor.className = textarea.className;
-    Array.from(textarea.attributes).forEach((attribute) => {
-        if (['id', 'class', 'rows', 'placeholder'].includes(attribute.name)) return;
-        editor.setAttribute(attribute.name, attribute.value);
-    });
-    editor.contentEditable = 'true';
-    editor.setAttribute('role', 'textbox');
-    editor.setAttribute('aria-multiline', 'true');
-    editor.spellcheck = textarea.spellcheck;
-    editor.dataset.markdownPlaceholder = placeholder;
-    editor.dataset.placeholder = placeholder;
-    editor.dataset.directContentEditor = 'true';
-    editor.textContent = normalizeMarkdownEditorValue(textarea.value);
-    const host = textarea.closest('.markdown-textarea-editor');
-    textarea.replaceWith(editor);
-    host?.querySelector('.markdown-editor-paint')?.remove();
-    return editor;
 }
 
 export function replaceMarkdownEditorRange(editor, replacement, start, end, selectionMode = 'end') {
@@ -2248,6 +2249,7 @@ export function toggleMarkdownEditorPreview(editor) {
     const host = editor.closest('.markdown-textarea-editor');
     if (!host) return;
     const previewEnabled = !editor._markdownPreviewEnabled;
+    if (previewEnabled) editor._markdownPreviewSelection = getMarkdownEditorSelectionSnapshot(editor);
     if (previewEnabled) commitNyaitterImeComposition(editor);
     const directEditorSource =
         previewEnabled && editor.dataset.directContentEditor === 'true'
@@ -2312,7 +2314,7 @@ export function toggleMarkdownEditorPreview(editor) {
             editor.textContent = normalizeMarkdownEditorValue(editor._markdownEditorSource || '');
             editor.contentEditable = 'true';
             delete editor._markdownEditorSource;
-            renderDirectContentEditor(editor);
+            renderDirectContentEditor(editor, editor._markdownPreviewSelection);
         }
     } else {
         editor.disabled = previewEnabled;
@@ -2329,7 +2331,7 @@ export function toggleMarkdownEditorPreview(editor) {
         updateMarkdownEditorPreview(editor, undefined, { published: previewEnabled });
     }
     if (!previewEnabled) {
-        editor.focus();
+        delete editor._markdownPreviewSelection;
         scheduleNextFrame(() => {
             syncMarkdownEditorDecoration(editor);
             autoResizeMarkdownEditor(editor);
@@ -2427,13 +2429,13 @@ export function toggleMarkdownEditorEditPreview(editor) {
         } else {
             updateMarkdownEditorPreview(editor);
         }
-        editor.focus();
         return;
     }
     if (editor._markdownPreviewEnabled) toggleMarkdownEditorPreview(editor);
     commitNyaitterImeComposition(editor);
     hideMarkdownSyntaxPanel();
     const value = getMarkdownEditorValue(editor);
+    const selection = getMarkdownEditorSelectionSnapshot(editor);
     editor._markdownEditPreviewEnabled = true;
     activeEditPreviewEditors.add(editor);
     if (!editPreviewResizeHooked) {
@@ -2445,6 +2447,7 @@ export function toggleMarkdownEditorEditPreview(editor) {
     host.classList.add('is-markdown-edit-previewing');
     if (isContentEditableEditor(editor) || editor.dataset.directContentEditor === 'true') {
         editor.textContent = value;
+        setContentEditableSelection(editor, selection.start, selection.end);
     } else {
         getMarkdownEditorPreview(editor)?.classList.add('hidden');
     }
@@ -2462,7 +2465,6 @@ export function toggleMarkdownEditorEditPreview(editor) {
         button.setAttribute('aria-label', button.title);
         button.setAttribute('aria-pressed', 'true');
     }
-    editor.focus();
 }
 
 export function setupMarkdownEditorPreviewButton(container, editor) {
@@ -2476,10 +2478,10 @@ export function setupMarkdownEditorPreviewButton(container, editor) {
         previewButton.title = t('editor.show_preview');
         previewButton.setAttribute('aria-label', t('editor.show_preview'));
         previewButton.setAttribute('aria-pressed', 'false');
-        const composerOptions = container.querySelector('.post-composer-options');
+        const editTools = container.querySelector('.post-editor-mode-tools');
         const emojiButton = container.querySelector('.emoji-pic-button');
-        if (composerOptions) {
-            composerOptions.prepend(previewButton);
+        if (editTools) {
+            editTools.append(previewButton);
         } else if (emojiButton) {
             emojiButton.insertAdjacentElement('afterend', previewButton);
         } else {
@@ -2551,7 +2553,7 @@ export function setupMarkdownEditorPreviewButton(container, editor) {
         decorationButton.setAttribute('aria-label', t('editor.decorations'));
         decorationButton.addEventListener('pointerdown', (event) => event.preventDefault());
         decorationButton.addEventListener('click', (event) => {
-            toggleMarkdownSyntaxPanel(editor, decorationButton, event);
+            toggleMarkdownSyntaxPanel(editor, decorationButton);
         });
         const existingImeButton = container.querySelector('.nyaitter-ime-button');
         if (existingImeButton) {
@@ -2609,11 +2611,9 @@ export function setupMarkdownEditorPreviewButton(container, editor) {
         updateNyaitterImeButton(imeButton, enabled);
         if (!enabled) {
             commitNyaitterImeComposition(editor);
-            editor.focus();
             return;
         }
         await loadImeAssets();
-        editor.focus();
     });
     previewButton.insertAdjacentElement('afterend', imeButton);
     imeButton.insertAdjacentElement('afterend', decorationButton);
@@ -2725,8 +2725,13 @@ function ensureGlobalSelectionChangeListener() {
             syncMarkdownEditorDecoration(active);
         }
     });
-    document.addEventListener('scroll', hideMarkdownSyntaxPanelOnScroll, true);
     document.addEventListener('selectionchange', () => {
+        const active = document.activeElement;
+        if (active?.dataset.directContentEditor === 'true' && active.isContentEditable
+            && !markdownSyntaxPreview) {
+            const selection = readContentEditableSelection(active);
+            if (selection) editorSelections.set(active, selection);
+        }
         snapStrandedTableCaretInActiveEditor();
         handleMarkdownTableControlsSelectionChange();
     });
@@ -2739,9 +2744,10 @@ function ensureGlobalSelectionChangeListener() {
     });
     document.addEventListener('scroll', () => hideMarkdownTableControls(), true);
     window.addEventListener('resize', () => hideMarkdownTableControls());
-    window.addEventListener('resize', hideMarkdownSyntaxPanelOnResize);
     document.addEventListener('keydown', (event) => {
         if (event.key === 'Escape') {
+            if (markdownSyntaxPanel?.contains(document.activeElement))
+                markdownSyntaxPanelAnchor?.focus({ preventScroll: true });
             hideMarkdownSyntaxPanel();
             hideMarkdownTableControls();
             cancelTableGesture();
@@ -2759,7 +2765,6 @@ function ensureGlobalSelectionChangeListener() {
         }
     });
     document.addEventListener('mousedown', (event) => {
-        markdownSyntaxPanelKeyboardScroll = false;
         if (
             markdownSyntaxPanel
             && !markdownSyntaxPanel.hidden
@@ -2780,6 +2785,8 @@ function ensureGlobalSelectionChangeListener() {
 
 export function attachMarkdownContentEditor(editor) {
     if (!(editor instanceof HTMLElement)) return editor;
+    editor._earlyEditorInput?.abort();
+    delete editor._earlyEditorInput;
     applyServerInputLimits(editor);
     const useNyaitterEditor = applyContentEditorPreference(editor);
     if (editor instanceof HTMLTextAreaElement && useNyaitterEditor) {
@@ -3121,7 +3128,11 @@ export function attachMarkdownContentEditor(editor) {
                 }
             });
             editor.addEventListener('focus', () => autoResizeMarkdownEditor(editor));
-            editor.addEventListener('blur', () => commitNyaitterImeComposition(editor));
+            editor.addEventListener('blur', () => {
+                const selection = readContentEditableSelection(editor);
+                if (selection && !markdownSyntaxPreview) editorSelections.set(editor, selection);
+                commitNyaitterImeComposition(editor);
+            });
             editor.addEventListener('pointerdown', (event) => handleTablePointerDown(editor, event));
             editor.addEventListener('contextmenu', (event) => handleTableContextMenu(editor, event));
             editor.addEventListener('touchstart', (event) => {
@@ -3165,7 +3176,7 @@ export function attachMarkdownContentEditor(editor) {
                 if (!event.dataTransfer?.types?.includes(MARKDOWN_ATTACH_DND_TYPE)) return;
                 event.preventDefault();
                 event.dataTransfer.dropEffect = 'copy';
-                const range = document.caretRangeFromPoint?.(event.clientX, event.clientY);
+                const range = attachmentDropRange(editor, event.clientX, event.clientY);
                 if (range && editor.contains(range.startContainer)) {
                     const selection = window.getSelection?.();
                     selection?.removeAllRanges();
@@ -3184,7 +3195,7 @@ export function attachMarkdownContentEditor(editor) {
                 event.preventDefault();
                 // フォーカスで選択位置が失われないよう、落下位置を取り直してから挿入する。
                 editor.focus();
-                const range = document.caretRangeFromPoint?.(event.clientX, event.clientY);
+                const range = attachmentDropRange(editor, event.clientX, event.clientY);
                 if (range && editor.contains(range.startContainer)) {
                     const selection = window.getSelection?.();
                     selection?.removeAllRanges();
@@ -3193,7 +3204,7 @@ export function attachMarkdownContentEditor(editor) {
                 handler(event);
             });
         }
-        renderDirectContentEditor(editor, { start: getMarkdownEditorValue(editor).length, end: getMarkdownEditorValue(editor).length });
+        renderDirectContentEditor(editor, getContentEditableSelection(editor));
         autoResizeMarkdownEditor(editor);
         return editor;
     }
@@ -3296,7 +3307,6 @@ export function setMarkdownEditorValue(editor, value, { focus = false, selection
 
 export function insertMarkdownEditorText(editor, value) {
     if (!(editor instanceof HTMLElement) || !value) return;
-    editor.focus();
     const text = String(value);
     if (isContentEditableEditor(editor)) {
         const { start, end } = getContentEditableSelection(editor);
@@ -3336,7 +3346,6 @@ function handleMarkdownEditorPaste(editor, event) {
 
 export function insertPastedCodeBlock(editor, text) {
     if (!(editor instanceof HTMLElement) || !text) return;
-    editor.focus();
     const pasted = String(text).replace(/\r\n?/g, '\n');
     if (/^```/.test(pasted.trimStart())) {
         insertMarkdownEditorText(editor, pasted);
@@ -3383,7 +3392,6 @@ function applyMarkdownEditorReplacement(editor, start, end, replacement, caretSt
 
 export function wrapMarkdownEditorSelection(editor, before, after, { between = '', caretAfterBefore = false } = {}) {
     if (!(editor instanceof HTMLElement)) return;
-    editor.focus();
     const value = getMarkdownEditorValue(editor);
     const { start, end } = getMarkdownEditorSelectionSnapshot(editor);
     const selection = value.slice(start, end);
@@ -3433,7 +3441,6 @@ function extendsMarkerRun(value, index, marker, direction) {
 
 export function prefixMarkdownEditorLines(editor, prefix) {
     if (!(editor instanceof HTMLElement)) return;
-    editor.focus();
     const value = getMarkdownEditorValue(editor);
     const { start, end } = getMarkdownEditorSelectionSnapshot(editor);
     const lineStart = value.lastIndexOf('\n', start - 1) + 1;
@@ -3450,7 +3457,6 @@ export function prefixMarkdownEditorLines(editor, prefix) {
 
 export function insertMarkdownEditorTemplate(editor, template) {
     if (!(editor instanceof HTMLElement)) return;
-    editor.focus();
     const value = getMarkdownEditorValue(editor);
     const { start, end } = getMarkdownEditorSelectionSnapshot(editor);
     const selection = value.slice(start, end);
@@ -3505,7 +3511,6 @@ function convertMarkdownEditorSelectionToTable(editor, template) {
             return;
         }
     }
-    editor.focus();
     const value = getMarkdownEditorValue(editor);
     const { start, end } = getMarkdownEditorSelectionSnapshot(editor);
     const selectionText = value.slice(start, end).replace(/\r\n?/g, '\n').replace(/\s+$/, '');
@@ -3641,7 +3646,6 @@ export function applyMarkdownSyntax(editor, syntaxId) {
 // 脚注は参照をキャレット位置へ入れ、定義行を末尾へ足して定義側へキャレットを移す。
 function insertMarkdownEditorFootnote(editor) {
     if (!(editor instanceof HTMLElement)) return;
-    editor.focus();
     const value = getMarkdownEditorValue(editor);
     const { end } = getMarkdownEditorSelectionSnapshot(editor);
     const used = new Set([...value.matchAll(/\[\^([A-Za-z0-9_-]{1,32})\]/g)].map((entry) => entry[1]));
@@ -3658,9 +3662,7 @@ let markdownSyntaxPanel = null;
 let markdownSyntaxPanelEditor = null;
 let markdownSyntaxPanelSelection = null;
 let markdownSyntaxPanelAnchor = null;
-let markdownSyntaxPanelPoint = null;
-let markdownSyntaxPanelViewportWidth = null;
-let markdownSyntaxPanelKeyboardScroll = false;
+let markdownSyntaxPanelController = null;
 let markdownSyntaxPanelTab = 'text';
 
 function getMarkdownSyntaxItemLabel(item) {
@@ -3862,6 +3864,7 @@ async function applyAutoDecoration(editor, directionId) {
     autoDecorating = true;
     panel?.classList.add('is-auto-applying');
     if (status) status.hidden = false;
+    positionMarkdownSyntaxPanel();
     try {
         const client = globalThis.NyaitterClientInstance;
         if (!client?.decorations) throw new Error('unavailable');
@@ -3876,13 +3879,13 @@ async function applyAutoDecoration(editor, directionId) {
         hideMarkdownSyntaxPanel();
         applyMarkdownEditorReplacement(editor, 0, source.length, decorated, decorated.length, decorated.length);
         registerAutoDecorateUndo(editor, source, decorated);
-        editor.focus();
     } catch (_) {
         showToast(t('editor.auto_failed'));
     } finally {
         autoDecorating = false;
         panel?.classList.remove('is-auto-applying');
         if (status) status.hidden = true;
+        positionMarkdownSyntaxPanel();
     }
 }
 
@@ -3956,6 +3959,7 @@ function ensureMarkdownSyntaxPanel() {
         if (tabButton) {
             endMarkdownSyntaxPreview();
             setMarkdownSyntaxPanelTab(panel, tabButton.dataset.tab);
+            positionMarkdownSyntaxPanel();
             return;
         }
         const autoButton = event.target.closest('[data-auto-direction]');
@@ -3972,8 +3976,10 @@ function ensureMarkdownSyntaxPanel() {
         const editor = markdownSyntaxPanelEditor;
         const selection = markdownSyntaxPanelSelection;
         const syntaxId = button.dataset.syntax;
+        const anchor = markdownSyntaxPanelAnchor;
         endMarkdownSyntaxPreview();
         hideMarkdownSyntaxPanel();
+        if (event.detail === 0) anchor?.focus({ preventScroll: true });
         restoreMarkdownEditorSelection(editor, selection);
         applyMarkdownSyntax(editor, syntaxId);
     });
@@ -3990,7 +3996,9 @@ function ensureMarkdownSyntaxPanel() {
         if (event.relatedTarget && event.target.closest('.markdown-syntax-item') === event.relatedTarget.closest('.markdown-syntax-item')) return;
         endMarkdownSyntaxPreview();
     });
+    panel.addEventListener('keydown', () => { markdownSyntaxPreviewSuppressClick = false; });
     panel.addEventListener('pointerdown', (event) => {
+        markdownSyntaxPreviewSuppressClick = false;
         if (event.pointerType !== 'touch') return;
         // タッチでパネルへフォーカスを移すと、エディタの選択が消えキーボードも閉じてしまう。
         event.preventDefault();
@@ -4022,7 +4030,6 @@ function ensureMarkdownSyntaxPanel() {
 
 function restoreMarkdownEditorSelection(editor, selection) {
     if (!(editor instanceof HTMLElement) || !selection) return;
-    editor.focus();
     if (isContentEditableEditor(editor)) {
         setContentEditableSelection(editor, selection.start, selection.end);
     } else if (editor instanceof HTMLTextAreaElement) {
@@ -4030,87 +4037,52 @@ function restoreMarkdownEditorSelection(editor, selection) {
     }
 }
 
-// パネルを出す基準の矩形。ボタンを押したポインタの位置、取れなければボタン。
-function getMarkdownSyntaxPanelTargetRect() {
-    const point = markdownSyntaxPanelPoint;
-    if (point) {
-        return { left: point.x, top: point.y, right: point.x, bottom: point.y, width: 0, height: 0 };
-    }
-    return markdownSyntaxPanelAnchor?.getBoundingClientRect() || null;
-}
-
 function positionMarkdownSyntaxPanel() {
-    if (!markdownSyntaxPanel || !markdownSyntaxPanelAnchor) return;
-    const targetRect = getMarkdownSyntaxPanelTargetRect();
-    if (!targetRect) return;
-    const panelWidth = Math.min(320, window.innerWidth - 16);
-    markdownSyntaxPanel.style.width = `${panelWidth}px`;
-    const panelHeight = markdownSyntaxPanel.offsetHeight;
-    const left = Math.max(8, Math.min(targetRect.left, window.innerWidth - panelWidth - 8));
-    let top = targetRect.bottom + 8;
-    if (top + panelHeight > window.innerHeight - 8) {
-        top = Math.max(8, targetRect.top - panelHeight - 8);
+    const panel = markdownSyntaxPanel;
+    const anchor = markdownSyntaxPanelAnchor;
+    if (!panel || panel.hidden) return;
+    if (!anchor?.isConnected || !anchor.getClientRects().length || anchor.closest('[inert]')
+        || !markdownSyntaxPanelEditor?.isConnected) {
+        hideMarkdownSyntaxPanel();
+        return;
     }
-    markdownSyntaxPanel.style.left = `${left}px`;
-    markdownSyntaxPanel.style.top = `${top}px`;
+    // Keep the tabs and a complete first option visible if either side permits.
+    const tabs = panel.querySelector('.markdown-syntax-tabs');
+    const list = panel.querySelector('.markdown-syntax-list:not([hidden])');
+    const first = list?.querySelector('button');
+    positionElementRelativeToAnchor(panel, anchor, {
+        placement: 'bottom-start', gap: 8, useFixed: true, useVisualViewport: true,
+        avoidAnchor: true, minUsableHeight: tabs.offsetHeight + (first?.offsetHeight ?? 0) + 8,
+        signal: markdownSyntaxPanelController?.signal,
+    });
 }
 
 function hideMarkdownSyntaxPanel() {
     endMarkdownSyntaxPreview();
+    markdownSyntaxPanelController?.abort();
+    markdownSyntaxPanelController = null;
     if (markdownSyntaxPanel) markdownSyntaxPanel.hidden = true;
     markdownSyntaxPanelEditor = null;
     markdownSyntaxPanelSelection = null;
     markdownSyntaxPanelAnchor = null;
-    markdownSyntaxPanelPoint = null;
-    markdownSyntaxPanelViewportWidth = null;
-    markdownSyntaxPanelKeyboardScroll = false;
 }
 
-async function toggleMarkdownSyntaxPanel(editor, anchor, event = null) {
+function toggleMarkdownSyntaxPanel(editor, anchor) {
     if (!editor.isConnected) return;
     const panel = ensureMarkdownSyntaxPanel();
     if (!panel.hidden && markdownSyntaxPanelEditor === editor) {
         hideMarkdownSyntaxPanel();
         return;
     }
+    markdownSyntaxPanelController?.abort();
+    markdownSyntaxPanelController = new AbortController();
+    const { signal } = markdownSyntaxPanelController;
     markdownSyntaxPanelEditor = editor;
     markdownSyntaxPanelSelection = getMarkdownEditorSelectionSnapshot(editor);
     markdownSyntaxPanelAnchor = anchor;
-    // キーボードで開いた場合は座標が (0, 0) になるため、そのときはボタン基準に倒す。
-    markdownSyntaxPanelPoint = event && (event.clientX !== 0 || event.clientY !== 0)
-        ? { x: event.clientX, y: event.clientY }
-        : null;
-    markdownSyntaxPanelViewportWidth = window.innerWidth;
-    markdownSyntaxPanelKeyboardScroll = false;
     panel.hidden = false;
-    positionMarkdownSyntaxPanel();
-}
-
-function hideMarkdownSyntaxPanelOnResize() {
-    if (!markdownSyntaxPanel || markdownSyntaxPanel.hidden) return;
-    // ソフトウェアキーボードの表示・非表示では幅が変わらず高さだけが変わる。
-    // そのリサイズでは閉じず、アンカーへ追従させる。
-    const keyboardResize = markdownSyntaxPanelEditor
-        && document.activeElement === markdownSyntaxPanelEditor
-        && window.innerWidth === markdownSyntaxPanelViewportWidth;
-    if (keyboardResize) {
-        markdownSyntaxPanelKeyboardScroll = true;
-        positionMarkdownSyntaxPanel();
-        return;
-    }
-    hideMarkdownSyntaxPanel();
-}
-
-function hideMarkdownSyntaxPanelOnScroll(event) {
-    if (markdownSyntaxPanel && !markdownSyntaxPanel.hidden) {
-        if (markdownSyntaxPanel.contains(event.target)) return;
-        if (markdownSyntaxPanelKeyboardScroll) {
-            markdownSyntaxPanelKeyboardScroll = false;
-            positionMarkdownSyntaxPanel();
-            return;
-        }
-        hideMarkdownSyntaxPanel();
-    }
+    trackAnchoredElement(positionMarkdownSyntaxPanel, signal, { defer: true, ignoreScrollWithin: panel, anchor });
+    window.addEventListener('hashchange', hideMarkdownSyntaxPanel, { signal });
 }
 
 let markdownTableControls = null;

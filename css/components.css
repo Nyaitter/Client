@@ -141,8 +141,9 @@ body[data-active-screen='dm-screen'][data-mcs-shell='thread'] #dm-conversation-b
     padding: 0.5rem 1.25rem;
 }
 
-.post-form-actions #post-submit-button,
-.post-form-actions #update-post-button {
+/* Submit controls can move into a fullscreen header without leaving the form. */
+.post-form #post-submit-button,
+.post-form #update-post-button {
     border-radius: 9999px;
     font-weight: 700;
     min-width: fit-content;
@@ -158,13 +159,13 @@ body[data-active-screen='dm-screen'][data-mcs-shell='thread'] #dm-conversation-b
     cursor: not-allowed;
 }
 
-.post-form-actions #post-submit-button:hover,
-.post-form-actions #update-post-button:hover {
+.post-form #post-submit-button:hover,
+.post-form #update-post-button:hover {
     background-color: var(--primary-hover-color);
 }
 
-.post-form-actions #post-submit-button::after,
-.post-form-actions #update-post-button::after {
+.post-form #post-submit-button::after,
+.post-form #update-post-button::after {
     content: "";
     position: absolute;
     inset: -3.2px;
@@ -178,8 +179,8 @@ body[data-active-screen='dm-screen'][data-mcs-shell='thread'] #dm-conversation-b
     pointer-events: none;
 }
 
-.post-form-actions #post-submit-button.post-limit-over::after,
-.post-form-actions #update-post-button.post-limit-over::after {
+.post-form #post-submit-button.post-limit-over::after,
+.post-form #update-post-button.post-limit-over::after {
     background: conic-gradient(from 0deg, var(--like-color) calc(var(--post-limit-progress, 0) * 1turn), var(--border-color) 0turn);
 }
 
@@ -2436,8 +2437,10 @@ span.poll-attachment-preview {
 }
 
 .emoji-panel {
-    width: min(288px, calc(100vw - 12.8px));
-    height: min(344px, calc(100vh - 12.8px));
+    --anchored-preferred-width: 288px;
+    width: min(var(--anchored-preferred-width), calc(100vw - 12.8px));
+    --anchored-preferred-height: 344px;
+    height: min(var(--anchored-preferred-height), calc(100vh - 12.8px), var(--anchored-available-height, var(--anchored-preferred-height)));
     display: flex;
     flex-direction: column;
     background-color: var(--main-bg-color);
@@ -2558,6 +2561,7 @@ span.poll-attachment-preview {
 
 .emoji-panel-body {
     flex: 1;
+    min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
     padding: 0.25rem 0.75rem 0.75rem;

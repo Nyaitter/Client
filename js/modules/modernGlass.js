@@ -35,6 +35,69 @@ let pending = null;
 let enabled = false;
 let counter = 0;
 let transparencyPreference = null;
+const glassFilters = new WeakMap();
+const dockMorphs = new WeakMap();
+const GLASS_PAD = 4;
+const PLAIN_GLASS = 'blur(1.4px) saturate(175%)';
+
+// The collapsed dock retains its displacement map throughout the morph.
+// Updating SVG primitive bounds and displacement strength avoids rasterising
+// a new canvas at each animated height. In the expanded composer the
+// refraction strength reaches zero; ordinary blur keeps the backdrop alive.
+function applyDockGlass(element, state, rect = element.getBoundingClientRect()) {
+    const glass = glassFilters.get(element);
+    if (!glass || rect.width < 8 || rect.height < 8) return;
+    const fraction = state.expanded ? 0 : Math.max(0, 1 - Math.max(0, rect.height - state.restHeight) / state.restHeight);
+    const width = Math.round(rect.width * 10) / 10;
+    const height = Math.round(rect.height * 10) / 10;
+    const strength = Math.round(fraction * 1000) / 1000;
+    if (glass.width !== width || glass.height !== height) {
+        glass.filter.setAttribute('width', String(width + GLASS_PAD * 2));
+        glass.filter.setAttribute('height', String(height + GLASS_PAD * 2));
+        glass.image.setAttribute('width', String(width));
+        glass.image.setAttribute('height', String(height));
+        glass.width = width;
+        glass.height = height;
+    }
+    if (glass.strength !== strength) {
+        for (const { node, scale } of glass.displacements) node.setAttribute('scale', String(scale * strength));
+        glass.strength = strength;
+    }
+    const backdrop = strength > 0 ? `url(#${glass.id}) ${PLAIN_GLASS}` : PLAIN_GLASS;
+    if (glass.backdrop !== backdrop) {
+        element.style.backdropFilter = backdrop;
+        element.style.webkitBackdropFilter = backdrop;
+        glass.backdrop = backdrop;
+    }
+}
+
+export function beginDockGlassMorph(element, restHeight) {
+    if (!element || !(restHeight > 0)) return;
+    const state = { restHeight, expanded: false };
+    dockMorphs.set(element, state);
+    applyDockGlass(element, state);
+}
+
+export function finishDockGlassMorph(element, expanded = false) {
+    const state = dockMorphs.get(element);
+    if (!state) return;
+    if (expanded) {
+        state.expanded = true;
+        applyDockGlass(element, state);
+        return;
+    }
+    dockMorphs.delete(element);
+    if (!glassFilters.has(element)) return;
+    const rect = element.getBoundingClientRect();
+    // A width change (rotation) legitimately needs a fresh resting map.
+    if (mapNeedsRefresh(element, rect)) {
+        detach(element);
+        attach(element);
+    } else {
+        applyDockGlass(element, { restHeight: rect.height, expanded: false }, rect);
+    }
+}
+
 
 // 角丸四角形の符号付き距離。内側が負。
 function roundedRectSdf(px, py, cx, cy, hx, hy, r) {
@@ -151,7 +214,7 @@ function attach(element) {
         return;
     }
     // 領域は要素より数px広く取る。ぴったりにすると端の1pxで切れる。
-    const pad = 4;
+    const pad = GLASS_PAD;
     const defs = ensureSvg().querySelector('defs');
     const filter = document.createElementNS(SVG_NS, 'filter');
     filter.setAttribute('id', id);
@@ -174,6 +237,7 @@ function attach(element) {
     // scale × (チャンネル - 0.5) なので、縁でちょうど amount px になる scale。
     const scale = (amount * 255) / 127;
     filter.appendChild(image);
+    const displacements = [];
     if (DISPERSION > 0) {
         // 縁で赤・緑・青の曲がり方をわずかに変える。赤は弱く、青は強く曲がり、
         // 縁のコントラストにうっすら虹色のフリンジが出て、プリズムらしく見える。
@@ -188,6 +252,7 @@ function attach(element) {
             d.setAttribute('in', 'SourceGraphic');
             d.setAttribute('in2', 'map');
             d.setAttribute('scale', String(scale * factor));
+            displacements.push({ node: d, scale: scale * factor });
             d.setAttribute('xChannelSelector', 'R');
             d.setAttribute('yChannelSelector', 'G');
             d.setAttribute('result', `displaced-${key}`);
@@ -215,6 +280,7 @@ function attach(element) {
         displace.setAttribute('in', 'SourceGraphic');
         displace.setAttribute('in2', 'map');
         displace.setAttribute('scale', String(scale));
+        displacements.push({ node: displace, scale });
         displace.setAttribute('xChannelSelector', 'R');
         displace.setAttribute('yChannelSelector', 'G');
         filter.appendChild(displace);
@@ -222,9 +288,12 @@ function attach(element) {
     defs.appendChild(filter);
     element.dataset.modernGlass = id;
     element.dataset.modernGlassSize = `${Math.round(rect.width)}x${Math.round(rect.height)}`;
-    element.style.backdropFilter =
-        `url(#${id}) blur(1.4px) saturate(175%)`;
-    element.style.webkitBackdropFilter = element.style.backdropFilter;
+    const backdrop = `url(#${id}) ${PLAIN_GLASS}`;
+    glassFilters.set(element, { id, filter, image, displacements, width, height, strength: 1, backdrop });
+    element.style.backdropFilter = backdrop;
+    element.style.webkitBackdropFilter = backdrop;
+    const morph = dockMorphs.get(element);
+    if (morph) applyDockGlass(element, morph, rect);
     for (const child of element.querySelectorAll('[data-modern-glass]')) {
         detach(child);
     }
@@ -238,6 +307,7 @@ function detach(element) {
     document.getElementById(id)?.remove();
     delete element.dataset.modernGlass;
     delete element.dataset.modernGlassSize;
+    glassFilters.delete(element);
     element.style.backdropFilter = '';
     element.style.webkitBackdropFilter = '';
     resizeObserver?.unobserve(element);
@@ -246,6 +316,13 @@ function detach(element) {
 function scan(root = document) {
     for (const element of root.querySelectorAll(SELECTOR)) attach(element);
     if (root instanceof Element && root.matches?.(SELECTOR)) attach(root);
+}
+
+function mapNeedsRefresh(element, rect) {
+    const old = element.dataset.modernGlassSize?.split('x').map(Number) || [];
+    // Do not build a new resting map for subpixel layout noise.
+    return old.length !== 2 || Math.abs(old[0] - Math.round(rect.width)) > 4
+        || Math.abs(old[1] - Math.round(rect.height)) > 4;
 }
 
 function onResize(entries) {
@@ -261,18 +338,12 @@ function onResize(entries) {
             continue;
         }
         const rect = element.getBoundingClientRect();
-        const key = `${Math.round(rect.width)}x${Math.round(rect.height)}`;
-        const old = element.dataset.modernGlassSize?.split('x').map(Number) || [];
-        // 1px の揺れで変位マップを作り直すと遷移中に詰まるため、
-        // 4px を超える変化のときだけ作り直す。
-        if (
-            element.dataset.modernGlassSize === key ||
-            (old.length === 2 &&
-                Math.abs(old[0] - Math.round(rect.width)) <= 4 &&
-                Math.abs(old[1] - Math.round(rect.height)) <= 4)
-        ) {
+        const morph = dockMorphs.get(element);
+        if (morph) {
+            applyDockGlass(element, morph, rect);
             continue;
         }
+        if (!mapNeedsRefresh(element, rect)) continue;
         detach(element);
         attach(element);
     }

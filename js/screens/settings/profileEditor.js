@@ -424,6 +424,9 @@ function renderBadgeEditor(user, heroRow, picker, requestSave, openDetails) {
     previewName.className = 'post-author-name';
     previewName.textContent = user?.name || '';
     previewAuthor.appendChild(previewName);
+    const previewIdentity = document.createElement('span');
+    previewIdentity.className = 'post-author-identity';
+    previewIdentity.append(previewAuthor);
     const previewBlock = document.createElement('div');
     previewBlock.className = 'post-author-block';
     const previewExtra = document.createElement('span');
@@ -432,7 +435,7 @@ function renderBadgeEditor(user, heroRow, picker, requestSave, openDetails) {
     previewId.className = 'post-author-id nui-list-meta';
     previewId.textContent = user ? getUserDisplayId(user) : '';
     previewExtra.append(previewId);
-    previewBlock.append(previewAuthor, previewExtra);
+    previewBlock.append(previewIdentity, previewExtra);
     previewHeader.appendChild(previewBlock);
     const previewBody = document.createElement('div');
     previewBody.className = 'post-body';
@@ -448,7 +451,7 @@ function renderBadgeEditor(user, heroRow, picker, requestSave, openDetails) {
     const renderPreview = () => {
         renderHero();
         const badges = renderUserBadges(unified ? { badges: zones.shown } : { ...user, post_group_badges: zones.shown }, { tips: false });
-        previewExtra.replaceChildren(...(badges ? [badges] : []), previewId);
+        previewIdentity.replaceChildren(previewAuthor, ...(badges ? [badges] : []));
     };
 
     const render = () => keepBadgeMoveFocus(picker, () => {

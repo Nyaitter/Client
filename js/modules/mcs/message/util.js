@@ -1,4 +1,5 @@
 import { clientBase } from '../../../utils/clientBase.js';
+import { formatNyaitterId } from '../../../utils/userIds.js';
 // Browser helpers for MCS Message (escaping, time, avatars, fallback markdown).
 
 export function safeStorage() {
@@ -103,7 +104,7 @@ export function userIconUrl(user) {
 export function userDisplayId(user) {
     if (!user) return '';
     if (user.handle_id) return `@${user.handle_id}`;
-    if (user.id != null) return `#${user.id}`;
+    if (user.nyaitter_id != null || user.id != null) return formatNyaitterId(user);
     return '';
 }
 

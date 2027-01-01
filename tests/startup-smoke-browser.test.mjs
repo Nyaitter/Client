@@ -64,6 +64,16 @@ async function runStartupSmoke({ url, disconnect, timeoutMs = 30_000 }) {
     try {
         const context = await browser.newContext({ ignoreHTTPSErrors: true });
         const page = await context.newPage();
+        // The static startup fixture checks asset loading, not provider
+        // availability. Stub only the font stylesheet and its declared
+        // Git version-list endpoint; keep all console/error assertions.
+        await page.route(url => url.origin === 'https://fonts.googleapis.com'
+            && url.pathname === '/css2'
+            && url.searchParams.getAll('family').includes('Noto Color Emoji'), route =>
+            route.fulfill({ contentType: 'text/css', body: '/* fixture fonts */' }));
+        await page.route(url => url.origin === 'https://api.github.com'
+            && url.pathname.toLowerCase() === '/repos/nyantorusabu/client/commits', route =>
+            route.fulfill({ contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: '[]' }));
         const consoleErrors = [];
         page.on('console', message => {
             if (message.type() === 'error') {

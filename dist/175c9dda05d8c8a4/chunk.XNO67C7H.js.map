@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["../../js/modules/dmDock.js"],
+  "sourcesContent": ["// \u753B\u9762\u306E\u5E83\u3055\u306B\u5408\u308F\u305B\u308B\u7AEF\u672B\u3054\u3068\u306E\u8868\u793A\u8A2D\u5B9A\u3002\u30B5\u30FC\u30D0\u30FC\u306E\u5229\u7528\u8005\u8A2D\u5B9A\u306B\u306F\u9001\u3089\u306A\u3044\u3002\nconst KEY = 'nyaitter-show-mobile-dm-dock';\n\nexport function showMobileDmDock() {\n    try {\n        return localStorage.getItem(KEY) === 'true';\n    } catch {\n        return false;\n    }\n}\n\nexport function setShowMobileDmDock(show) {\n    try {\n        localStorage.setItem(KEY, String(show));\n        return true;\n    } catch {\n        return false;\n    }\n}\n"],
+  "mappings": "AACA,IAAMA,EAAM,+BAEL,SAASC,GAAmB,CAC/B,GAAI,CACA,OAAO,aAAa,QAAQD,CAAG,IAAM,MACzC,MAAQ,CACJ,MAAO,EACX,CACJ,CAEO,SAASE,EAAoBC,EAAM,CACtC,GAAI,CACA,oBAAa,QAAQH,EAAK,OAAOG,CAAI,CAAC,EAC/B,EACX,MAAQ,CACJ,MAAO,EACX,CACJ",
+  "names": ["KEY", "showMobileDmDock", "setShowMobileDmDock", "show"]
+}

@@ -19,15 +19,28 @@ function currentBuildId() {
 }
 
 export function reloadAfterChunkFailure(error) {
-    if (navigator.onLine === false || !MODULE_FETCH_ERROR.test(error?.message || '')) return false;
+    if (!MODULE_FETCH_ERROR.test(error?.message || '')) return false;
+    const report = () => {
+        if (!globalThis.__nyaitterChunkReloading) globalThis.NyaitterErrorFeedback?.report(error, 'chunk');
+        return false;
+    };
+    if (navigator.onLine === false) return report();
     const build = currentBuildId();
     try {
-        if (sessionStorage.getItem(RELOAD_KEY) === build) return false;
+        if (sessionStorage.getItem(RELOAD_KEY) === build) return report();
         sessionStorage.setItem(RELOAD_KEY, build);
     } catch {
-        return false;
+        return report();
     }
     globalThis.__nyaitterChunkReloading = true;
     location.reload();
     return true;
+}
+
+// Explicit lazy-load entry points also report non-network failures, such as a
+// malformed module, while normal router/session recovery can handle API errors.
+export function reportChunkLoadFailure(error) {
+    if (globalThis.__nyaitterChunkReloading || reloadAfterChunkFailure(error)) return true;
+    globalThis.NyaitterErrorFeedback?.report(error, 'chunk');
+    return false;
 }

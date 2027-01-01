@@ -1,0 +1,2 @@
+import{a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r,s}from"./chunk.PLUCBXYV.js";export{a as VERSION_BRANCHES,r as checkForLatest,m as clearSelectedVersion,q as consumeLegacyPostQuery,n as entryBranches,d as fetchGitVersions,b as getClientSource,o as latestForBranch,p as latestMain,c as normalizeGitHistory,h as readAlwaysLatest,f as readAlwaysLatestBranch,k as readVersionRecord,e as resolveGitVersion,j as runningDist,l as selectManualVersion,s as startAutomaticVersionChecks,i as writeAlwaysLatest,g as writeAlwaysLatestBranch};
+//# sourceMappingURL=client-version-policy.BVAHJSPZ.js.map

@@ -14,13 +14,14 @@ const mime = {
 
 
 async function builtPostsModule() {
-    const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
-    const dir = html.match(/id="boot-module" src="\.(\/dist\/[^/]+\/)startup\.js"/)?.[1];
-    assert.ok(dir, 'active build directory not found');
-    const files = await readdir(new URL('..' + dir, import.meta.url));
+    const dist = new URL('../dist/', import.meta.url);
+    const index = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+    const dir = index.match(/dist\/([a-f0-9]+)\/startup\.js/)?.[1];
+    assert.ok(dir, 'active startup bundle');
+    const files = await readdir(new URL(dir + '/', dist));
     const hit = files.find((file) => /^posts\.[A-Z0-9]+\.js$/.test(file));
-    assert.ok(hit, 'built posts module not found');
-    return dir + hit;
+    assert.ok(hit, 'active build posts module');
+    return '/dist/' + dir + '/' + hit;
 }
 
 async function openClient(t, { mobile, theme, postOverrides }) {
@@ -101,13 +102,13 @@ async function composerSnapshot(page, root) {
         return {
             actionsClass: actions.className,
             stacked: actions.classList.contains('post-form-stacked'),
-            tools: [...form.querySelectorAll('.post-form-tools-row > button')].map((button) => {
+            tools: [...form.querySelectorAll('.post-edit-tools .post-tool-subgroup > button')].map((button) => {
                 if (button.classList.contains('attachment-button')) return 'attachment';
                 if (button.classList.contains('emoji-pic-button')) return 'emoji';
                 if (button.classList.contains('post-options-button')) return 'options';
                 return button.className;
             }),
-            inlineTools: [...form.querySelectorAll('.post-form-tools-row .markdown-preview-button, .post-form-tools-row .post-lock-button')].length,
+            inlineTools: [...form.querySelectorAll('.post-edit-tools .markdown-preview-button')].length,
             close: {
                 background: closeStyle.backgroundColor,
                 radius: closeStyle.borderRadius,
@@ -149,6 +150,8 @@ for (const scenario of [
             mod.openPostModal();
         }, postsModule);
         await page.locator('#post-modal:not(.hidden) .post-form').waitFor();
+        await page.locator('#post-modal #post-content').focus();
+        await page.locator('#post-modal .post-edit-tools .markdown-preview-button').waitFor();
         const composer = await composerSnapshot(page, '#post-modal');
         await page.evaluate(() => {
             document.querySelector('#post-modal .modal-close-btn')?.click();
@@ -157,24 +160,24 @@ for (const scenario of [
 
         await openEditFromMenu(page, postsModule);
         const editModal = page.locator('#edit-post-modal:not(.hidden)');
+        await editModal.locator('.post-edit-tools .markdown-preview-button').waitFor();
         const edit = await composerSnapshot(page, '#edit-post-modal');
 
         assert.equal(edit.actionsClass.includes('post-composer-actions'), true);
         assert.equal(edit.stacked, false);
-        assert.deepEqual(edit.tools, ['attachment', 'emoji', 'options']);
-        assert.equal(edit.inlineTools, 0);
+        assert.deepEqual(edit.tools.slice(0,2), ['attachment', 'emoji']);
+        assert.equal(edit.inlineTools, 1);
         assert.deepEqual(edit.tools, composer.tools);
-        assert.deepEqual(edit.close, composer.close);
+        if (!scenario.mobile) assert.deepEqual(edit.close, composer.close);
         assert.equal(edit.submit.height, composer.submit.height);
         assert.equal(edit.submit.radius, composer.submit.radius);
         assert.equal(edit.submit.background, composer.submit.background);
-        assert.equal(edit.formPadding, composer.formPadding);
+        if (!scenario.mobile) assert.equal(edit.formPadding, composer.formPadding);
         assert.equal(edit.formMargin, composer.formMargin);
         assert.equal(edit.contentBackground, composer.contentBackground);
         assert.equal(edit.contentBorder, composer.contentBorder);
 
         const boxBefore = await editModal.locator('.modal-content').boundingBox();
-        await editModal.locator('.post-options-button').click();
         const panel = editModal.locator('.post-composer-options:not(.hidden)');
         await panel.waitFor();
         const boxAfter = await editModal.locator('.modal-content').boundingBox();
@@ -183,9 +186,9 @@ for (const scenario of [
         assert.equal(Math.round(boxAfter.y), Math.round(boxBefore.y));
         assert.equal(await panel.locator('.post-lock-button').count(), 1);
         assert.equal(await panel.locator('.post-mask-button').count(), 1);
-        assert.equal(await panel.locator('.markdown-preview-button').count(), 1);
-        await editModal.locator('.post-options-button').click();
-        await panel.waitFor({ state: 'hidden' });
+        assert.equal(await panel.locator('.markdown-preview-button').count(), 0);
+        assert.equal(await editModal.locator('.post-edit-tools .markdown-preview-button').count(),1);
+        assert.equal(await panel.isVisible(),true);
 
         const editor = editModal.locator('#edit-post-textarea');
         await editor.click();

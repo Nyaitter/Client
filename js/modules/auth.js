@@ -1,4 +1,5 @@
 import { reloadAfterChunkFailure } from './staleChunkReload.js';
+import { accountParentId, isImposterAccount } from '../utils/accountHierarchy.js';
 import { renderLoginProviders, showLoginProviders } from './loginProviders.js';
 import { i18nReady } from './i18n.js';
 import { DOM } from '../dom.js';
@@ -203,16 +204,13 @@ export async function refreshAccountList() {
 
 export function addAccountToList(user) {
     if (!user || !Number.isInteger(Number(user.id))) return;
-    const isImposter = Boolean(
-        user.is_imposter ||
-        user.auth_provider === 'imposter' ||
-        user.account_provider === 'imposter' ||
-        user.settings?.imposter?.parent_id
-    );
-    const list = getAccountList().filter(
-        (acc) => Number(acc.id) !== Number(user.id),
-    );
+    const isImposter = isImposterAccount(user);
+    const parentId = accountParentId(user);
+    const existing = getAccountList();
+    const previous = existing.find(acc => Number(acc.id) === Number(user.id));
+    const list = existing.filter(acc => Number(acc.id) !== Number(user.id));
     list.unshift({
+        ...previous,
         id: Number(user.id),
         name: String(user.name || ''),
         icon_data: user.icon_data || null,
@@ -220,6 +218,9 @@ export function addAccountToList(user) {
         handle_id: user.handle_id || null,
         is_imposter: isImposter,
         auth_provider: user.auth_provider || null,
+        ...(parentId !== undefined ? { imposter_parent_id: parentId }
+            : isImposter ? {} : { imposter_parent_id: null }),
+        ...(!isImposter ? { automatic_imposter: false } : {}),
     });
     setAccountList(list);
 }
@@ -237,6 +238,7 @@ export async function checkSession({
     route = true,
     onSessionReady = null,
     refreshAccounts = true,
+    startup = false,
 } = {}) {
     const generation = ++sessionCheckGeneration;
     const root = document.documentElement;
@@ -245,9 +247,18 @@ export async function checkSession({
     try {
         let sessionData = { session: null };
         let sessionError = null;
+        let usedStartupSession = false;
         try {
             if (isOffline()) throw new TypeError('Offline');
-            const me = await globalThis.NyaitterClientInstance.auth.getMe();
+            const client = globalThis.NyaitterClientInstance;
+            const early = startup && globalThis.NyaitterStartupPreflight?.take('session', client);
+            let me;
+            if (early) {
+                usedStartupSession = true;
+                const { data, error } = await early;
+                if (error) throw error;
+                me = data;
+            } else me = await client.auth.getMe();
             sessionData = { session: { user: me?.user ?? null } };
         } catch (e) {
             sessionError = e;
@@ -299,7 +310,14 @@ export async function checkSession({
             } catch (_) {}
             unsubscribeFromChanges();
             // No persisted allow decision: a server can turn guest access off at any time.
-            const response = await globalThis.NyaitterClientInstance.auth.getProvidersResponse();
+            const client = globalThis.NyaitterClientInstance;
+            const early = usedStartupSession && globalThis.NyaitterStartupPreflight?.take('providers', client);
+            let response;
+            if (early) {
+                const { data, error } = await early;
+                if (error) throw error;
+                response = data;
+            } else response = await client.auth.getProvidersResponse();
             if (!response.ok) throw new Error('Guest policy unavailable');
             const policy = await response.json();
             if (!Array.isArray(policy?.providers) ||

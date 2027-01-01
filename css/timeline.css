@@ -75,18 +75,10 @@
     }
 }
 
-.post-form-sticky-container {
-    background-color: var(
-        --main-bg-color
-    ); /* スクロール時に背景が透けないように */
-    z-index: 8;
-    border-bottom: 0.8px solid var(--border-color);
-}
-
 .new-posts-indicator {
     position: sticky;
     top: calc(var(--page-header-height, 49.6px) + 40px); /* ヘッダー + タブの高さ */
-    z-index: 100; /* ポストフォームより手前に表示 */
+    z-index: 100;
     text-align: center;
     padding-bottom: 0.5rem; /* ボタンの下に少し余白 */
     margin-bottom: -2.5rem; /* ボタンの高さ分、下の要素との距離を詰める */
@@ -320,6 +312,23 @@
     flex: 0 0 auto;
 }
 .post-header .group-post-indicator > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The icon is the minimum useful group label. Give group text the lowest
+   shrink priority in the header so author identity and other metadata keep
+   their room. The link stays a usable icon even when its text reaches zero. */
+.post-header a.group-post-indicator {
+    --group-label-padding: 0.42rem;
+    --group-label-icon-size: 12.8px;
+    box-sizing: border-box;
+    flex: 0 1000 auto;
+    min-width: calc(var(--group-label-icon-size) + 2 * var(--group-label-padding) + 1.6px);
+    padding-inline: var(--group-label-padding);
+    gap: 0;
+}
+.post-header .group-post-indicator > .group-post-label {
+    flex: 0 1 auto;
+    min-width: 0;
+    text-indent: 4px;
+}
 .post-header .group-post-indicator .post-group-menu-icon {
     box-sizing: border-box;
     width: 12.8px;
@@ -411,9 +420,15 @@
 
 .post-form-actions.post-composer-actions .post-form-tools-row {
     order: 0;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     padding-top: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-inline: contain;
+    touch-action: pan-x;
+    scrollbar-width: none;
 }
+.post-form-actions.post-composer-actions .post-form-tools-row::-webkit-scrollbar { display: none; }
 
 .post-form-actions.post-composer-actions .post-form-submit-row {
     order: 0;
@@ -425,37 +440,33 @@
     align-items: center;
 }
 
-.post-composer-options {
-    position: fixed;
-    z-index: 39;
-    box-sizing: border-box;
-    width: max-content;
+/* Edit controls and publication settings are distinct, direct-access groups.
+   The compact row scrolls if necessary; the fullscreen header reuses the
+   same publication group, not another set of controls. */
+.post-edit-tools,
+.post-composer-options,
+.post-tool-subgroup {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    padding: 6px;
-    border: 0.8px solid var(--border-color);
-    border-radius: 12px;
-    background: var(--bg-color);
-    box-shadow: 0 8px 22.4px rgb(0 0 0 / 18%);
-    overflow: auto;
-    overscroll-behavior: contain;
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
 }
-
-.post-options-button {
-    display: inline-grid;
-    place-items: center;
-    padding: 0.5rem;
-    background: transparent;
-    color: var(--text-color);
-    border-radius: 50%;
+.post-edit-tools,
+.post-composer-options { gap: 12px; }
+.post-tool-subgroup { gap: 4px; }
+.post-tool-subgroup:empty { display: none; }
+.post-tool-subgroup:not(:has(> button:not(.hidden):not([hidden]))) { display: none; }
+.post-form-tools-row > .post-composer-options {
+    margin-inline-start: auto;
+    padding-inline-start: 8px;
 }
-
-.post-composer-actions :is(.post-form-tools-row, .post-composer-options) {
-    gap: 8px;
+.post-edit-tools {
+    min-width: max-content;
 }
-
-.post-composer-actions :is(.post-form-tools-row, .post-composer-options) > button {
+:is(.post-composer-actions, .post-composer-header) .post-form-tools-row {
+    gap: 12px;
+}
+:is(.post-composer-actions, .post-composer-header) .post-tool-subgroup > button {
     position: relative;
     box-sizing: border-box;
     display: inline-grid;
@@ -468,17 +479,62 @@
     min-height: 32px;
     padding: 0;
 }
-
-.post-composer-actions :is(.post-form-tools-row, .post-composer-options) > button::after {
+:is(.post-composer-actions, .post-composer-header) .post-tool-subgroup > button::after {
     content: '';
     position: absolute;
-    inset: -8px -4px;
+    inset: -4px -2px;
+}
+/* The attachment trigger is one half of a single vertical pill. The
+   additional poll control is rendered outside the scrolling toolbar so it
+   can extend above or below without clipping or shifting its neighbours. */
+.post-attachment-expansion {
+    position: fixed;
+    z-index: 39;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    background: var(--nui-surface, var(--bg-color));
+    color: var(--text-color);
+    box-sizing: border-box;
+    overflow: hidden;
+    clip-path: inset(0);
+}
+.post-attachment-expansion[data-expand-direction="up"] { border-radius: 999px 999px 0 0; }
+.post-attachment-expansion[data-expand-direction="down"] { border-radius: 0 0 999px 999px; }
+.post-insert-tools > .attachment-button[aria-expanded="true"] {
+    background: var(--nui-surface, var(--bg-color));
+    transform: none !important;
+    transition: background-color .15s ease !important;
+}
+.post-insert-tools > .attachment-button[data-expand-direction="up"] { border-radius: 0 0 999px 999px; }
+.post-insert-tools > .attachment-button[data-expand-direction="down"] { border-radius: 999px 999px 0 0; }
+.post-attachment-expansion > .post-poll-button {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    border-radius: inherit;
+}
+.post-attachment-expansion > .post-poll-button:focus-visible { outline: 2px solid var(--nui-accent); outline-offset: -3px; }
+.post-attachment-expansion > .post-poll-button svg { width: 20px; height: 20px; }
+@media (prefers-reduced-motion: no-preference) {
+    .post-attachment-expansion {
+        transition: clip-path .18s cubic-bezier(.16,1,.3,1), display .18s allow-discrete;
+    }
+    .post-attachment-expansion.hidden[data-expand-direction="up"] { clip-path: inset(100% 0 0 0); pointer-events: none; }
+    .post-attachment-expansion.hidden[data-expand-direction="down"] { clip-path: inset(0 0 100% 0); pointer-events: none; }
+    @starting-style {
+        .post-attachment-expansion:not(.hidden)[data-expand-direction="up"] { clip-path: inset(100% 0 0 0); }
+        .post-attachment-expansion:not(.hidden)[data-expand-direction="down"] { clip-path: inset(0 0 100% 0); }
+    }
 }
 
-.post-composer-actions .post-composer-options > button::after {
-    inset-block: -4px;
-}
-
+.post-composer-header #post-submit-button,
 .post-composer-actions #post-submit-button,
 .post-form-actions #post-submit-button,
 .post-composer-actions #update-post-button,
@@ -490,24 +546,13 @@
     line-height: 1;
 }
 
-html:root #main-screen .post-form .markdown-textarea-editor,
-html:root #main-screen .post-form .markdown-content-editor,
-html:root #main-screen .post-form textarea {
-    min-height: 36px;
-}
-
 html:root .post-composer-actions .post-form-tools-row {
     align-items: center;
 }
 
-html:root .post-composer-actions :is(.post-form-tools-row, .post-composer-options) svg {
+html:root :is(.post-composer-actions, .post-composer-header) :is(.post-form-tools-row, .post-composer-options) svg {
     width: 20px;
     height: 20px;
-}
-
-.post-options-button:hover,
-.post-options-button[aria-expanded="true"] {
-    background-color: var(--bg-color);
 }
 
 .post-form-actions svg,
@@ -779,19 +824,17 @@ html:root .post-composer-actions :is(.post-form-tools-row, .post-composer-option
     min-height: 38.4px;
 }
 
-/* 注目ポストは1行目にユーザー名とバッジ、2行目に ID を出す */
+/* 注目ポストは1行目にユーザー名とバッジ、2行目に ID を出す。
+   名前とバッジは一つの identity 行なので、名前だけを先に省略する。 */
 #post-detail-content .post-detail-main .post-author-block {
     flex: 1 1 auto;
-    flex-wrap: wrap;
+    flex-direction: column;
+    align-items: stretch;
     row-gap: 0;
 }
 
 #post-detail-content .post-detail-main .post-author-extra {
-    display: contents;
-}
-
-#post-detail-content .post-detail-main .post-author-id {
-    flex-basis: 100%;
+    flex: 0 1 auto;
 }
 
 #post-detail-content .post-detail-main .post-main > :not(.post-header) {
@@ -948,8 +991,42 @@ html:root .post-header.has-post-menu {
     overflow: hidden;
 }
 
-.post-author-extra .user-badges {
+/* A profile link and badge buttons are siblings, never nested interactive
+   controls. They form one visual row in every post (including its preview).
+   Text shrinks before the badge strip. Only an unusually wide strip scrolls
+   horizontally, keeping all badge triggers keyboard- and touch-accessible. */
+.post-author-identity {
+    display: flex;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    align-items: center;
+    gap: 0.25rem;
+    white-space: nowrap;
+}
+
+.post-author-identity:has(> .user-badges) > .post-author {
+    min-width: min(1em, 100%);
+}
+
+.post-author-identity > .user-badges {
+    flex: none;
+    min-width: 0;
+    max-width: calc(100% - 1em - 0.25rem);
+    flex-wrap: nowrap;
     margin-left: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-inline: contain;
+    scrollbar-width: none;
+}
+
+.post-author-identity > .user-badges::-webkit-scrollbar {
+    display: none;
+}
+
+.post-author-identity > .user-badges > :focus-visible {
+    outline-offset: -2px;
 }
 
 .post-author-id {
@@ -1851,6 +1928,12 @@ html:root #right-sidebar .widget-item:hover {
     padding: 0.7rem 0.2rem;
     border-bottom: 0.8px solid var(--border-color);
     transition: background 0.2s;
+    min-width: 0;
+    box-sizing: border-box;
+}
+
+.account-switcher-item.is-imposter-child {
+    padding-inline-start: calc(0.2rem + 1rem);
 }
 
 .account-switcher-item .switcher-user-info {
@@ -1861,11 +1944,38 @@ html:root #right-sidebar .widget-item:hover {
     min-width: 0;
 }
 
-.account-switcher-item .switcher-user-info > span {
+.account-switcher-item :is(.switcher-user-name, .switcher-user-handle) {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+.account-switcher-item .switcher-user-handle {
+    color: var(--secondary-text-color);
+    font-size: 0.95em;
+}
+
+.account-switcher-item .switcher-imposter-badge {
+    flex: 0 0 auto;
+    min-width: 0;
+    max-width: 40%;
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 544px) {
+    .account-switcher-item .switcher-user-info {
+        display: grid;
+        grid-template-columns: 25.6px minmax(0, 1fr);
+        row-gap: 0.15rem;
+    }
+    .account-switcher-item[data-imposter="true"] .switcher-user-info {
+        grid-template-columns: 25.6px minmax(0, 1fr) fit-content(40%);
+    }
+    .account-switcher-item .switcher-user-icon { grid-column: 1; grid-row: 1 / 3; }
+    .account-switcher-item .switcher-user-name { grid-column: 2; grid-row: 1; }
+    .account-switcher-item .switcher-user-handle { grid-column: 2; grid-row: 2; }
+    .account-switcher-item .switcher-imposter-badge { grid-column: 3; grid-row: 1 / 3; max-width: 100%; }
 }
 
 .account-switcher-item .switcher-user-icon {
@@ -2233,8 +2343,11 @@ html:root #right-sidebar .widget-item:hover {
     }
 
     .post-header .group-post-indicator {
-        max-width: none;
         padding-inline: 0.28rem;
+    }
+
+    .post-header a.group-post-indicator {
+        --group-label-padding: 0.28rem;
     }
 }
 

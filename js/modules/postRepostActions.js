@@ -125,7 +125,7 @@ async function reconcile() {
 }
 
 function failAction(record) {
-    if (!isCurrentRepost(record)) return;
+    if (!isCurrentRepost(record) || record.createResultHandled) return;
     const key=record.kind==='delete' ? 'post.delete_failed' : record.kind==='quote' ? 'post.post_failed' : 'post.repost_failed';
     showAppAlert(t(key,{message:t('post.unknown_error')}));
 }
@@ -161,6 +161,8 @@ export function receiveRepostState(event) {
 export function acceptRepostAction(record, result) {
     if (!record) return;
     if (!isCurrentRepost(record)) { finishRepost(record); return; }
+    // New create results own the success/failure notice for quotes.
+    if (record.kind === 'quote' && result?.result_event === true) record.createResultHandled = true;
     const id = result?.action_id;
     if (result?.queued !== true || typeof id !== 'string' || !id) {
         applyState(record.postId,result?.reposted_by_me);

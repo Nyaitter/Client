@@ -120,3 +120,66 @@ test('manual selected commit survives version cache eviction without silently se
     release();assert.equal(await restoring,false);
     assert.equal(await readVersionRecord(),newer);assert.equal(reloads,1);
 });
+
+test('prefix-relative deployment endpoint is validated exactly, not as origin root', async t=>{
+    const original={fetch:globalThis.fetch,document:globalThis.document,config:globalThis.NyaitterClientConfig};
+    t.after(()=>Object.assign(globalThis,{fetch:original.fetch,document:original.document,NyaitterClientConfig:original.config}));
+    globalThis.document={baseURI:'https://prefix.test/app/'};
+    globalThis.NyaitterClientConfig={clientNap:'fixture/prefix',apiEndpoint:'https://prefix.test/app/server'};
+    const dist='dist/'+'7'.repeat(16);
+    let api_url='/server';
+    globalThis.fetch=async url=>String(url).endsWith('index.html')
+        ? new Response('<script id="boot-module" src="./'+dist+'/startup.js"></script>')
+        : Response.json({client_nap:'fixture/prefix',api_url});
+    assert.equal((await resolveGitVersion({commit:sha('7')})).dist,dist);
+    api_url='https://prefix.test/server';
+    await assert.rejects(resolveGitVersion({commit:sha('6')}),/Incompatible version endpoint/);
+});
+
+test('standalone recovery and bundled PWA share one worker registration promise', async t=>{
+    const {ensureClientServiceWorker}=await import('../client-version-policy.js');
+    const {ensureClientServiceWorker: second}=await import('../client-version-policy.js?fixture-registration');
+    const state=globalThis[Symbol.for('nyaitter.client-version-policy')];
+    const old=state.registrationPromise;
+    const navigatorBefore=Object.getOwnPropertyDescriptor(globalThis,'navigator');
+    const previousWarn=console.warn;
+    t.after(()=>{state.registrationPromise=old;Object.defineProperty(globalThis,'navigator',navigatorBefore);console.warn=previousWarn;});
+    state.registrationPromise=null;
+    const calls=[];
+    let fail=true;
+    const success={scope:'https://prefix.test/app/'};
+    Object.defineProperty(globalThis,'navigator',{configurable:true,value:{serviceWorker:{register(url,opts){
+        calls.push([url,opts.scope]);
+        return fail ? Promise.reject(new Error('fixture')) : Promise.resolve(success);
+    }}}});
+    console.warn=()=>{};
+    const first=ensureClientServiceWorker('https://prefix.test/app/');
+    assert.equal(first,second('https://prefix.test/app/'));
+    assert.equal(await first,null);
+    fail=false;
+    const pending=ensureClientServiceWorker('https://prefix.test/app/');
+    assert.equal(pending,second('https://prefix.test/app/'));
+    assert.equal(await pending,success);
+    assert.deepEqual(calls,Array(2).fill(['https://prefix.test/app/sw.js','https://prefix.test/app/']));
+});
+
+test('raw bridge and bundled policy install the interval and change listener only once', async t=>{
+    const state=globalThis[Symbol.for('nyaitter.client-version-policy')];
+    const old={...state}, globals=new Map(), counts={};
+    const set=(name,value)=>{globals.set(name,Object.getOwnPropertyDescriptor(globalThis,name));Object.defineProperty(globalThis,name,{value,configurable:true,writable:true});};
+    const listen=name=>counts[name]=(counts[name]||0)+1;
+    t.after(()=>{
+        for(const key of Object.keys(state))if(!(key in old))delete state[key];
+        Object.assign(state,old);
+        for(const [name,desc] of globals)desc?Object.defineProperty(globalThis,name,desc):delete globalThis[name];
+    });
+    state.initialized=false;state.bridgeListener=false;
+    set('document',{visibilityState:'hidden',getElementById:()=>({hasAttribute:()=>true}),addEventListener:listen});
+    const window={addEventListener:listen};window.top=window;
+    set('window',window);set('caches',{});
+    set('navigator',{serviceWorker:{addEventListener:listen}});
+    set('setInterval',()=>{listen('interval');});
+    await import('../client-version-policy.js?fixture-listener-first');
+    await import('../client-version-policy.js?fixture-listener-second');
+    assert.deepEqual(counts,{visibilitychange:1,online:1,pageshow:1,controllerchange:1,interval:1,change:1});
+});

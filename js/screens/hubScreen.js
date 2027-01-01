@@ -1,7 +1,8 @@
 import { loadStylesheet } from '../modules/stylesheets.js';
 import { DOM } from '../dom.js';
 import { showScreenCompat, getActiveScreenContext } from '../screenManager.js';
-import { animateTabContentSwitch, initTabGroup } from '../modules/tabSwipe.js';
+import { initTabGroup } from '../modules/tabGroup.js';
+import { animateTabContentSwitch } from '../modules/tabContentMotion.js';
 import { getCurrentUser, setCurrentUser } from '../state.js';
 import { ICONS } from '../icons.js';
 import { t } from '../modules/i18n.js';

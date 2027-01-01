@@ -15,19 +15,14 @@
 		<meta name="apple-mobile-web-app-capable" content="yes" />
 		<meta name="apple-mobile-web-app-status-bar-style" content="default" />
 		<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
-		<link rel="preconnect" href="https://fonts.googleapis.com" />
-		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 		<link rel="preload" href="./manifest.json" as="fetch" crossorigin="anonymous" />
 		<link rel="manifest" href="./manifest.webmanifest" />
 		<link rel="icon" href="favicon.png" type="image/png" />
 		<link rel="apple-touch-icon" sizes="180x180" href="pwa-icon-192.png" />
-		<link
-			rel="stylesheet"
-			href="https://cdn.jsdelivr.net/npm/emojione@4.0.0/extras/css/emojione.min.css"
-			integrity="sha384-+JoywCPFwbtS2KrNLFu8EJHK+r5KPfqww25+fIBceLuhRk4muZy4TZR/4gXrk3qX"
-			crossorigin="anonymous"
-		/>
-		<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Color+Emoji&family=Noto+Sans+JP:wght@400;500;700&display=swap" />
+		<!-- Typography enhancement: never a dependency of the first readable UI. -->
+		<template id="deferred-font-styles">
+			<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Color+Emoji&family=Noto+Sans+JP:wght@400;500;700&display=swap" />
+		</template>
 		<style>
 			:root[data-guest-access]:not([data-guest-access="ready"]) #app-root > .app-container { display: none !important; }
 			#loading-overlay {
@@ -68,18 +63,62 @@
 				border-radius: 50%;
 				animation: spin 1s ease infinite;
 			}
-			@keyframes spin {
+            #loading-overlay[data-failed] .spinner, #loading-overlay[data-failed] .boot-wait-link { display: none; }
+            .boot-wait-link { visibility: hidden; animation: boot-wait 0s 15s forwards; }
+            @keyframes boot-wait { to { visibility: visible; } }
+            #boot-error-toast {
+                position: fixed; inset: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) auto auto;
+                z-index: 100000; max-width: calc(100vw - 24px);
+                padding: 12px; border-radius: 14px; border: 1px solid var(--nui-danger, #d62455);
+                background: var(--nui-bg, Canvas); color: var(--nui-text, CanvasText); cursor: pointer;
+            }
+            html:root .nyaitter-toast.is-error { border-color: var(--nui-danger, #d62455); }
+            .nyaitter-toast.is-error .nyaitter-toast-bar-fill { background: var(--nui-danger, #d62455); }
+            #mainjs-error-dialog:not([open]) { display: none; }
+            #mainjs-error-dialog {
+                box-sizing: border-box; width: min(460px, calc(100% - 24px)); max-height: calc(100dvh - 24px);
+                padding: 20px; border: 1px solid var(--nui-border, #a8a8a8); border-radius: var(--nui-radius-lg, 18px);
+                background: var(--nui-bg, Canvas); color: var(--nui-text, CanvasText);
+                overflow: auto; font: inherit;
+            }
+            #mainjs-error-dialog::backdrop { background: var(--nui-scrim, rgb(0 0 0 / 42%)); backdrop-filter: blur(5px); }
+            #mainjs-error-dialog header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+            #mainjs-error-dialog h2 { margin: 0; font-size: 1.15rem; }
+            #mainjs-error-close { flex: none; border: 0; background: transparent; color: inherit; width: 44px; height: 44px; cursor: pointer; }
+            #mainjs-error-close:focus-visible { outline: 2px solid var(--nui-accent, var(--primary-color)); outline-offset: 2px; border-radius: 12px; }
+            #mainjs-error-close svg { width: 20px; height: 20px; }
+            #mainjs-error-text { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 28dvh; overflow-y: auto; font-size: .8rem; }
+            #mainjs-error-dialog footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+            #mainjs-error-save, #mainjs-error-reload, #boot-error-details { min-height: 44px; }
+            @keyframes spin {
 				0% { transform: rotate(0deg); }
 				100% { transform: rotate(360deg); }
 			}
 		</style>
-		<link rel="stylesheet" id="shell-styles" href="./css/shell.dcbdb6556bfff251.min.css" />
-		<script defer id="boot-globals" src="./boot-globals.afeeece4ab58d7b8.js"></script>
-		<script type="module" id="boot-module" src="./dist/1091ff2bc28063f3/startup.js"></script>
+		<link rel="stylesheet" id="shell-styles" href="./css/shell.7e7d6c0a66f564a8.min.css" />
+		<script defer id="boot-globals" src="./boot-globals.cfeb8567918d3d9d.js"></script>
+		<script id="client-version-bridge" data-default type="module" src="./client-version-entry.js?v=f31d26eac0cd0542"></script>
+		<script type="module" id="boot-module" src="./dist/c392c86312691682/startup.js"></script>
 	</head>
 	<body>
 		<!-- 初期ロード表示 -->
-		<div id="loading-overlay" role="status" aria-live="polite" aria-label="読み込み中" data-i18n-aria-label="common.loading" aria-hidden="false" aria-busy="true"><div class="spinner"></div><div id="boot-status" class="boot-status"></div><button id="boot-retry-btn" class="boot-retry" hidden><span data-i18n="common.retry">再試行</span></button></div>
+		<div id="loading-overlay" role="status" aria-live="polite" aria-label="読み込み中" data-i18n-aria-label="common.loading" aria-hidden="false" aria-busy="true"><div class="spinner"></div><div id="boot-status" class="boot-status"></div><button id="boot-retry-btn" class="boot-retry" hidden><span data-i18n="common.retry">再試行</span></button><button id="boot-error-details" class="boot-retry" hidden data-i18n="error.app.open_details">詳細を表示</button><a class="boot-wait-link" href="" data-i18n="common.reload">再読み込み</a></div>
+        <button type="button" id="boot-error-toast" hidden data-i18n="error.app.body">Nyaitterで問題が発生しました</button>
+        <dialog id="mainjs-error-dialog" aria-labelledby="mainjs-error-title">
+            <header>
+                <h2 id="mainjs-error-title" data-i18n="common.error">エラー</h2>
+                <button type="button" id="mainjs-error-close" autofocus aria-label="閉じる" data-i18n-aria-label="common.close">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+                </button>
+            </header>
+            <p data-i18n="error.app.body">Nyaitterで問題が発生しました</p>
+            <pre id="mainjs-error-text"></pre>
+            <p data-i18n="error.app.debug_privacy">診断情報だけを端末に保存します。投稿・DM・認証情報は含めず、自動送信しません。</p>
+            <footer>
+                <button type="button" id="mainjs-error-reload" class="boot-retry nui-button-secondary" data-i18n="common.reload">再読み込み</button>
+                <button type="button" id="mainjs-error-save" class="boot-retry nui-button" data-i18n="debug.title">診断ファイルを保存</button>
+            </footer>
+        </dialog>
 
 		<!-- 動的マウント先 -->
 		<div id="app-root"></div>

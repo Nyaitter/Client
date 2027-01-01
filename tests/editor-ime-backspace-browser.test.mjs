@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { openClient, makePosts } from './support/client-harness.mjs';
+import { openClient, makePosts, openNewPostComposer } from './support/client-harness.mjs';
 
 test('変換中の後退削除は末尾の絵文字を分割せず、最後の文字で変換を終了する', async t => {
     const client = await openClient({ posts: makePosts(1) });
     t.after(client.close);
-    const editor = client.page.locator('#main-screen #post-content');
+    // Open the actual composer; beta no longer mounts an editor in the timeline.
+    const composer = await openNewPostComposer(client.page);
+    const editor = composer.locator('#post-content');
     await editor.focus();
     await editor.and(client.page.locator('[contenteditable="true"]')).waitFor();
     const states = await editor.evaluate(async el => {

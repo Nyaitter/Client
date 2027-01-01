@@ -176,12 +176,7 @@
     body.client-versions-screen #page-header > #account-button,
     body[data-active-screen='groups-screen'] #page-header:has(.header-back-btn) > #account-button,
     body[data-active-screen='lists-screen'] #page-header:has(.header-back-btn) > #account-button,
-    body[data-active-screen='admin-reports-screen'] #page-header:has(.header-back-btn) > #account-button,
-    body[data-active-screen='settings-screen'] #page-header:has(#settings-back-btn:not([hidden])) > #account-button {
-        display: none;
-    }
-    /* 設定の下位画面では戻るボタンが出るため、アカウントボタンは隠す。 */
-    body[data-active-screen='settings-screen']:has(#settings-back-btn:not([hidden])) #page-header > #account-button {
+    body[data-active-screen='admin-reports-screen'] #page-header:has(.header-back-btn) > #account-button {
         display: none;
     }
     /* 右上にアカウントアイコンがあった前提で左へずらしていた分を元に戻す。 */

@@ -1,4 +1,4 @@
-import { isUserId, isSystemUserId } from './userIds.js';
+import { formatNyaitterId } from './userIds.js';
 import { lazyModule } from './lazyModule.js';
 import { createUrlCardSkeletonElement } from './urlAttachment.js';
 import { preserveViewportAround } from '../modules/scrollAnchor.js';
@@ -35,11 +35,12 @@ export function applyServerInputLimits(root = document) {
     return undefined;
 }
 
-export async function loadServerClientLimits() {
+export async function loadServerClientLimits({ startup = false } = {}) {
     const inputLimitsLoad = loadInputLimits().catch(() => null);
     try {
         if (!globalThis.__nyaitterStatusPromise) {
-            globalThis.__nyaitterStatusPromise = globalThis.NyaitterClientInstance.system
+            const early = startup && globalThis.NyaitterStartupPreflight?.take('status', globalThis.NyaitterClientInstance);
+            globalThis.__nyaitterStatusPromise = early || globalThis.NyaitterClientInstance.system
                 .getStatus()
                 .then(
                     (data) => ({ data, error: null }),
@@ -142,17 +143,7 @@ export async function showLoginGuidance() {
     openLoginModal();
 }
 
-export function formatNyaitterId(user) {
-    const sourceId = String(user?.nyaitter_id ?? user?.id ?? '')
-        .trim()
-        .replace(/^#/, '')
-        .split('@', 1)[0];
-    const rawId = Number(sourceId);
-    if (!isUserId(rawId)) return '#?';
-    if (isSystemUserId(rawId)) return `#${rawId}`;
-    return `#${String(rawId).padStart(4, '0')}`;
-}
-
+export { formatNyaitterId };
 export function getNyaitterId(user) {
     return formatNyaitterId(user);
 }

@@ -3,7 +3,7 @@
 
 import { t } from '../../i18n.js';
 import { setActiveTab } from '../../tabs.js';
-import { initTabGroup } from '../../tabSwipe.js';
+import { initTabGroup } from '../../tabGroup.js';
 import { DOM } from '../../../dom.js';
 import { ICONS } from '../../../icons.js';
 import { getCurrentUser } from '../../../state.js';

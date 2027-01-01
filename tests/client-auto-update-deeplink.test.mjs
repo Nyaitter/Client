@@ -15,9 +15,20 @@ const startup = dist => `document.body.dataset.running = '${dist}'; window.fixtu
   globalThis.NyaitterServerStatus = {};
   document.documentElement.dataset.guestAccess = 'ready';
   const author = {id:10, name:'Fixture author', groups:[]};
-  globalThis.NyaitterClientInstance = {users:{getBatch:async () => ({users:[author]})}, posts:{
+  const posts = {
     getThread:async id=>({post:{id:Number(id),userId:10,userid:10,author,content:'Fixture '+id,created_at:'2026-01-01T00:00:00Z'},replies:[],ancestors:[]}),
-    getPage:async()=>({posts:[],has_more:false}),getActivity:async()=>({}) }};
+    getPage:async()=>({posts:[],has_more:false}),getActivity:async()=>({}),
+    getReplies:async()=>({replies:[],has_more:false}),getRelated:async()=>({posts:[],has_more:false})
+  };
+  globalThis.NyaitterClientInstance = {users:{getBatch:async () => ({users:[author]})}, posts,
+    request:async(method,path,{query,signal}={})=>{
+      if(signal?.aborted)throw new DOMException('Aborted','AbortError');
+      const match=path.match(/^\\/posts\\/(\\d+)\\/(thread|activity|replies|related)$/);
+      if(method!=='GET'||!match)throw new Error('Unexpected fixture request '+method+' '+path);
+      const fn={thread:posts.getThread,activity:posts.getActivity,replies:posts.getReplies,related:posts.getRelated}[match[2]];
+      return fn(match[1],query);
+    }
+  };
   const source = new URL(location.origin);source.hostname='localhost';
   const {setupGlobalEventListeners}=await import(new URL('/js/events.js',source));
   const {router}=await import(new URL('/js/router.js',source));

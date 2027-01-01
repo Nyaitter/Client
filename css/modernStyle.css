@@ -83,8 +83,7 @@ html:root .modal-content {
 /* SVG で背面を曲げられないときは、アイコンの下にだけ面の色を残す。
    縁は背後の色を通し、同じぼかしの上に光と陰を重ねる。 */
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-    html:root:not(.modern-dock-composer-open, .modern-dock-composer-animating, .modern-dock-composer-closing)
-    #left-nav:not([data-modern-glass]) {
+    html:root #left-nav:not([data-modern-glass]) {
         background-clip: var(--nui-dock-glass-clip, padding-box);
         box-shadow:
             inset 1px 1px 1px var(--nui-glass-specular),
@@ -277,6 +276,36 @@ html:root body.modern-peer-pending .screen:is(
 @keyframes modern-screen-leaving-v {
     from { transform: translateY(0); }
     to { transform: translateY(var(--modern-peer-exit, -100%)); }
+}
+
+html:root .screen[data-detail-layer] { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+    html:root :is(#main-screen, #post-detail-screen) {
+        transition-duration: 0s;
+    }
+}
+/* The detail surface moves over a stationary timeline in both directions. */
+[data-detail-layer="underlay-fixed"], [data-detail-layer="detail-fixed"] {
+    position: fixed;
+    top: var(--detail-scene-top);
+    left: var(--detail-scene-left);
+    width: var(--detail-scene-width);
+    pointer-events: none;
+}
+[data-detail-layer="underlay-fixed"] { z-index: 0; }
+[data-detail-layer="underlay-pending"] { visibility: hidden; }
+[data-detail-layer="detail-flow"] { position: relative; }
+[data-detail-layer="detail-flow"], [data-detail-layer="detail-fixed"] {
+    z-index: 1;
+    min-height: calc(100dvh - var(--page-header-height, 49.6px));
+    background-color: var(--nui-bg);
+    transform-origin: var(--detail-scene-origin, center);
+    transform: var(--detail-scene-scale, none);
+    opacity: var(--detail-scene-opacity, 1);
+}
+#main-screen[data-detail-layer="underlay-fixed"] > .timeline-tabs-sticky-container {
+    position: relative;
+    top: var(--detail-scene-tabs, 0px);
 }
 
 /* 詳細から戻るときは、詳細の画面が元のポストの枠へ縮む。出る画面は
@@ -496,25 +525,6 @@ html:root .post-form textarea {
     border-color: transparent;
 }
 
-html:root .post-form-sticky-container {
-    background: transparent;
-    border-bottom: 0.8px solid var(--nui-glass-border);
-    position: relative;
-    z-index: 30;
-}
-
-/* ホームのインラインコンポーザーは浮かせない。タイムラインと地続きにする。
-   浮くコンポーザーはモーダルの中のものだけにする。 */
-html:root .post-form-sticky-container .post-form {
-    background: transparent;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-    border: none;
-    border-radius: 0;
-    box-shadow: none;
-    margin: 0;
-}
-
 /* 投稿モーダルはコンポーザーそのものにする。モーダルの縁と
    コンポーザーの余白が重なると、周りに枠線が見える。 */
 html:root :is(#post-modal, #edit-post-modal) .modal-content {
@@ -547,29 +557,6 @@ html:root .nui-modal-backdrop {
     backdrop-filter: none;
 }
 
-/* モーダルは、押したボタンの枠から広がって現れ、閉じるときはその枠へ
-   縮んで戻る。背景の暗転も同じ速さで出入りする。 */
-html:root .modal-overlay.nui-modal-backdrop.modal-animate-enter {
-    animation: modern-modal-backdrop-in 0.3s ease-out both;
-}
-
-html:root .modal-overlay.nui-modal-backdrop.modal-animate-leave {
-    animation: modern-modal-backdrop-out 0.3s ease-out both;
-}
-
-@keyframes modern-modal-backdrop-in {
-    from { background-color: transparent; }
-    to { background-color: var(--nui-scrim); }
-}
-
-@keyframes modern-modal-backdrop-out {
-    to {
-        background-color: transparent;
-        -webkit-backdrop-filter: blur(0px) saturate(100%);
-        backdrop-filter: blur(0px) saturate(100%);
-    }
-}
-
 /* 幕全体を均一にぼかす。画像ビューアのように面を持たない画面は除く。 */
 html:root .modal-overlay:has(> :where(.modal-content, .nui-modal)) {
     -webkit-backdrop-filter: var(--nui-glass-overlay-filter);
@@ -590,17 +577,11 @@ html:root.modern-vt-root::view-transition-new(root) {
     to { clip-path: circle(150vmax at var(--vt-x, 50%) var(--vt-y, 50%)); }
 }
 
-@media (prefers-reduced-motion: reduce) {
-    html:root .modal-overlay.modal-animate-enter,
-    html:root .modal-overlay.modal-animate-leave {
-        animation: none;
-    }
-}
+
 
 /* 画面上に浮く面は、ただの不透明色では置かない。半液体ガラスにする。
    面はほぼ不透明に保ち、縁だけが背景へ溶ける。 */
 html:root .post-menu,
-html:root .post-composer-options,
 html:root .post-drafts-menu,
 html:root .post-reply-control-menu,
 html:root .post-mask-menu,
@@ -681,6 +662,12 @@ html:root .group-ui-page-heading {
     box-shadow: inset 0 0.8px 0 var(--nui-rim-top);
 }
 
+html:root[data-nyaitter-ui="nui"] body[data-detail-handoff="opening"] #page-header {
+    background-color: var(--nui-bg);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+
 /* The profile header is not a header yet at the top of the profile:
    the name still sits in the card below. Its glass follows the reveal,
    so the banner stays clear until the header has formed. */
@@ -748,6 +735,7 @@ html:root .mobile-sidebar-menu .nav-item-post {
     box-sizing: border-box;
 }
 
+html:root .post-composer-header #post-submit-button,
 html:root .post-composer-actions #post-submit-button,
 html:root .post-form-actions #post-submit-button,
 html:root .post-composer-actions #update-post-button,
@@ -934,10 +922,9 @@ html:root .nui-toggle-input:focus-visible + .nui-toggle-track {
         padding-bottom: 0;
     }
 
-    html:root {
-        --nui-dock-glass-clip: content-box;
-    }
-
+    /* The dock and its composer have different content padding. Clipping
+       the fallback tint to content-box made the rim jump when those
+       layouts exchanged. Keep the glass surface tied to the same border. */
     html:root #left-nav {
         border-radius: var(--nui-radius-pill);
         bottom: calc(6.4px + env(safe-area-inset-bottom, 0px) + var(--dock-keyboard-inset, 0px));
@@ -951,6 +938,8 @@ html:root .nui-toggle-input:focus-visible + .nui-toggle-track {
         touch-action: none;
         overscroll-behavior: contain;
         transform: translateY(var(--dock-drag, 0px));
+        /* Keep the same compositing policy at both ends of the morph. */
+        will-change: auto;
         transition:
             transform 0.24s cubic-bezier(0.05, 0.7, 0.1, 1),
             opacity 0.2s ease;
@@ -965,6 +954,22 @@ html:root .nui-toggle-input:focus-visible + .nui-toggle-track {
        縦も横もジェスチャは JS が受け取る。 */
     html:root #nav-menu-top {
         touch-action: none;
+    }
+
+    /* The entire mobile dock shares a single glass surface. A touch can
+       retain :hover after release; never let that paint the opaque sidebar
+       hover background over an unselected icon. Only a fine hovering pointer
+       gets separate, translucent feedback shaped like the glass pill. */
+    html:root #nav-menu-top > a.nav-item:not(.nav-item-post) {
+        background-color: transparent;
+        border-color: transparent;
+        border-radius: var(--nui-radius-pill);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+        html:root #nav-menu-top > a.nav-item:not(.nav-item-post, .active, [aria-disabled="true"]):is(:hover, :active) {
+            background-color: color-mix(in srgb, var(--nui-text) 8%, transparent);
+        }
     }
 
     /* 長押ししても、リンクのメニューや文字の選択を出さない。
@@ -1015,6 +1020,7 @@ html:root .login-modal-content {
 
 /* 投稿欄のツールボタンは、押したときに少し縮む。 */
 html:root .post-form-tools-row button,
+html:root .post-composer-header .post-composer-options button,
 html:root .post-account-selector {
     transition:
         transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1),
@@ -1023,6 +1029,7 @@ html:root .post-account-selector {
 }
 
 html:root .post-form-tools-row button:active,
+html:root .post-composer-header .post-composer-options button:active,
 html:root .post-account-selector:active {
     transform: scale(0.88);
 }
@@ -1085,7 +1092,7 @@ html:root .post-account-selector:active {
         overflow: hidden;
         touch-action: auto;
         z-index: 300;
-        background: color-mix(in srgb, var(--nui-surface) 96%, transparent);
+        background-color: color-mix(in srgb, var(--nui-surface) 96%, transparent);
     }
 
     /* 開閉の途中は、エディタを下揃えのまま縮めずに切り取る。下にある
@@ -1110,19 +1117,16 @@ html:root .post-account-selector:active {
         overflow: visible;
     }
 
-    /* エディタを開いている間は、ドックの層を固定しない。ガラスの面が
-       重なった状態で高さを動かすと、端末によって古い描画が別の場所に
-       残ることがある。開閉の途中はガラスも外す（面は不透明なので見えない）。 */
-    html:root.modern-dock-composer-open #left-nav,
-    html:root.modern-dock-composer-animating #left-nav,
-    html:root.modern-dock-composer-closing #left-nav {
-        will-change: auto;
+    /* The surface colour follows the same stored geometry animation. Rest
+       colour is the destination as soon as closing begins, not a different
+       opaque surface that disappears when the closing class is removed.
+       Keep backdrop blur throughout; modernGlass owns refraction strength. */
+    html:root.modern-dock-composer-open.modern-dock-composer-closing #left-nav {
+        touch-action: none;
     }
 
-    html:root.modern-dock-composer-animating #left-nav,
     html:root.modern-dock-composer-closing #left-nav {
-        -webkit-backdrop-filter: none !important;
-        backdrop-filter: none !important;
+        background-color: var(--nui-glass);
     }
 
     html:root .modern-dock-composer {
@@ -1153,6 +1157,10 @@ html:root .post-account-selector:active {
         display: none;
     }
 
+    html:root.modern-dock-composer-open #left-nav {
+        touch-action: auto;
+    }
+
     html:root.modern-dock-composer-open .modern-dock-composer {
         display: flex;
     }
@@ -1180,21 +1188,32 @@ html:root .post-account-selector:active {
 
     @media (prefers-reduced-motion: no-preference) {
         html:root.modern-dock-composer-animating:not(.modern-dock-composer-closing) .modern-dock-composer {
-            animation: dock-composer-fade-in 300ms ease;
+            animation: dock-composer-fade-in var(--dock-morph-duration, 300ms) ease;
         }
 
         html:root.modern-dock-composer-animating:not(.modern-dock-composer-closing)
         #left-nav > :not(.modern-dock-composer) {
-            animation: dock-items-fade-out 300ms ease;
+            animation: dock-items-fade-out var(--dock-morph-duration, 300ms) ease;
         }
 
         html:root.modern-dock-composer-closing .modern-dock-composer {
-            animation: dock-composer-fade-out 280ms ease;
+            animation: dock-composer-fade-out var(--dock-morph-duration, 280ms) ease;
         }
 
         html:root.modern-dock-composer-closing #left-nav > :not(.modern-dock-composer) {
-            animation: dock-items-fade-in 280ms ease;
+            animation: dock-items-fade-in var(--dock-morph-duration, 280ms) ease;
         }
+    }
+
+    /* While a finger owns the sheet, the same morph layers follow its
+       geometry; timed animations only take over after release. */
+    html:root.modern-dock-composer-tracking .modern-dock-composer {
+        animation: none !important;
+        opacity: var(--dock-composer-from, 1);
+    }
+    html:root.modern-dock-composer-tracking #left-nav > :not(.modern-dock-composer) {
+        animation: none !important;
+        opacity: var(--dock-items-from, 0);
     }
 
     html:root .modern-dock-composer-grab {
@@ -1295,6 +1314,10 @@ html:root .post-account-selector:active {
         --nui-glass-bar-filter: none;
         --nui-glass-profile-filter: none;
     }
+
+    html:root.modern-dock-composer-open #left-nav {
+        background-color: var(--nui-surface);
+    }
 }
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
@@ -1324,6 +1347,7 @@ html:root .post-account-selector:active {
     html:root #left-nav,
     html:root .modern-tab-scroll-strip,
     html:root .post-form-tools-row button,
+    html:root .post-composer-header .post-composer-options button,
     html:root .post-account-selector {
         transition: none;
     }
@@ -1398,4 +1422,233 @@ html:root .post-account-selector:active {
         64%  { background-size: 73% 100%; background-position: 0% center; }
         100% { background-size: 100% 100%; background-position: center; }
     }
+}
+
+@media (max-width: 544px) {
+    html:root #post-modal {
+        top: var(--composer-viewport-top, 0px);
+        height: var(--composer-viewport-height, 100dvh);
+        padding: 0;
+        background: var(--main-bg-color);
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+    }
+
+    html:root #post-modal > .modal-content {
+        width: 100% !important;
+        height: 100%;
+        max-height: none;
+        border-radius: 0;
+    }
+
+    html:root #post-modal:is(.modal-animate-enter, .modal-animate-leave) > .modal-content {
+        overflow: clip;
+    }
+
+    html:root #post-modal .post-form {
+        --composer-header-height: 60px;
+        --composer-header-top: max(8px, env(safe-area-inset-top));
+        --composer-gutter: max(16px, env(safe-area-inset-left), env(safe-area-inset-right));
+        height: 100%;
+        box-sizing: border-box;
+        padding: calc(var(--composer-header-height) + var(--composer-header-top)) var(--composer-gutter)
+            max(8px, env(safe-area-inset-bottom));
+        background: var(--main-bg-color);
+        border-radius: 0;
+        box-shadow: none;
+    }
+
+    html:root #post-modal .modal-close-btn {
+        top: var(--composer-header-top);
+        left: var(--composer-gutter);
+        right: auto;
+        width: 48px;
+        height: 48px;
+        min-width: 48px;
+        min-height: 48px;
+        background: transparent;
+        color: var(--nui-text);
+        border: 0;
+        box-shadow: none;
+        border-radius: 50%;
+        font-size: 1.8rem;
+        line-height: 1;
+        z-index: 4;
+    }
+
+    html:root #post-modal .form-content {
+        flex: 1 1 0;
+        min-height: 0;
+    }
+
+    html:root #post-modal .markdown-textarea-editor {
+        flex: 0 1 auto;
+        min-height: 48px;
+    }
+
+    html:root #post-modal .file-preview-container {
+        min-height: 0;
+        align-content: flex-start;
+    }
+
+    html:root #post-modal .file-preview-container:empty:not(.attach-drop-target) {
+        margin-top: 0;
+    }
+
+    html:root #post-modal .post-form-actions.post-composer-actions {
+        margin-top: auto;
+        position: static;
+        width: calc(100% + 38.4px + 0.5rem);
+        margin-inline-start: calc(-38.4px - 0.5rem);
+        border-top: 0.8px solid var(--nui-border);
+        padding-top: 8px;
+    }
+
+    html:root #post-modal .post-form-actions .post-form-tools-row {
+        min-height: 48px;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        overflow-y: hidden;
+        overscroll-behavior-inline: contain;
+        touch-action: pan-x;
+        scrollbar-width: none;
+    }
+
+    html:root #post-modal .post-form-actions .post-form-tools-row::-webkit-scrollbar {
+        display: none;
+    }
+
+    html:root #post-modal .post-composer-header {
+        position: absolute;
+        top: var(--composer-header-top);
+        inset-inline: var(--composer-gutter);
+        z-index: 4;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        min-height: 48px;
+    }
+
+    html:root #post-modal .post-composer-header > .modal-close-btn {
+        position: static;
+        flex: 0 0 auto;
+    }
+
+    html:root #post-modal .post-composer-header > .post-composer-options {
+        position: static;
+        display: flex;
+        flex: 1 1 0;
+        min-width: 0;
+        flex-wrap: nowrap;
+        gap: 10px;
+        width: auto;
+        max-width: none;
+        max-height: none;
+        box-sizing: border-box;
+        padding: 4px;
+        border: 0;
+        border-radius: 0;
+        background: transparent;
+        box-shadow: none;
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+        overflow-x: auto;
+        overflow-y: hidden;
+        overscroll-behavior-inline: contain;
+        touch-action: pan-x;
+        scrollbar-width: none;
+        animation: none;
+        transition: none;
+    }
+
+    html:root #post-modal .post-composer-header > .post-composer-options::-webkit-scrollbar {
+        display: none;
+    }
+
+    html:root #post-modal .post-tool-subgroup > button {
+        margin: 0;
+        flex: 0 0 auto;
+        width: 40px;
+        height: 40px;
+        min-width: 40px;
+        min-height: 40px;
+    }
+
+    html:root #post-modal .post-tool-subgroup > button::after {
+        inset: -4px -2px;
+    }
+
+    html:root :is(#post-modal, #edit-post-modal) .post-composer-actions :is(#post-submit-button, #update-post-button) {
+        min-width: 84px;
+        width: max-content;
+        min-height: 40px;
+        max-width: 100%;
+        /* The shared character-progress outline extends beyond the button. */
+        overflow: visible;
+        white-space: nowrap;
+    }
+}
+
+/* Each Home tab's visible rows have their own vertical viewport coordinates.
+   The fixed viewport is stacked below the sticky glass bars, including
+   their moving backdrop, and never changes document scroll height, list
+   width, or the live timeline's rendering context. */
+.home-tab-motion-layer {
+    position: fixed;
+    z-index: 90;
+    overflow: hidden;
+    contain: strict;
+    background: var(--nui-bg);
+    pointer-events: none;
+}
+.home-tab-motion-track {
+    position: absolute;
+    inset: 0;
+    will-change: transform;
+}
+.home-tab-motion-pane {
+    position: absolute;
+    inset-block: 0;
+    width: 100%;
+    overflow: hidden;
+    contain: layout paint style;
+    background: var(--nui-bg);
+}
+.home-tab-motion-pane > .spinner {
+    margin: 1.25rem auto;
+}
+.home-tab-motion-rows {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+.home-tab-motion-rows > .post {
+    content-visibility: visible;
+    box-sizing: border-box;
+}
+#main-screen .timeline-tabs {
+    position: relative;
+}
+#main-screen .home-tab-motion-indicator {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 48px;
+    height: 3.2px;
+    border-radius: 9999px;
+    background: var(--primary-color);
+    pointer-events: none;
+    will-change: transform;
+}
+#main-screen .timeline-tabs:has(> .home-tab-motion-indicator) .timeline-tab-button.active::after {
+    visibility: hidden;
+}
+
+body.home-tab-motion-active #timeline {
+    visibility: hidden;
+}
+@media (prefers-reduced-motion: reduce) {
+    .home-tab-motion-layer, #main-screen .home-tab-motion-indicator { display: none; }
+    #main-screen .timeline-tabs .timeline-tab-button.active::after { visibility: visible; }
+    body.home-tab-motion-active #timeline { visibility: visible; }
 }

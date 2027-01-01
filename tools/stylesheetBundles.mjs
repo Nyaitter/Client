@@ -1,6 +1,6 @@
 export default {
     shell: [
-        'variables', 'core', 'components', 'timeline', 'markdownFeature',
+        'emojione-4.0.0', 'variables', 'core', 'components', 'timeline', 'markdownFeature',
         'interaction', 'social', 'callFeature',
         'mcs-base',
         'settings', 'misc', 'adaptive', 'rankAvatar', 'modernStyle', 'quickspace',
