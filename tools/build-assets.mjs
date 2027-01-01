@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, readdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { embedBootSurface } from './bootSurface.mjs';
 import bundles, { compatibilityStylesheets } from './stylesheetBundles.mjs';
 import { retainedBuilds, retainedGitBuilds, shellAssetPriority } from './buildRetention.mjs';
 
@@ -40,7 +41,7 @@ const emojiCatalog = Object.fromEntries(JSON.parse(readFileSync('emoji/list.json
 writeFileSync('js/customEmojiCatalog.js', `export default ${JSON.stringify(emojiCatalog, null, 4)};\n`);
 
 const globals = [
-    'js/zipWriter.js', 'js/debugSession.js', 'config.js', 'i18n.js', 'dm-key-code-store.js',
+    'js/bootRecovery.js', 'tools/boot-reload.js', 'js/zipWriter.js', 'js/debugSession.js', 'config.js', 'i18n.js', 'dm-key-code-store.js',
     'vendor/nyaitter.js/dist/nyaitter.js', 'vendor/nyaitterui/dist/nyaitter-ui.js',
 ];
 const globalSource = globals.map(file => readFileSync(file, 'utf8')).join('\n;\n') +
@@ -173,3 +174,6 @@ for (const list of cssByBundle.values()) {
     for (const file of list.slice(RETAIN_PREVIOUS_BUILDS)) unlinkSync(`css/${file}`);
 }
 console.table(sizes);
+
+// Keep offline HTML and the SW fallback generated from the same critical source.
+embedBootSurface();

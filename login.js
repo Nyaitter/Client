@@ -744,7 +744,20 @@ function setupLoginModalNow(getCurrentUser) {
 
   function closeApprovalWait({ restoreLogin = false } = {}) {
     loginApprovalWaitModal?.classList.add('hidden');
-    if (restoreLogin) loginModal?.classList.remove('hidden');
+    if (!restoreLogin) return;
+    loginModal?.classList.remove('hidden');
+    // Login is mounted lazily; reset the actual Scratch flow at its failure owner,
+    // rather than a document-load observer that runs before the modal exists.
+    if (!authScratchPanel?.classList.contains('hidden') && !authStep2?.classList.contains('hidden')) {
+      scratchUsername = scratchCode = scratchSessionToken = '';
+      usernameInput.value = '';
+      verificationCodeElem.textContent = '';
+      if (profileLink) profileLink.href = 'https://scratch.mit.edu/';
+      copyMessage?.classList.add('hidden');
+      authStep2.classList.add('hidden');
+      authStep1.classList.remove('hidden');
+      window.setTimeout(() => usernameInput.focus(), 0);
+    }
   }
 
   function showRecoveryWait(data) {
@@ -1365,6 +1378,7 @@ function setupLoginModalNow(getCurrentUser) {
     } catch (error) {
       if (seq !== scratchCodeRequestSeq) return;
       authStep1?.classList.remove('hidden');
+      if (getCodeBtn) getCodeBtn.disabled = false;
       showError(error.message);
     } finally {
       if (seq === scratchCodeRequestSeq) showLoading(false);

@@ -863,7 +863,7 @@ html:root :is(.post-composer-actions, .post-composer-header) :is(.post-form-tool
     display: contents;
 }
 
-#post-detail-content .post-detail-main .post-header {
+#post-detail-content .post-detail-main > .post-main > .post-header {
     grid-column: 2;
     grid-row: 1;
     align-self: center;
@@ -872,40 +872,40 @@ html:root :is(.post-composer-actions, .post-composer-header) :is(.post-form-tool
 
 /* 注目ポストは1行目にユーザー名とバッジ、2行目に ID を出す。
    名前とバッジは一つの identity 行なので、名前だけを先に省略する。 */
-#post-detail-content .post-detail-main .post-author-block {
+#post-detail-content .post-detail-main > .post-main > .post-header > .post-author-block {
     flex: 1 1 auto;
     flex-direction: column;
     align-items: stretch;
     row-gap: 0;
 }
 
-#post-detail-content .post-detail-main .post-author-extra {
+#post-detail-content .post-detail-main > .post-main > .post-header > .post-author-block > .post-author-extra {
     flex: 0 1 auto;
 }
 
-#post-detail-content .post-detail-main .post-main > :not(.post-header) {
+#post-detail-content .post-detail-main > .post-main > :not(.post-header) {
     grid-column: 1 / -1;
     min-width: 0;
 }
 
 #post-detail-content .post-detail-main:has(> .post-main > .replying-to) > .user-icon-link,
-#post-detail-content .post-detail-main:has(> .post-main > .replying-to) .post-header {
+#post-detail-content .post-detail-main:has(> .post-main > .replying-to) > .post-main > .post-header {
     grid-row: 2;
 }
 
-#post-detail-content .post-detail-main .post-content {
+#post-detail-content .post-detail-main > .post-main > .post-body > .post-content {
     font-size: 1.15rem;
     line-height: 1.55;
     margin-top: 0.5rem;
 }
 
 /* 詳細の注目ポストと親ポストは本文を全幅にし、コードブロックや表もカラムいっぱいに広げる。 */
-#post-detail-content .post-detail-main .post-content,
-#post-detail-content .parent-posts-tree .post-content {
+#post-detail-content .post-detail-main > .post-main > .post-body > .post-content,
+#post-detail-content .parent-posts-tree > .parent-post-container > .post > .post-main > .post-body > .post-content {
     width: 100%;
 }
 
-#post-detail-content .post-detail-main .post-actions {
+#post-detail-content .post-detail-main > .post-main > .post-actions {
     max-width: none;
 }
 
@@ -914,13 +914,13 @@ html:root :is(.post-composer-actions, .post-composer-header) :is(.post-form-tool
     margin-bottom: 0;
 }
 
-#post-detail-content .post-detail-main .post-detail-time {
+#post-detail-content .post-detail-main > .post-main > .post-detail-time {
     display: block;
     margin-top: 0.5rem;
     text-align: left;
 }
 
-#post-detail-content .post-detail-main .post-detail-follow-button {
+#post-detail-content .post-detail-main > .post-main > .post-header > .post-detail-follow-button {
     flex-shrink: 0;
     margin-left: auto;
     padding: 0.35rem 0.9rem;

@@ -11,6 +11,7 @@ function needsLoginScript() {
 }
 
 async function startApp() {
+    window.nuiBootCheck();
     const early = globalThis.NyaitterStartupPreflight;
     const candidate = early && await early.ready;
     if (candidate && early.isCurrent(candidate)) {

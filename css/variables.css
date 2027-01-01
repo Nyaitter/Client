@@ -1,4 +1,5 @@
 :root {
+    --nyaitter-shell-ready: 1;
     /* ヘッダーの高さ基準値 */
     --page-header-height: 49.6px;
     /* 共通色設定 */

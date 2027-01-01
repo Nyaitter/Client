@@ -114,6 +114,8 @@ export function applyColorTheme(settings = {}) {
 
 export function applyInterfaceTheme(themePreference = null) {
     const preference = themePreference || getCurrentUser()?.settings?.theme || 'auto';
+    // Keep only the chosen presentation preference for a startup that cannot load JS/API.
+    window.nuiBootTheme?.(preference);
     const darkThemeMq = window.matchMedia('(prefers-color-scheme: dark)');
     const isDark =
         preference === 'dark' || (preference === 'auto' && darkThemeMq.matches);

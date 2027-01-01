@@ -1,3 +1,4 @@
+import { nestedPostOptions, canNestPost } from '../utils/nestedPostOptions.js';
 import { createDetailedTimestampFormatter } from '../utils/detailedTimestamp.js';
 import { isPlainRepost } from '../utils/postIdentity.js';
 import { syncRepostButton } from './postRepostPending.js';
@@ -517,7 +518,6 @@ export async function renderPost(post, author, options = {}) {
         userCache = new Map(),
         isPinned = false,
         clampHeight = false,
-        quoteDepth = 0,
         onReportClick,
         hideGroupIndicator = false,
         forceDetailedDate = false,
@@ -564,7 +564,7 @@ export async function renderPost(post, author, options = {}) {
         const postEl = await renderPost(originalPost, originalPost.author, {
             ...options,
             mentionsCached: options.readOnly && options.mentionsCached,
-            isNested: false,
+            isNested,
         });
         if (!postEl) return null;
 
@@ -904,8 +904,8 @@ export async function renderPost(post, author, options = {}) {
                         slot.replaceChildren();
                         if (url) appendUrlAttachment(slot, url, {
                             visibilityTarget: urlCardVisibilityTarget,
-                            renderPost: quoteDepth < 2 ? renderPost : null,
-                            options: { ...options, quoteDepth: quoteDepth + 1 },
+                            renderPost: canNestPost(options) ? renderPost : null,
+                            options,
                         });
                     }
                 });
@@ -915,7 +915,7 @@ export async function renderPost(post, author, options = {}) {
             appendUrlCard(postBody, post.content, {
                 visibilityTarget: urlCardVisibilityTarget,
                 hasExistingQuote: Boolean(post.repost_to && post.reposted_post),
-                renderPost,
+                renderPost: canNestPost(options) ? renderPost : null,
                 options,
             });
         }
@@ -969,14 +969,14 @@ export async function renderPost(post, author, options = {}) {
         renderCommunityNoteCard(post, postBody);
     }
 
-    if ((post.repost_to || post.reposted_post) && !isSimpleRepost && quoteDepth < 2) {
+    if ((post.repost_to || post.reposted_post) && !isSimpleRepost && canNestPost(options)) {
         const nestedContainer = document.createElement('div');
         nestedContainer.className = 'nested-repost-container';
         if (post.reposted_post) {
             const nestedPostEl = await renderPost(
                 post.reposted_post,
                 post.reposted_post.author,
-                { ...options, mentionsCached: options.readOnly && options.mentionsCached, isNested: true, clampHeight: true, quoteDepth: quoteDepth + 1, detailTimestamp: false },
+                nestedPostOptions(options),
             );
             if (nestedPostEl) {
                 nestedContainer.appendChild(nestedPostEl);

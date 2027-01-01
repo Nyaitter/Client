@@ -199,7 +199,7 @@ for (const engine of engines) {
         const destination=fixture.origin+'/app/?fixture=keep#post/42';
         const unavailable=await page.goto(destination,{waitUntil:'domcontentloaded',timeout:10000});
         assert.equal(unavailable.status(),503);
-        const retry=page.getByRole('button',{name:/再試行|Retry/});
+        const retry=page.getByRole('link',{name:/再試行|Retry/});
         assert.ok(await retry.isVisible());
         assert.equal(await page.evaluate(()=>localStorage.getItem('fixture-unsent-draft')),'preserve this');
         const saved=await page.evaluate(async()=>{

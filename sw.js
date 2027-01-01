@@ -15,17 +15,51 @@ const configReady = self.NyaitterClientConfig.ready.then(() => {
 const CLIENT_CDN_BASE = 'https://cdn.nyaitter.jp';
 const GIT_VERSION_PATTERN = /^[0-9a-f]{40}$/;
 
-function networkUnavailable(navigation = false) {
+/* boot surface:generated */
+const BOOT_SURFACE = {"style":"/* Critical bootstrap/recovery surface: inlined into both index and SW offline navigation. */\n:root {\n    color-scheme: light;\n    --boot-surface: var(--l-main-bg-color, #fff);\n    --boot-text: var(--l-text-color, #0f1419);\n    --boot-muted: var(--l-secondary-text-color, #536471);\n    --boot-border: var(--l-border-color, #eff3f4);\n    --boot-spin-track: var(--l-spin, rgba(0,0,0,.1));\n    --boot-accent: var(--primary-color, #ff9900);\n    --boot-primary: color-mix(in srgb, var(--boot-accent), #000 35%);\n    --boot-font: var(--nui-font, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif);\n}\n:root[data-theme=\"dark\"] {\n    color-scheme: dark;\n    --boot-surface: var(--d-main-bg-color, #1c1d21);\n    --boot-text: var(--d-text-color, #fff);\n    --boot-muted: var(--d-secondary-text-color, #8b98a5);\n    --boot-border: var(--d-border-color, #2f363d);\n    --boot-spin-track: var(--d-spin, rgba(255,255,255,.1));\n}\n@media (prefers-color-scheme: dark) {\n    :root:not([data-theme]) {\n        color-scheme: dark;\n        --boot-surface: var(--d-main-bg-color, #1c1d21);\n        --boot-text: var(--d-text-color, #fff);\n        --boot-muted: var(--d-secondary-text-color, #8b98a5);\n        --boot-border: var(--d-border-color, #2f363d);\n        --boot-spin-track: var(--d-spin, rgba(255,255,255,.1));\n    }\n}\nhtml:root[data-boot-shell-missing] #app-root,\nhtml:root[data-guest-access]:not([data-guest-access=\"ready\"]) #app-root > .app-container {\n    display: none !important;\n}\nbody.boot-offline { margin: 0; background: var(--boot-surface); }\n#loading-overlay, .boot-offline > main {\n    box-sizing: border-box;\n    position: fixed; inset: 0;\n    padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));\n    background: var(--boot-surface);\n    color: var(--boot-text);\n    display: flex; flex-direction: column; gap: 12.8px;\n    justify-content: center; align-items: center;\n    overflow: auto; text-align: center; font: 1rem var(--boot-font);\n    z-index: 99999;\n}\n.boot-offline h1 { font-size: 1.15rem; margin: 0; overflow-wrap: anywhere; }\n.boot-status { font-size: .9rem; color: var(--boot-text); overflow-wrap: anywhere; }\n#loading-overlay .boot-status:empty { display: none; }\n#loading-overlay.hidden { display: none !important; }\n#loading-overlay .spinner {\n    box-sizing: border-box;\n    border: 3.2px solid var(--boot-spin-track); border-left-color: var(--boot-accent);\n    width: 35.2px; height: 35.2px; border-radius: 50%;\n    animation: boot-spin 1s ease infinite; flex: none;\n}\n@keyframes boot-spin { to { transform: rotate(360deg); } }\n#loading-overlay[data-failed] :is(.spinner,.boot-wait-link) { display: none; }\n.boot-wait-link { visibility: hidden; animation: boot-wait 0s 15s forwards; }\n@keyframes boot-wait { to { visibility: visible; } }\n:is(#loading-overlay, .boot-offline, #mainjs-error-dialog) :is(.boot-retry,.boot-wait-link) {\n    box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center;\n    min-height: 44px; max-width: 100%; padding: .6rem 1.2rem; border-radius: 9999px;\n    background: var(--boot-primary, #a85e00); color: #fff; border: 1px solid transparent;\n    cursor: pointer; font: 700 .9rem var(--boot-font);\n    text-decoration: none; text-align: center; overflow-wrap: anywhere;\n}\n:is(#loading-overlay, .boot-offline, #mainjs-error-dialog) :is(.boot-wait-link,.boot-retry.nui-button-secondary) {\n    background: transparent; color: var(--boot-text); border-color: var(--boot-muted);\n}\n:is(#loading-overlay,.boot-offline,#mainjs-error-dialog,#boot-error-toast) :is(button,a):focus-visible,\n#boot-error-toast:focus-visible {\n    outline: 2px solid var(--boot-accent); outline-offset: 3px;\n}\n:is(#loading-overlay, .boot-offline, #mainjs-error-dialog) :is(.boot-retry,.boot-wait-link):is(:hover,:active) {\n    box-shadow: inset 0 0 0 999px rgb(127 127 127 / 10%);\n}\n:is(#loading-overlay,#mainjs-error-dialog) [hidden], #boot-error-toast[hidden] { display: none !important; }\n#boot-error-toast {\n    position: fixed; inset: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) auto auto;\n    z-index: 100000; max-width: calc(100vw - 24px); min-height: 44px;\n    padding: 12px; border-radius: 12.8px; border: 1px solid var(--nui-danger, #d62455);\n    background: var(--boot-surface); color: var(--boot-text); cursor: pointer; font: inherit;\n}\nhtml:root .nyaitter-toast.is-error { border-color: var(--nui-danger, #d62455); }\n.nyaitter-toast.is-error .nyaitter-toast-bar-fill { background: var(--nui-danger, #d62455); }\n#mainjs-error-dialog:not([open]) { display: none; }\n#mainjs-error-dialog {\n    box-sizing: border-box; width: min(460px, calc(100% - 24px)); max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px);\n    padding: 20px; border: 1px solid var(--boot-border); border-radius: 12.8px;\n    background: var(--boot-surface); color: var(--boot-text); overflow: auto;\n    font: 1rem var(--boot-font);\n}\n#mainjs-error-dialog::backdrop { background: rgb(0 0 0 / 42%); backdrop-filter: blur(5px); }\n#mainjs-error-dialog header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }\n#mainjs-error-dialog h2 { margin: 0; font-size: 1.15rem; }\n#mainjs-error-close {\n    flex: none; border: 0; background: transparent; color: inherit; width: 44px; height: 44px; cursor: pointer;\n    border-radius: 9999px;\n}\n#mainjs-error-close svg { width: 20px; height: 20px; }\n#mainjs-error-text { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 28vh; max-height: 28dvh; overflow-y: auto; font-size: .8rem; }\n#mainjs-error-dialog footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }\n@media (prefers-reduced-motion: reduce) {\n    #loading-overlay .spinner { animation: none; }\n}","script":"<script>document.addEventListener('click', event => {\n    if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;\n    if (event.target.closest('a[data-boot-reload]')) {\n        event.preventDefault();\n        location.reload();\n    }\n});</script>","hash":"sha256-qVCMFsVjSK+mO8V+MP0utnjtAJPUufMWqjCALrftQf4="};
+/* boot surface:end */
+
+async function readBootTheme() {
+  try {
+    const cache = await caches.open('nyaitter-boot-theme');
+    const theme = await (await cache.match('https://version.record/theme'))?.text();
+    return theme === 'light' || theme === 'dark' ? theme : '';
+  } catch (_) { return ''; }
+}
+
+function bootThemeAttributes(theme) {
+  return theme ? ` data-theme="${theme}" data-nui-theme="${theme}"` : '';
+}
+
+async function themeNavigation(response, bridge = '') {
+  const theme = await readBootTheme();
+  if (!theme && !bridge) return response;
+  const html = await response.text();
+  let body = html;
+  if (bridge) {
+    const existing = /<script\s+id="client-version-bridge"[^>]*><\/script>/i;
+    body = existing.test(body) ? body.replace(existing, bridge) : body.replace(/<head(?:\s[^>]*)?>/i, '$&' + bridge);
+  }
+  if (theme) body = body.replace(/<html\b[^>]*>/i, tag => tag.replace(/\sdata-(?:nui-)?theme="[^"]*"/g, '').replace(/>$/, bootThemeAttributes(theme) + '>'));
+  const headers = new Headers(response.headers);
+  for(const key of ['Content-Length','Content-Encoding','ETag']) headers.delete(key);
+  return new Response(body, {status:response.status, headers});
+}
+async function unavailableNavigation() {
+  return networkUnavailable(true, await readBootTheme());
+}
+function networkUnavailable(navigation = false, theme = '') {
   const japanese = /^ja(?:-|$)/i.test(self.navigator?.language || '');
   const title = japanese ? '接続できませんでした' : 'Network unavailable';
   const retry = japanese ? '再試行' : 'Retry';
   return new Response(navigation
-    ? `<!doctype html><html lang="${japanese ? 'ja' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Nyaitter</title><style>:root{color-scheme:light dark}body{margin:0;display:grid;place-items:center;min-height:100vh;font:1rem system-ui,sans-serif}main{text-align:center;padding:1rem}h1{font-size:1.35rem}button{font:inherit;padding:.7rem 1.5rem;border-radius:.75rem;cursor:pointer}</style></head><body><main><h1>${title}</h1><button type="button" onclick="location.reload()">${retry}</button></main></body></html>`
+    ? `<!doctype html><html lang="${japanese ? 'ja' : 'en'}"${bootThemeAttributes(theme)}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Nyaitter</title>${BOOT_SURFACE.script}<style>${BOOT_SURFACE.style}</style></head><body class="boot-offline"><main><h1>${title}</h1><a class="boot-retry" href="" data-boot-reload>${retry}</a></main></body></html>`
     : 'Network unavailable', {
     status: 503,
     headers: {
       'Content-Type': `${navigation ? 'text/html' : 'text/plain'}; charset=utf-8`,
-      'Cache-Control': 'no-store',
+       'Cache-Control': 'no-store',
+      ...(navigation ? {'Content-Security-Policy': `default-src 'none'; style-src 'unsafe-inline'; script-src '${BOOT_SURFACE.hash}'; base-uri 'none'; form-action 'none'`} : {}),
     },
   });
 }
@@ -588,13 +622,8 @@ self.addEventListener('fetch', (event) => {
             await pinClientVersion(event.resultingClientId, versionResult.versionId, versionResult.source);
           }
           if (isNavigate) {
-            const html = await versionResult.response.text();
             const bridge = `<script id="client-version-bridge" data-commit="${versionResult.versionId}" type="module" src="./client-version-policy.js"></script>`;
-            const headers = new Headers(versionResult.response.headers);
-            headers.delete('Content-Length');
-            const existing = /<script\s+id="client-version-bridge"[^>]*><\/script>/i;
-            const body = existing.test(html) ? html.replace(existing, bridge) : html.replace(/<head(?:\s[^>]*)?>/i, '$&' + bridge);
-            return new Response(body, {headers});
+            return themeNavigation(versionResult.response, bridge);
           }
           return versionResult.response;
         }
@@ -603,13 +632,14 @@ self.addEventListener('fetch', (event) => {
         const isCodeAsset = request.mode === 'navigate'
           || /\.(?:html|css|js|mjs|json|webmanifest)$/i.test(url.pathname);
         if (isCodeAsset && versionId) {
-          return networkUnavailable(isNavigate);
+          return isNavigate ? unavailableNavigation() : networkUnavailable();
         }
         if (relativePath === 'sw.js') return fetch(request, { cache: 'no-cache' });
         if (isNavigate || /\.(?:html|webmanifest)$/i.test(relativePath) || relativePath === 'manifest.json' || /^langs\/[^/]+\.json$/.test(relativePath)) {
           const response = await fetchAsset(request, cacheKey, event, 'no-cache').catch(() => null);
           if (response && response.status < 500) return response;
-          return (await matchAsset(cacheKey)) || response || networkUnavailable(isNavigate);
+          const cached = await matchAsset(cacheKey);
+          return isNavigate ? (cached ? themeNavigation(cached) : unavailableNavigation()) : cached || response || networkUnavailable();
         }
         const cached = await matchAsset(cacheKey);
         if (cached) {

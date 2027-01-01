@@ -23,86 +23,120 @@
 		<template id="deferred-font-styles">
 			<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Color+Emoji&family=Noto+Sans+JP:wght@400;500;700&display=swap" />
 		</template>
-		<style>
-			:root[data-guest-access]:not([data-guest-access="ready"]) #app-root > .app-container { display: none !important; }
-			#loading-overlay {
-				position: fixed;
-				inset: 0;
-				width: 100%;
-				height: 100%;
-				background: var(--main-bg-color, #fff);
-				display: flex;
-				flex-direction: column;
-				gap: 12.8px;
-				justify-content: center;
-				align-items: center;
-				z-index: 99999;
-			}
-			.boot-status {
-				min-height: 1.2em;
-				font-size: 0.9rem;
-				color: var(--nui-text, #333);
-			}
-			.boot-retry {
-				padding: 0.6rem 1.2rem;
-				border-radius: 9999px;
-				border: none;
-				background: var(--nui-accent, var(--primary-color, #ff9900));
-				color: white;
-				font-weight: 700;
-				cursor: pointer;
-			}
-			#loading-overlay.hidden {
-				display: none !important;
-			}
-			#loading-overlay .spinner {
-				border: 3.2px solid var(--spin, rgba(0, 0, 0, 0.1));
-				border-left-color: var(--nui-accent, var(--primary-color, #ff9900));
-				width: 35.2px;
-				height: 35.2px;
-				border-radius: 50%;
-				animation: spin 1s ease infinite;
-			}
-            #loading-overlay[data-failed] .spinner, #loading-overlay[data-failed] .boot-wait-link { display: none; }
-            .boot-wait-link { visibility: hidden; animation: boot-wait 0s 15s forwards; }
-            @keyframes boot-wait { to { visibility: visible; } }
-            #boot-error-toast {
-                position: fixed; inset: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) auto auto;
-                z-index: 100000; max-width: calc(100vw - 24px);
-                padding: 12px; border-radius: 14px; border: 1px solid var(--nui-danger, #d62455);
-                background: var(--nui-bg, Canvas); color: var(--nui-text, CanvasText); cursor: pointer;
-            }
-            html:root .nyaitter-toast.is-error { border-color: var(--nui-danger, #d62455); }
-            .nyaitter-toast.is-error .nyaitter-toast-bar-fill { background: var(--nui-danger, #d62455); }
-            #mainjs-error-dialog:not([open]) { display: none; }
-            #mainjs-error-dialog {
-                box-sizing: border-box; width: min(460px, calc(100% - 24px)); max-height: calc(100dvh - 24px);
-                padding: 20px; border: 1px solid var(--nui-border, #a8a8a8); border-radius: var(--nui-radius-lg, 18px);
-                background: var(--nui-bg, Canvas); color: var(--nui-text, CanvasText);
-                overflow: auto; font: inherit;
-            }
-            #mainjs-error-dialog::backdrop { background: var(--nui-scrim, rgb(0 0 0 / 42%)); backdrop-filter: blur(5px); }
-            #mainjs-error-dialog header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-            #mainjs-error-dialog h2 { margin: 0; font-size: 1.15rem; }
-            #mainjs-error-close { flex: none; border: 0; background: transparent; color: inherit; width: 44px; height: 44px; cursor: pointer; }
-            #mainjs-error-close:focus-visible { outline: 2px solid var(--nui-accent, var(--primary-color)); outline-offset: 2px; border-radius: 12px; }
-            #mainjs-error-close svg { width: 20px; height: 20px; }
-            #mainjs-error-text { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 28dvh; overflow-y: auto; font-size: .8rem; }
-            #mainjs-error-dialog footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
-            #mainjs-error-save, #mainjs-error-reload, #boot-error-details { min-height: 44px; }
-            @keyframes spin {
-				0% { transform: rotate(0deg); }
-				100% { transform: rotate(360deg); }
-			}
-		</style>
-		<link rel="stylesheet" id="shell-styles" href="./css/shell.6c821e65d36f161d.min.css" />
-		<script defer id="boot-globals" src="./boot-globals.746975ca0534220a.js"></script>
+		<style id="boot-surface">/* Critical bootstrap/recovery surface: inlined into both index and SW offline navigation. */
+:root {
+    color-scheme: light;
+    --boot-surface: var(--l-main-bg-color, #fff);
+    --boot-text: var(--l-text-color, #0f1419);
+    --boot-muted: var(--l-secondary-text-color, #536471);
+    --boot-border: var(--l-border-color, #eff3f4);
+    --boot-spin-track: var(--l-spin, rgba(0,0,0,.1));
+    --boot-accent: var(--primary-color, #ff9900);
+    --boot-primary: color-mix(in srgb, var(--boot-accent), #000 35%);
+    --boot-font: var(--nui-font, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif);
+}
+:root[data-theme="dark"] {
+    color-scheme: dark;
+    --boot-surface: var(--d-main-bg-color, #1c1d21);
+    --boot-text: var(--d-text-color, #fff);
+    --boot-muted: var(--d-secondary-text-color, #8b98a5);
+    --boot-border: var(--d-border-color, #2f363d);
+    --boot-spin-track: var(--d-spin, rgba(255,255,255,.1));
+}
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme]) {
+        color-scheme: dark;
+        --boot-surface: var(--d-main-bg-color, #1c1d21);
+        --boot-text: var(--d-text-color, #fff);
+        --boot-muted: var(--d-secondary-text-color, #8b98a5);
+        --boot-border: var(--d-border-color, #2f363d);
+        --boot-spin-track: var(--d-spin, rgba(255,255,255,.1));
+    }
+}
+html:root[data-boot-shell-missing] #app-root,
+html:root[data-guest-access]:not([data-guest-access="ready"]) #app-root > .app-container {
+    display: none !important;
+}
+body.boot-offline { margin: 0; background: var(--boot-surface); }
+#loading-overlay, .boot-offline > main {
+    box-sizing: border-box;
+    position: fixed; inset: 0;
+    padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+    background: var(--boot-surface);
+    color: var(--boot-text);
+    display: flex; flex-direction: column; gap: 12.8px;
+    justify-content: center; align-items: center;
+    overflow: auto; text-align: center; font: 1rem var(--boot-font);
+    z-index: 99999;
+}
+.boot-offline h1 { font-size: 1.15rem; margin: 0; overflow-wrap: anywhere; }
+.boot-status { font-size: .9rem; color: var(--boot-text); overflow-wrap: anywhere; }
+#loading-overlay .boot-status:empty { display: none; }
+#loading-overlay.hidden { display: none !important; }
+#loading-overlay .spinner {
+    box-sizing: border-box;
+    border: 3.2px solid var(--boot-spin-track); border-left-color: var(--boot-accent);
+    width: 35.2px; height: 35.2px; border-radius: 50%;
+    animation: boot-spin 1s ease infinite; flex: none;
+}
+@keyframes boot-spin { to { transform: rotate(360deg); } }
+#loading-overlay[data-failed] :is(.spinner,.boot-wait-link) { display: none; }
+.boot-wait-link { visibility: hidden; animation: boot-wait 0s 15s forwards; }
+@keyframes boot-wait { to { visibility: visible; } }
+:is(#loading-overlay, .boot-offline, #mainjs-error-dialog) :is(.boot-retry,.boot-wait-link) {
+    box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center;
+    min-height: 44px; max-width: 100%; padding: .6rem 1.2rem; border-radius: 9999px;
+    background: var(--boot-primary, #a85e00); color: #fff; border: 1px solid transparent;
+    cursor: pointer; font: 700 .9rem var(--boot-font);
+    text-decoration: none; text-align: center; overflow-wrap: anywhere;
+}
+:is(#loading-overlay, .boot-offline, #mainjs-error-dialog) :is(.boot-wait-link,.boot-retry.nui-button-secondary) {
+    background: transparent; color: var(--boot-text); border-color: var(--boot-muted);
+}
+:is(#loading-overlay,.boot-offline,#mainjs-error-dialog,#boot-error-toast) :is(button,a):focus-visible,
+#boot-error-toast:focus-visible {
+    outline: 2px solid var(--boot-accent); outline-offset: 3px;
+}
+:is(#loading-overlay, .boot-offline, #mainjs-error-dialog) :is(.boot-retry,.boot-wait-link):is(:hover,:active) {
+    box-shadow: inset 0 0 0 999px rgb(127 127 127 / 10%);
+}
+:is(#loading-overlay,#mainjs-error-dialog) [hidden], #boot-error-toast[hidden] { display: none !important; }
+#boot-error-toast {
+    position: fixed; inset: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) auto auto;
+    z-index: 100000; max-width: calc(100vw - 24px); min-height: 44px;
+    padding: 12px; border-radius: 12.8px; border: 1px solid var(--nui-danger, #d62455);
+    background: var(--boot-surface); color: var(--boot-text); cursor: pointer; font: inherit;
+}
+html:root .nyaitter-toast.is-error { border-color: var(--nui-danger, #d62455); }
+.nyaitter-toast.is-error .nyaitter-toast-bar-fill { background: var(--nui-danger, #d62455); }
+#mainjs-error-dialog:not([open]) { display: none; }
+#mainjs-error-dialog {
+    box-sizing: border-box; width: min(460px, calc(100% - 24px)); max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px);
+    padding: 20px; border: 1px solid var(--boot-border); border-radius: 12.8px;
+    background: var(--boot-surface); color: var(--boot-text); overflow: auto;
+    font: 1rem var(--boot-font);
+}
+#mainjs-error-dialog::backdrop { background: rgb(0 0 0 / 42%); backdrop-filter: blur(5px); }
+#mainjs-error-dialog header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#mainjs-error-dialog h2 { margin: 0; font-size: 1.15rem; }
+#mainjs-error-close {
+    flex: none; border: 0; background: transparent; color: inherit; width: 44px; height: 44px; cursor: pointer;
+    border-radius: 9999px;
+}
+#mainjs-error-close svg { width: 20px; height: 20px; }
+#mainjs-error-text { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 28vh; max-height: 28dvh; overflow-y: auto; font-size: .8rem; }
+#mainjs-error-dialog footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+@media (prefers-reduced-motion: reduce) {
+    #loading-overlay .spinner { animation: none; }
+}</style>
+		<link rel="stylesheet" id="shell-styles" href="./css/shell.0e9f34c77e564259.min.css" />
+		<script defer id="boot-globals" src="./boot-globals.d320a9a433b1966f.js"></script>
 		<script id="client-version-bridge" data-default type="module" src="./client-version-entry.js?v=f31d26eac0cd0542"></script>
-		<script type="module" id="boot-module" src="./dist/ea8cf6fe60da640c/startup.js"></script>
+		<script type="module" id="boot-module" src="./dist/af9f2449c20c132a/startup.js"></script>
 	</head>
 	<body>
 		<!-- 初期ロード表示 -->
-		<div id="loading-overlay" role="status" aria-live="polite" aria-label="読み込み中" data-i18n-aria-label="common.loading" aria-hidden="false" aria-busy="true"><div class="spinner"></div><div id="boot-status" class="boot-status"></div><button id="boot-retry-btn" class="boot-retry" hidden><span data-i18n="common.retry">再試行</span></button><button id="boot-error-details" class="boot-retry" hidden data-i18n="error.app.open_details">詳細を表示</button><a class="boot-wait-link" href="" data-i18n="common.reload">再読み込み</a></div>
+		<div id="loading-overlay" role="status" aria-live="polite" aria-label="読み込み中" data-i18n-aria-label="common.loading" aria-hidden="false" aria-busy="true"><div class="spinner"></div><div id="boot-status" class="boot-status"></div><button id="boot-retry-btn" class="boot-retry" hidden><span data-i18n="common.retry">再試行</span></button><button id="boot-error-details" class="boot-retry" hidden data-i18n="error.app.open_details">詳細を表示</button><a class="boot-wait-link nui-button-secondary" href="" data-boot-reload data-i18n="common.reload">再読み込み</a></div>
         <button type="button" id="boot-error-toast" hidden data-i18n="error.app.body">Nyaitterで問題が発生しました</button>
         <dialog id="mainjs-error-dialog" aria-labelledby="mainjs-error-title">
             <header>

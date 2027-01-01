@@ -1,3 +1,4 @@
+import { nestedPostOptions, canNestPost } from '../utils/nestedPostOptions.js';
 import { createUrlCardSkeletonElement, postTextWithoutUrlAttachments } from '../utils/urlAttachment.js';
 import { getCurrentUser } from '../state.js';
 import { getSafeHttpUrl } from '../utils/helpers.js';
@@ -361,7 +362,7 @@ async function replaceWithNestedPost(placeholder, card, contextOptions, isCurren
     const nestedPostEl = await contextOptions.renderPost(
         card.post,
         card.post.author || card.post.user,
-        { ...(contextOptions.options || {}), isNested: true, clampHeight: true },
+        nestedPostOptions(contextOptions.options),
     );
     if (!isCurrent()) return;
     if (!nestedPostEl || !placeholder.parentElement) {
@@ -429,7 +430,7 @@ export function appendUrlAttachment(container, targetUrl, contextOptions = {}) {
     if (known.found) {
         if (!known.card) return;
         if (known.card.type === 'nyaitter_post' && known.card.post
-            && typeof contextOptions.renderPost === 'function') {
+            && typeof contextOptions.renderPost === 'function' && canNestPost(contextOptions.options)) {
             const placeholder = createUrlCardSkeletonElement();
             container.appendChild(placeholder);
             void replaceWithNestedPost(placeholder, known.card, contextOptions);
@@ -459,7 +460,7 @@ export function appendUrlAttachment(container, targetUrl, contextOptions = {}) {
                 return;
             }
             if (card.type === 'nyaitter_post' && card.post
-                && typeof contextOptions.renderPost === 'function') {
+                && typeof contextOptions.renderPost === 'function' && canNestPost(contextOptions.options)) {
                 await replaceWithNestedPost(placeholder, card, contextOptions, isCurrent);
                 return;
             }
