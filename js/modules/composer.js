@@ -21,6 +21,7 @@ import { REPLY_CONTROL_OPTIONS } from './replyControlOptions.js';
 import { getActiveScreenContext } from '../screenManager.js';
 import { getJoinedGroups } from './joinedGroups.js';
 import { postDraftsKey, readPostDrafts } from './postDraftStorage.js';
+import * as composerDrafts from './composerDrafts.js';
 
 export function getPostingAccountId(container) {
     const selectedId = Number(container?.dataset.postAsUserId);
@@ -110,6 +111,9 @@ export function setPostingAccount(container, account) {
         const postingAccountVersion = Number(container._postingAccountVersion || 0) + 1;
         container._postingAccountVersion = postingAccountVersion;
         void syncPostGroupDestinationsForPostingAccount(container, postingAccountVersion);
+        if (container._autoDraftInitialized && Number.isInteger(previousAccountId) && previousAccountId > 0) {
+            composerDrafts.switchAutomaticComposerAccount(container, previousAccountId);
+        }
     }
 }
 
@@ -183,6 +187,7 @@ export function updatePostScheduleButton(container) {
         submitButton.textContent = active ? t('composer.schedule') : t('composer.submit');
     }
     updatePostLimitIndicator(container);
+    scheduleComposerDraftSave(container);
 }
 
 // ポストボタンのアウトラインに制限に対する使用割合を示し、
@@ -333,6 +338,7 @@ export function setPostingReplyControl(container, control = 'everyone') {
         button.setAttribute('aria-label', option.buttonTitle);
         button.classList.toggle('active', normalized !== 'everyone');
     }
+    scheduleComposerDraftSave(container);
 }
 
 export function closePostReplyControlMenu(container) {
@@ -374,6 +380,7 @@ export function setPostMaskActive(container, active) {
     if (!button) return;
     button.classList.toggle('active', active);
     button.setAttribute('aria-pressed', String(active));
+    scheduleComposerDraftSave(container);
 }
 
 export function closePostMaskMenu(container) {
@@ -443,6 +450,7 @@ export function setPostingGroup(container, group = null, { locked = false } = {}
         announcementButton.classList.remove('active');
         announcementButton.setAttribute('aria-pressed', 'false');
     }
+    scheduleComposerDraftSave(container);
 }
 
 export function closePostGroupMenu(container) {
@@ -732,6 +740,7 @@ function setupPostAttachmentExpansion(container) {
 }
 
 export function attachPostFormListeners(container, onPostSuccess = null) {
+    initializeComposerDrafts();
     const currentUser = getCurrentUser();
     if (currentUser) setPostingAccount(container, currentUser);
     container.querySelector('.post-account-selector')?.addEventListener('click', () => {
@@ -817,6 +826,9 @@ export function attachPostFormListeners(container, onPostSuccess = null) {
             target.addEventListener('input', () => updatePostLimitIndicator(container));
         };
         bindEditorEvents(editor);
+        if (container._ordinaryComposer) {
+            container.addEventListener('input', () => scheduleComposerDraftSave(container));
+        }
         let hashtagSuggestLoading = false;
         const ensureHashtagSuggest = () => {
             if (hashtagSuggestLoading) return;
@@ -841,7 +853,7 @@ export function attachPostFormListeners(container, onPostSuccess = null) {
         let editorWantsFocus = false;
         ensureMarkdownEditor = () => {
             if (!editorSetupPromise) {
-                editorSetupPromise = Promise.all([loadMarkdownEditor(), loadComposerAttach().catch(() => null)]).then(() => {
+                editorSetupPromise = Promise.all([loadMarkdownEditor(), loadComposerAttach().catch(() => null)]).then(async () => {
                     if (!editor.isConnected) return;
                     const hadFocus = editorWantsFocus
                         && (document.activeElement === editor || document.activeElement === document.body);
@@ -851,6 +863,19 @@ export function attachPostFormListeners(container, onPostSuccess = null) {
                     updatePostToolsOverflow(container);
                     setupComposerAttach(container, attached);
                     updatePostLimitIndicator(container);
+                    if (container._ordinaryComposer && !container._autoDraftInitialized) {
+                        const restored = await composerDrafts.restoreAutomaticComposerDraft(container);
+                        if (!container.isConnected || container.closest('[inert]')) return;
+                        container._autoDraftInitialized = true;
+                        if (restored && container._resumePendingDraftUpload) {
+                            container._resumePendingDraftUpload = false;
+                            scheduleComposerDraftSave(container,{immediate:true});
+                        }
+                        if (!restored && hasComposerDraftInput(container)) {
+                            container._draftWorkingExpected = null;
+                            scheduleComposerDraftSave(container,{immediate:true});
+                        }
+                    }
                     if (hadFocus) attached.focus();
                 });
             }
@@ -935,14 +960,13 @@ export function attachPostFormListeners(container, onPostSuccess = null) {
     return ensureMarkdownEditor;
 }
 
-// 下書きの保存と復元は、入力や下書き操作が起きてから読み込む。
-const loadComposerDrafts = lazyModule(async () => {
-    const [module] = await Promise.all([
-        import('./composerDrafts.js'),
-        loadComposerAttach().catch(console.error),
-    ]);
-    module.registerComposerDraftsDeps({
+// One draft module for both compose surfaces and both lifecycles.
+function initializeComposerDrafts() {
+    composerDrafts.registerComposerDraftsDeps({
+        getCurrentUser,
         getPostingAccountId,
+        captureDraftSettings,
+        restoreDraftSettings,
         getMarkdownEditorValue,
         setMarkdownEditorValue,
         renderSelectedFilePreviews,
@@ -959,8 +983,57 @@ const loadComposerDrafts = lazyModule(async () => {
         postDraftsKey,
         hasComposerDraftInput,
     });
-    return module;
+}
+const loadComposerDrafts = lazyModule(async () => {
+    await loadComposerAttach().catch(console.error);
+    return composerDrafts;
 });
+export function scheduleComposerDraftSave(container,{immediate=false}={}) {
+    if (!container?._autoDraftInitialized) {
+        if (!immediate || !container?._ordinaryComposer || !hasComposerDraftInput(container)) return null;
+        // An input made before the cloud GET completes is a distinct working
+        // revision, not permission to replace the remote one.
+        container._draftWorkingExpected = null;
+        container._autoDraftInitialized = true;
+    }
+    return composerDrafts.saveAutomaticComposerDraft(container,{immediate});
+}
+export function saveAutomaticDraftBeforeSubmit(container) {
+    return scheduleComposerDraftSave(container,{immediate:true});
+}
+export function clearSubmittedAutomaticDraft(container,submission) {
+    composerDrafts.clearSubmittedAutomaticDraft(container,submission);
+}
+export function promoteQuickAutomaticDraft(container) {
+    return composerDrafts.promoteQuickAutomaticComposerDraft(container);
+}
+function captureDraftSettings(container) {
+    const active = selector => Boolean(container.querySelector(selector)?.classList.contains('active'));
+    const group = getPostingGroup(container);
+    return {
+        lock:active('.post-lock-button'),mask:active('.post-mask-button'),maskReason:getMaskReason(container),
+        announcement:active('.post-announcement-button'),group:group ? {id:group.id,name:group.name} : null,
+        replyControl:getPostingReplyControl(container),scheduledAt:container._scheduledAt || null,
+    };
+}
+async function restoreDraftSettings(container,settings) {
+    // Preserve destination ID even when membership lookup fails. Never
+    // silently send a restored group draft as public.
+    setPostingGroup(container,settings.group?.id ? {...settings.group,canAnnounce:false} : null);
+    const lock=container.querySelector('.post-lock-button');
+    if(lock&&!settings.group){lock.classList.toggle('active',Boolean(settings.lock));updatePostLockButton(lock);}
+    setPostMaskActive(container,Boolean(settings.mask));
+    container._maskReason=typeof settings.maskReason==='string'?settings.maskReason:'';
+    setPostingReplyControl(container,settings.replyControl);
+    container._scheduledAt=settings.scheduledAt||null;
+    updatePostScheduleButton(container);
+    if(settings.group?.id)try{await applyPostGroupSelection(container,settings.group.id);}catch(_){}
+    const announcement=container.querySelector('.post-announcement-button');
+    if(announcement&&!announcement.hidden) {
+        announcement.classList.toggle('active',Boolean(settings.announcement));
+        announcement.setAttribute('aria-pressed',String(Boolean(settings.announcement)));
+    }
+}
 
 // --- 下書きの一覧 ---
 // 投稿ボタンの右クリックか長押しで、作成中の内容を下書きとして残す。
@@ -968,7 +1041,7 @@ const loadComposerDrafts = lazyModule(async () => {
 // 下書きが参照している添付は、コンポーザー側の片付けで消さない。
 export function isFileKeyInPostDrafts(key, accountId) {
     if (!key || !accountId) return false;
-    return readPostDrafts(accountId).some((draft) => (draft.files || []).some((file) => file.key === key));
+    return composerDrafts.isReferencedDraftFile(key,accountId);
 }
 
 function hasComposerDraftInput(container) {
@@ -1112,6 +1185,7 @@ export function handlePostLock(container) {
     if (!button) return;
     button.classList.toggle('active');
     updatePostLockButton(button);
+    scheduleComposerDraftSave(container);
 }
 
 export function handlePostAnnouncement(container) {
@@ -1119,6 +1193,7 @@ export function handlePostAnnouncement(container) {
     if (!button) return;
     button.classList.toggle('active');
     button.setAttribute('aria-pressed', String(button.classList.contains('active')));
+    scheduleComposerDraftSave(container);
 }
 
 const loadComposerSubmit = lazyModule(async () => {

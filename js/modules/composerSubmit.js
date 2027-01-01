@@ -16,9 +16,12 @@ import { invalidateProfileTabPageCache } from './profilePageCache.js';
 import { updateCachedPost } from './cacheIndex.js';
 import { showAppAlert, showToast } from '../utils/helpers.js';
 import { beginRepost, finishRepost, isCurrentRepost, acceptRepostAction } from './postRepostActions.js';
+import { capturePostCreateIdentity, observePostCreateResult } from './postCreateResults.js';
 
 import {
     closeAttachSettings,
+    saveAutomaticDraftBeforeSubmit,
+    clearSubmittedAutomaticDraft,
     closeComposerDrafts,
     closePostMaskMenu,
     ensureFileAttachKey,
@@ -60,6 +63,7 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
     if (isTimelineReadOnly(container)) return;
     const viewerId = getCurrentUser()?.id;
     if (!viewerId) return showAppAlert(t('common.login_required'));
+    const postCreateIdentity = capturePostCreateIdentity();
     const postingAccountId = getPostingAccountId(container);
     if (!postingAccountId) return showAppAlert(t('post.posting_account_unknown'));
     const content = getMarkdownEditorValue(form.querySelector('#post-content')).trim();
@@ -94,6 +98,7 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
     };
     const sameComposer = () => form.isConnected && container.contains(form)
         && !container.closest('[inert]') && getCurrentUser()?.id === viewerId;
+    const submissionDraft = saveAutomaticDraftBeforeSubmit(container);
     const submitHref = location.href;
     const button = form.querySelector('#post-submit-button');
     const wasDisabled = button?.disabled || false;
@@ -163,10 +168,17 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
             globalThis.NyaitterClientInstance.posts.create(createParams, { signal }),
         );
         accepted = true;
+        form._composerAccepted = true;
         acceptRepostAction(repostRecord,newPost);
 
         const wasScheduled = Boolean(createParams.scheduledAt);
-        showToast(t(wasScheduled ? 'post.scheduled_posted' : 'post.posted'));
+        observePostCreateResult(newPost, {
+            identity: postCreateIdentity, scheduled: wasScheduled,
+            onConfirmed: async () => {
+                await submissionDraft?.promise;
+                clearSubmittedAutomaticDraft(container,submissionDraft);
+            },
+        });
         if (!wasScheduled) {
             if (replyTargetId) void markNotificationsReadForPost(replyTargetId).catch(reportPostUiError);
             if (quoteTargetId) void markNotificationsReadForPost(quoteTargetId).catch(reportPostUiError);

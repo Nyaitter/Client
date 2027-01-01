@@ -1,3 +1,4 @@
+import { receivePostCreateResult } from './postCreateResults.js';
 import { insertNotification } from '../utils/notificationList.js';
 import { lazyModule } from '../utils/lazyModule.js';
 import { postTextWithoutUrlAttachments } from '../utils/urlAttachment.js';
@@ -422,6 +423,11 @@ export function handleRealtimeEvent(event) {
                 true,
             );
         }
+        return;
+    }
+
+    if (event.type === 'post_create_result') {
+        receivePostCreateResult(event);
         return;
     }
 

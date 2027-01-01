@@ -1,3 +1,4 @@
+import { createDraftFixture } from './support/client-harness.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
@@ -25,6 +26,7 @@ async function openClient(t, theme) {
     });
     page.setDefaultTimeout(10_000);
     const errors = [];
+    const draftFixture=createDraftFixture();
     page.on('pageerror', error => errors.push(error.message));
     await page.route('**/*', async route => {
         const url = new URL(route.request().url());
@@ -44,7 +46,10 @@ async function openClient(t, theme) {
             }
         }
         const api = path.slice('/fixture-api'.length);
+        if(await draftFixture.handle({api,url,route}))return;
         let json = {};
+        if(api==='/uploads/prepare')json={key:'attachments/17/note.txt',id:'attachments/17/note.txt'};
+        if(api.startsWith('/uploads/')&&route.request().method()==='PUT')json={key:'attachments/17/note.txt',id:'attachments/17/note.txt'};
         if (api === '/status') json = { client_limits: {}, client_config: {} };
         if (api === '/auth/me') json = { user: viewer };
         if (api === '/auth/providers') json = { providers: [], guestBrowsingAllowed: true };

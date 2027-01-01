@@ -22,6 +22,8 @@ import {
     closePostOptions,
     handleSimpleRepost,
     preloadComposerSubmit,
+    scheduleComposerDraftSave,
+    promoteQuickAutomaticDraft,
     setPostingGroup,
     updatePostLockButton,
     updatePostToolsOverflow,
@@ -160,6 +162,9 @@ export function openDockComposer(options = {}) {
     setQuotingPost(null);
     try {
         container.innerHTML = createPostFormHTML(true, { draftScope: 'dock' });
+        container._ordinaryComposer = true;
+        container._composerViewerId = Number(getCurrentUser()?.id);
+        container._composerDraftScope = 'dock';
         container.querySelector('#reply-info')?.classList.add('hidden');
         const ensureMarkdownEditor = attachPostFormListeners(container, () => {
             if (!container.closest('#post-modal')) dockComposerRequestClose?.();
@@ -218,6 +223,7 @@ export function closeDockComposer() {
     if (active instanceof HTMLElement) active.blur();
     const host = document.querySelector('#left-nav > .modern-dock-composer');
     const container = host?.querySelector('.post-form-container-modal');
+    scheduleComposerDraftSave(container,{immediate:true});
     closePostOptions(container);
     closeComposerDrafts(container);
     container?.replaceChildren();
@@ -226,13 +232,15 @@ export function closeDockComposer() {
     setQuotingPost(null);
 }
 
-export function expandDockComposer() {
+export async function expandDockComposer() {
     const postModal = DOM.postModal;
     const host = document.querySelector('#left-nav > .modern-dock-composer');
     const container = host?.querySelector('.post-form-container-modal');
     const previous = postModal?.querySelector('.post-form-container-modal');
     if (!dockComposerOpen || !previous || !postModal.classList.contains('hidden')
         || !container?.querySelector('.post-form') || container.querySelector('[aria-busy="true"]')) return false;
+    if (!await promoteQuickAutomaticDraft(container)) return false;
+    if (!dockComposerOpen || !host?.contains(container) || !postModal.classList.contains('hidden')) return false;
     const editor = container.querySelector('#post-content');
     const focused = document.activeElement === editor;
     const nativeSelection = focused && editor instanceof HTMLTextAreaElement
@@ -381,7 +389,7 @@ function showPostModal(postModal, container) {
 
 export function openPostModal(replyTo = null, quotingPost = null, { initialContent = '' } = {}) {
     const postModal = DOM.postModal;
-    const modalFormContainer = postModal?.querySelector('.post-form-container-modal');
+    let modalFormContainer = postModal?.querySelector('.post-form-container-modal');
     if (!postModal || !modalFormContainer) return;
     if (initialContent && (dockComposerOpen || !postModal.classList.contains('hidden'))) return;
     // 下部メニューのエディタが開いていれば閉じてから、モーダルを開く。
@@ -390,11 +398,19 @@ export function openPostModal(replyTo = null, quotingPost = null, { initialConte
     setQuotingPost(quotingPost);
     postModalReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 
+    if (!postModal.classList.contains('hidden')) scheduleComposerDraftSave(modalFormContainer,{immediate:true});
     closePostOptions(modalFormContainer);
     closeComposerDrafts(modalFormContainer);
+    const nextContainer = document.createElement('div');
+    nextContainer.className = modalFormContainer.className;
+    modalFormContainer.replaceWith(nextContainer);
+    modalFormContainer = nextContainer;
     const draftScope = replyTo || quotingPost ? null : 'modal';
     modalFormContainer.inert = false;
     modalFormContainer.innerHTML = createPostFormHTML(true, { draftScope });
+    modalFormContainer._ordinaryComposer = Boolean(draftScope) && !initialContent;
+    modalFormContainer._composerViewerId = Number(getCurrentUser()?.id);
+    modalFormContainer._composerDraftScope = 'modal';
     const form = modalFormContainer.querySelector('.post-form');
     if (initialContent) {
         const editor = form?.querySelector('#post-content');
@@ -457,6 +473,7 @@ export function openPostModal(replyTo = null, quotingPost = null, { initialConte
 export function closePostModal() {
     const postModal = DOM.postModal;
     if (!postModal || postModal.classList.contains('hidden')) return;
+    scheduleComposerDraftSave(postModal.querySelector('.post-form-container-modal'),{immediate:true});
     const viewportHeight = postModal.style.getPropertyValue('--composer-viewport-height');
     const viewportTop = postModal.style.getPropertyValue('--composer-viewport-top');
     postModal.classList.add('hidden');
@@ -481,6 +498,29 @@ export function closePostModal() {
     if (postModalReturnFocus?.isConnected) postModalReturnFocus.focus();
     postModalReturnFocus = null;
 }
+
+window.addEventListener('pagehide', () => {
+    const modal = DOM.postModal;
+    if (modal && !modal.classList.contains('hidden'))
+        scheduleComposerDraftSave(modal.querySelector('.post-form-container-modal'),{immediate:true});
+    if (dockComposerOpen)
+        scheduleComposerDraftSave(document.querySelector('#left-nav > .modern-dock-composer .post-form-container-modal'),{immediate:true});
+});
+document.addEventListener('current-user-change', () => {
+    const viewer=Number(getCurrentUser()?.id);
+    const modal=DOM.postModal?.querySelector('.post-form-container-modal');
+    const dock=document.querySelector('#left-nav > .modern-dock-composer .post-form-container-modal');
+    if (modal?._composerViewerId != null && modal._composerViewerId !== viewer) {
+        modal._composerDiscarded=true;
+        closePostModal();
+        modal.replaceChildren();
+    }
+    if (dock?._composerViewerId != null && dock._composerViewerId !== viewer) {
+        dock._composerDiscarded=true;
+        dockComposerRequestClose?.();
+        closeDockComposer();
+    }
+});
 
 export function openRepostModal(post, triggerButton) {
     if (!getCurrentUser()) return void showLoginGuidance();

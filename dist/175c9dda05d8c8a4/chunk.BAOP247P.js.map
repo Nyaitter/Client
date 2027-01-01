@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["../../js/utils/timelineMerge.js"],
+  "sourcesContent": ["// \u65B0\u3057\u3044\u5148\u982D\u30DA\u30FC\u30B8\u304B\u3089\u3001\u65E2\u5B58\u306E\u4E00\u89A7\u306B\u307E\u3060\u306A\u3044\u5148\u982D\u5074\u306E\u30DD\u30B9\u30C8\u3060\u3051\u3092\u53D6\u308A\u51FA\u3059\u3002\n// \u65E2\u5B58\u306E\u30DD\u30B9\u30C8\u306B\u5F53\u305F\u3063\u305F\u6642\u70B9\u3067\u3001\u4E00\u89A7\u3068\u3064\u306A\u304C\u3063\u305F\u3068\u307F\u306A\u3059\u3002\nexport function selectLeadingNewPosts(posts, displayedIds) {\n    const seen = new Set();\n    const fresh = [];\n    let connected = false;\n    for (const post of Array.isArray(posts) ? posts : []) {\n        const id = Number(post?.id);\n        if (displayedIds?.has(id)) {\n            connected = true;\n            break;\n        }\n        if (seen.has(id)) continue;\n        seen.add(id);\n        fresh.push(post);\n    }\n    return { posts: fresh, connected };\n}\n"],
+  "mappings": "AAEO,SAASA,EAAsBC,EAAOC,EAAc,CACvD,IAAMC,EAAO,IAAI,IACXC,EAAQ,CAAC,EACXC,EAAY,GAChB,QAAWC,KAAQ,MAAM,QAAQL,CAAK,EAAIA,EAAQ,CAAC,EAAG,CAClD,IAAMM,EAAK,OAAOD,GAAM,EAAE,EAC1B,GAAIJ,GAAc,IAAIK,CAAE,EAAG,CACvBF,EAAY,GACZ,KACJ,CACIF,EAAK,IAAII,CAAE,IACfJ,EAAK,IAAII,CAAE,EACXH,EAAM,KAAKE,CAAI,EACnB,CACA,MAAO,CAAE,MAAOF,EAAO,UAAAC,CAAU,CACrC",
+  "names": ["selectLeadingNewPosts", "posts", "displayedIds", "seen", "fresh", "connected", "post", "id"]
+}

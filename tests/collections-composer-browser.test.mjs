@@ -1,4 +1,4 @@
-import { openNewPostComposer } from './support/client-harness.mjs';
+import { openNewPostComposer, createDraftFixture } from './support/client-harness.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
@@ -32,6 +32,7 @@ async function openClient(t, hash, width = 390, engine = 'chromium') {
     page.setDefaultTimeout(8_000);
     const errors = [];
     const requests = [];
+    const draftFixture=createDraftFixture();
     const folders = [{ id: readingFolderId, name: 'Reading' }];
     const filed = new Map([[2, readingFolderId]]);
     const lists = [{ id: 'news', name: 'News', owner_id: viewer.id, is_private: true }];
@@ -62,6 +63,7 @@ async function openClient(t, hash, width = 390, engine = 'chromium') {
         const method = request.method();
         const data = request.postDataJSON();
         requests.push({ api, method, data, query: Object.fromEntries(url.searchParams) });
+        if(await draftFixture.handle({api,url,route}))return;
         let json = {};
         if (api === '/status') json = { client_limits: {}, client_config: {} };
         if (api === '/auth/me') json = { user: viewer };
@@ -139,7 +141,7 @@ async function openClient(t, hash, width = 390, engine = 'chromium') {
         return route.fulfill({ json });
     });
     await page.goto(origin + '/' + hash);
-    return { page, requests, errors, periods };
+    return { page, requests, errors, periods, draftFixture };
 }
 
 async function answerDialog(page, text) {
@@ -644,7 +646,7 @@ for (const [width, engine] of [[320, 'chromium'], [390, 'chromium'], [540, 'chro
 
 for (const width of [390, 1440]) {
     test(`Composer overlays preserve layout and keyboard access at ${width}px`, { skip: !deps }, async t => {
-        const { page, errors } = await openClient(t, '#', width);
+        const { page, errors, draftFixture } = await openClient(t, '#', width);
         const home = page.locator('#main-screen');
         assert.equal(await home.locator('.post-form').count(), 0);
         await home.locator('.post').first().waitFor();
@@ -737,18 +739,15 @@ for (const width of [390, 1440]) {
         await page.keyboard.press('Escape');
         await draft.waitFor({ state: 'hidden' });
         assert.ok(await submit.evaluate(button => button === document.activeElement));
-        await page.evaluate(() => {
-            const key = 'nyaitter-composer-drafts:17';
-            const drafts = JSON.parse(localStorage.getItem(key));
-            drafts.unshift(
-                { id: 'first', content: '\n[attach=abc /]\n  Preview  \nHidden line' },
-                { id: 'second', content: '[attach=def /]', files: [{ name: 'image.png' }] },
-            );
-            localStorage.setItem(key, JSON.stringify(drafts));
-        });
+        // Simulate another device saving drafts; reopening the list must
+        // refresh the same private cloud record and preserve its summaries.
+        draftFixture.prependManual(17,[
+            { id:'first',content:'\n[attach=abc /]\n  Preview  \nHidden line',files:[],polls:[],savedAt:Date.now()},
+            { id:'second',content:'[attach=def /]',files:[{id:'def',key:'attachments/17/image.png',name:'image.png',type:'image/png'}],polls:[],savedAt:Date.now()},
+        ]);
         await submit.press('Shift+F10');
         const summaries = draft.locator('.post-drafts-menu-summary');
-        await summaries.first().waitFor();
+        await page.waitForFunction(()=>document.querySelectorAll('#post-modal .post-drafts-menu-summary').length===3);
         assert.deepEqual(await summaries.allTextContents(), ['Preview', 'image.png', 'Draft to restore']);
         await summaries.last().click();
         await page.waitForFunction(() => {
@@ -821,10 +820,10 @@ for (const engine of ['chromium', 'webkit']) {
         await modal.locator('#post-submit-button[aria-keyshortcuts]').waitFor();
         await modal.locator('.markdown-preview-button').waitFor();
         await page.waitForFunction(()=>!document.querySelector('#post-modal #post-submit-button')?.disabled);
-        await submit.press('Shift+F10');
-        await modal.locator('.post-drafts-menu-item').filter({ hasText: 'Previous timeline draft' }).click();
+        // Existing provisional drafts restore automatically without
+        // opening the explicit saved-draft selector.
         await page.waitForFunction(() => (document.querySelector('#post-modal #post-content')?.value ?? document.querySelector('#post-modal #post-content')?.textContent ?? '').includes('Previous timeline draft'));
-        assert.equal(await page.evaluate(() => localStorage.getItem('nyaitter-composer-draft:17')), null);
+        await page.waitForFunction(() => localStorage.getItem('nyaitter-composer-draft:17')===null);
         await page.evaluate(() => {
             Object.defineProperty(visualViewport, 'height', { configurable: true, value: 470 });
             Object.defineProperty(visualViewport, 'offsetTop', { configurable: true, value: 0 });
