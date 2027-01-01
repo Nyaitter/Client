@@ -2048,8 +2048,11 @@ body[data-active-screen="settings-screen"] #content-area { flex: 1; min-height: 
     border: 0.8px solid var(--border-color);
 }
 
-.side-menu-outlet-tab {
-    flex: 1 0 auto;
+.side-menu-outlet-tabs > .side-menu-outlet-tab {
+    /* Fill the row evenly while preserving long translated labels and
+       the shared horizontally scrollable tab strip. */
+    flex: 1 0 0;
+    min-width: max-content;
     min-height: 2.4rem;
     padding: 0.4rem 0.75rem;
     border: 0.8px solid transparent;

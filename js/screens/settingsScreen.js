@@ -121,6 +121,35 @@ if (typeof globalThis.showAppAlert !== 'function') {
     globalThis.showAppAlert = showAppAlert;
 }
 
+// The navigation customizers edit settings directly in the live model.
+// Track those explicit writes so an older autosave response cannot undo a
+// newer queued reorder. Server normalization still wins for untouched keys.
+let modelSettingRevision = 0;
+const modelSettingWrites = new Map();
+
+function writeModelSetting(user, key, value, rememberHome = false) {
+    if (!user.settings) user.settings = {};
+    user.settings[key] = value;
+    modelSettingWrites.set(key, { userId: user.id, revision: ++modelSettingRevision, value });
+    if (rememberHome) rememberTimelineViewer(user);
+    requestSettingsSave();
+}
+
+function mergeSettingsResponse(user, normalized, submittedRevision) {
+    const settings = { ...(user.settings || {}), ...(normalized || {}) };
+    for (const [key, write] of modelSettingWrites) {
+        if (write.userId !== user.id) continue;
+        if (write.revision > submittedRevision) {
+            // A later edit is already queued; carry its exact model value
+            // into the next request even if this response was normalized.
+            settings[key] = write.value;
+        } else {
+            modelSettingWrites.delete(key);
+        }
+    }
+    return settings;
+}
+
 export function saveHomeTabs(tabs) {
     const sanitized = sanitizeHomeTabs(tabs);
 
@@ -131,10 +160,7 @@ export function saveHomeTabs(tabs) {
     } catch (_) {}
 
     if (user) {
-        if (!user.settings) user.settings = {};
-        user.settings.home_tabs = sanitized;
-        rememberTimelineViewer(user);
-        requestSettingsSave();
+        writeModelSetting(user, 'home_tabs', sanitized, true);
     }
 }
 
@@ -151,10 +177,7 @@ export function saveHomeGroupTabs(prefs) {
     } catch (_) {}
 
     if (user) {
-        if (!user.settings) user.settings = {};
-        user.settings.home_group_tabs = sanitized;
-        rememberTimelineViewer(user);
-        requestSettingsSave();
+        writeModelSetting(user, 'home_group_tabs', sanitized, true);
     }
 }
 
@@ -168,10 +191,7 @@ export function saveHomeListTabs(prefs) {
     } catch (_) {}
 
     if (user) {
-        if (!user.settings) user.settings = {};
-        user.settings.home_list_tabs = sanitized;
-        rememberTimelineViewer(user);
-        requestSettingsSave();
+        writeModelSetting(user, 'home_list_tabs', sanitized, true);
     }
 }
 
@@ -203,9 +223,7 @@ export function saveSideMenu(outlet, zones) {
     writeSideMenuMirror(userId, next);
 
     if (user) {
-        if (!user.settings) user.settings = {};
-        user.settings.side_menu = next;
-        requestSettingsSave();
+        writeModelSetting(user, 'side_menu', next);
     }
 }
 
@@ -250,6 +268,8 @@ export async function saveSettings(form, context = getActiveScreenContext()) {
     if (!form.reportValidity()) return;
 
     setSettingsSaveInFlight(true);
+    const submittedModelRevision = modelSettingRevision;
+    const submittingUserId = getCurrentUser().id;
 
     let submittedSettings;
     try {
@@ -320,14 +340,12 @@ export async function saveSettings(form, context = getActiveScreenContext()) {
         if (!data || typeof data !== 'object') {
             throw new Error(t('settings.account.settings_fetch_failed'));
         }
-        if (context?.signal?.aborted) return;
+        const currentUser = getCurrentUser();
+        if (context?.signal?.aborted || currentUser?.id !== submittingUserId) return;
         const updatedUser = {
-            ...getCurrentUser(),
+            ...currentUser,
             ...data,
-            settings: {
-                ...(getCurrentUser().settings || {}),
-                ...(data.settings || {}),
-            },
+            settings: mergeSettingsResponse(currentUser, data.settings, submittedModelRevision),
         };
         applySettingsUser(updatedUser);
         reconcileDisplaySettings(form, updatedUser.settings, submittedSettings);
@@ -3036,10 +3054,7 @@ export async function showSettingsScreen(hash, showScreenFn) {
         return item;
     }
 
-    function renderSideMenuCustomizer() {
-        const container = document.querySelector('.side-menu-customizer');
-        if (!container) return;
-
+    function renderSideMenuCustomizer(container) {
         const zones = getSavedSideMenu()[sideMenuOutlet];
 
         SIDE_MENU_ZONES.forEach((zone) => {
@@ -3054,9 +3069,12 @@ export async function showSettingsScreen(hash, showScreenFn) {
     }
 
     function setupSideMenuCustomizer() {
-        const container = document.querySelector('.side-menu-customizer');
+        // The badge picker shares these list styles. Bind only this settings
+        // panel's own menu editor, never the first matching global element.
+        const panel = document.querySelector('#settings-screen [data-settings-panel="menu"]');
+        const container = panel?.querySelector(':scope > .side-menu-customizer');
         if (!container) return;
-        renderSideMenuCustomizer();
+        renderSideMenuCustomizer(container);
 
         if (container.dataset.dndInitialized) return;
         container.dataset.dndInitialized = 'true';
@@ -3068,7 +3086,7 @@ export async function showSettingsScreen(hash, showScreenFn) {
         };
         const commit = (zones) => {
             saveSideMenu(sideMenuOutlet, zones);
-            renderSideMenuCustomizer();
+            renderSideMenuCustomizer(container);
         };
 
         container.addEventListener('dragstart', (e) => {
@@ -3087,7 +3105,7 @@ export async function showSettingsScreen(hash, showScreenFn) {
             }
             clearDragOver();
             // ドロップを放棄するとDOMだけ並びが変わる。保存済みモデルから描き直す
-            renderSideMenuCustomizer();
+            renderSideMenuCustomizer(container);
         });
 
         container.addEventListener('dragover', (e) => {
@@ -3152,8 +3170,8 @@ export async function showSettingsScreen(hash, showScreenFn) {
             commit(zones);
         });
 
-        const tabButtons = [...document.querySelectorAll('.side-menu-outlet-tab')];
-        const zoneElements = [...document.querySelectorAll('.side-menu-zone')];
+        const tabButtons = [...panel.querySelectorAll('.side-menu-outlet-tab')];
+        const zoneElements = [...container.querySelectorAll(':scope > .side-menu-zone[data-outlet]')];
         const activateOutlet = (outlet) => {
             sideMenuOutlet = outlet === 'mobile' ? 'mobile' : 'pc';
             tabButtons.forEach((tab) => {
@@ -3164,13 +3182,13 @@ export async function showSettingsScreen(hash, showScreenFn) {
             zoneElements.forEach((zone) => {
                 zone.hidden = zone.dataset.outlet !== sideMenuOutlet;
             });
-            renderSideMenuCustomizer();
+            renderSideMenuCustomizer(container);
         };
         tabButtons.forEach((tab) => {
             tab.addEventListener('click', () => activateOutlet(tab.dataset.outlet));
         });
 
-        const resetBtn = document.getElementById('side-menu-reset-btn');
+        const resetBtn = container.querySelector('#side-menu-reset-btn');
         if (resetBtn) {
             resetBtn.addEventListener('click', () => {
                 commit(DEFAULT_SIDEBAR[sideMenuOutlet]);

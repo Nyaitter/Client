@@ -312,6 +312,23 @@
     flex: 0 0 auto;
 }
 .post-header .group-post-indicator > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The icon is the minimum useful group label. Give group text the lowest
+   shrink priority in the header so author identity and other metadata keep
+   their room. The link stays a usable icon even when its text reaches zero. */
+.post-header a.group-post-indicator {
+    --group-label-padding: 0.42rem;
+    --group-label-icon-size: 12.8px;
+    box-sizing: border-box;
+    flex: 0 1000 auto;
+    min-width: calc(var(--group-label-icon-size) + 2 * var(--group-label-padding) + 1.6px);
+    padding-inline: var(--group-label-padding);
+    gap: 0;
+}
+.post-header .group-post-indicator > .group-post-label {
+    flex: 0 1 auto;
+    min-width: 0;
+    text-indent: 4px;
+}
 .post-header .group-post-indicator .post-group-menu-icon {
     box-sizing: border-box;
     width: 12.8px;
@@ -2326,8 +2343,11 @@ html:root #right-sidebar .widget-item:hover {
     }
 
     .post-header .group-post-indicator {
-        max-width: none;
         padding-inline: 0.28rem;
+    }
+
+    .post-header a.group-post-indicator {
+        --group-label-padding: 0.28rem;
     }
 }
 

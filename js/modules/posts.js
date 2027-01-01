@@ -718,9 +718,11 @@ export async function renderPost(post, author, options = {}) {
         groupIndicator.href = `#group/${encodeURIComponent(group.id)}`;
         groupIndicator.innerHTML = renderPostGroupMenuIcon(group);
         const groupLabel = document.createElement('span');
+        groupLabel.className = 'group-post-label';
         groupLabel.textContent = group.name;
         groupIndicator.append(groupLabel);
         groupIndicator.title = `${group.name}${post.group_announcement || post.groupAnnouncement ? t('post.announcement_suffix') : ''}`;
+        groupIndicator.setAttribute('aria-label', groupIndicator.title);
         postHeader.insertBefore(groupIndicator, menuBtn);
     } else if (post.announcement) {
         const announcementIndicator = document.createElement('span');
