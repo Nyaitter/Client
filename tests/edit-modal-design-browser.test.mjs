@@ -14,17 +14,16 @@ const mime = {
 
 
 async function builtPostsModule() {
-    const dist = new URL('../dist/', import.meta.url);
-    const dirs = await readdir(dist);
-    for (const dir of dirs) {
-        const files = await readdir(new URL(dir + '/', dist));
-        const hit = files.find((file) => /^posts\.[A-Z0-9]+\.js$/.test(file));
-        if (hit) return '/dist/' + dir + '/' + hit;
-    }
-    throw new Error('built posts module not found');
+    const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+    const dir = html.match(/id="boot-module" src="\.(\/dist\/[^/]+\/)startup\.js"/)?.[1];
+    assert.ok(dir, 'active build directory not found');
+    const files = await readdir(new URL('..' + dir, import.meta.url));
+    const hit = files.find((file) => /^posts\.[A-Z0-9]+\.js$/.test(file));
+    assert.ok(hit, 'built posts module not found');
+    return dir + hit;
 }
 
-async function openClient(t, { mobile, theme }) {
+async function openClient(t, { mobile, theme, postOverrides }) {
     const { chromium } = await import(pathToFileURL(join(deps, 'playwright-core/index.mjs')));
     const browser = await chromium.launch({
         executablePath: process.env.NYAITTER_CHROMIUM_PATH || '/usr/bin/google-chrome',
@@ -44,6 +43,7 @@ async function openClient(t, { mobile, theme }) {
     const posts = [{
         id: 2, userid: viewer.id, content: '編集前の本文', author: viewer,
         created_at: '2026-12-27T00:00:00Z', lock: false, mask: false, reply_control: 'everyone', attachments: [],
+        ...postOverrides,
     }];
     const requests = [];
     const errors = [];
@@ -207,3 +207,50 @@ for (const scenario of [
         assert.deepEqual(errors, []);
     });
 }
+
+test('opening the edit modal preserves the first attachment tray render', async (t) => {
+    const postsModule = await builtPostsModule();
+    const { page, errors } = await openClient(t, {
+        mobile: false,
+        theme: 'light',
+        postOverrides: {
+            content: '編集前の本文\n\n[attach=shown-in-body /]',
+            attachments: [
+                { id: 'shown-in-body', key: 'inline.txt', name: 'inline.txt', type: 'file' },
+                { id: 'shown-in-tray', key: 'tray.txt', name: 'tray.txt', type: 'file' },
+            ],
+        },
+    });
+    const rewrites = await page.evaluate(async (src) => {
+        let rewrites = 0;
+        const observer = new MutationObserver((records) => {
+            rewrites += records.filter(({ target }) => target.matches('#edit-post-modal .file-preview-container')).length;
+        });
+        observer.observe(document.querySelector('#edit-post-modal'), { childList: true, subtree: true });
+        try {
+            const { openEditPostModal } = await import(src);
+            await openEditPostModal(2);
+            return rewrites;
+        } finally {
+            observer.disconnect();
+        }
+    }, postsModule);
+
+    const modal = page.locator('#edit-post-modal:not(.hidden)');
+    const tray = modal.locator('.file-preview-container.attach-drag-tray');
+    const embedded = tray.locator('[data-attach-id="shown-in-body"].hidden');
+    const existing = tray.locator('[data-attach-id="shown-in-tray"]');
+    await existing.waitFor();
+    assert.equal(await embedded.count(), 1);
+    assert.equal(rewrites, 0, 'initial attachment tray children should not be replaced');
+
+    await modal.locator('#edit-file-input').setInputFiles({
+        name: 'added.txt',
+        mimeType: 'text/plain',
+        buffer: Buffer.from('new attachment'),
+    });
+    await tray.locator('.file-preview-item').getByText('added.txt').waitFor();
+    assert.equal(await embedded.count(), 1);
+    assert.equal(await existing.isVisible(), true);
+    assert.deepEqual(errors, []);
+});

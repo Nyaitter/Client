@@ -1603,7 +1603,9 @@ function handleNyaitterImeBeforeInput(editor, event) {
     const activeComposition = editor._nyaitterImeComposition;
     if (activeComposition?.active && event.inputType === 'deleteContentBackward') {
         event.preventDefault();
-        activeComposition.source = Array.from(activeComposition.source).slice(0, -1).join('');
+        const { source } = activeComposition;
+        const width = source.codePointAt(source.length - 2) > 0xffff ? 2 : 1;
+        activeComposition.source = source.slice(0, -width);
         if (!activeComposition.source) {
             activeComposition.active = false;
             activeComposition.session?.reset();
