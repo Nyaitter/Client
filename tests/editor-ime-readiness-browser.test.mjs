@@ -64,7 +64,7 @@ test('enabled composer warms one IME, commits kana if still provisional, and upg
     await backspace();await insert('o');
     assert.equal((await state()).value,'ねこうんち猫');
     await enter();assert.equal((await state()).active,false);
-    for(const [input,want] of [['unnti','うんち'],['unchiwosita','うんちをした'],['mofumofu','もふもふ'],['nadenade','なでなで'],['sukipi','好きぴ']]){
+    for(const [input,want] of [['unnti','うんち'],['unchiwosita','うんちをした'],['mofumofu','もふもふ'],['nadenade','なでなで'],['sukipi','好きぴ'],['nyaitter','Nyaitter'],['nyaitta-','Nyaitter'],['nyaitterhasukidesu','Nyaitterは好きです'],['atten','Atten'],['sukuraccha-','Scratcher'],['buia-ruchatto','VRChat'],['chappi-','ChatGPT']]){
         await editor.evaluate(async el=>{const {setMarkdownEditorValue}=await import('/js/modules/editor.js');setMarkdownEditorValue(el,'');el.focus();});
         assert.equal((await insert(input)).value,want);
         await enter();assert.equal((await state()).value,want);
@@ -144,10 +144,13 @@ test('built Client loads the published immutable IME and converts in the actual 
     const composer=await openNewPostComposer(client.page),editor=composer.locator('#post-content');
     await editor.focus();
     await client.page.waitForFunction(async()=>{if(!globalThis.NyaitterIME?.ready)return false;await globalThis.NyaitterIME.ready;return true;});
-    for(const data of 'unnti')await editor.evaluate((el,data)=>el.dispatchEvent(new InputEvent('beforeinput',{bubbles:true,cancelable:true,inputType:'insertText',data})),data);
-    await client.page.waitForFunction(()=>document.querySelector('#post-modal:not(.hidden) #post-content')?._nyaitterImeComposition?.converted==='うんち');
-    await editor.evaluate(el=>el.dispatchEvent(new KeyboardEvent('keydown',{bubbles:true,cancelable:true,key:'Enter',code:'Enter'})));
-    assert.equal(await editor.evaluate(el=>el.textContent),'うんち');
+    for(const [input,want] of [['unnti','うんち'],['nyaitter','Nyaitter'],['nyaitta-','Nyaitter'],['Nyaitter','Nyaitter'],['atten','Atten'],['sukuraccha-','Scratcher'],['buia-ruchatto','VRChat'],['chappi-','ChatGPT']]){
+        await editor.evaluate(el=>{el.focus();document.execCommand('selectAll');document.execCommand('delete');});
+        for(const data of input)await editor.evaluate((el,data)=>el.dispatchEvent(new InputEvent('beforeinput',{bubbles:true,cancelable:true,inputType:'insertText',data})),data);
+        await client.page.waitForFunction(want=>document.querySelector('#post-modal:not(.hidden) #post-content')?._nyaitterImeComposition?.converted===want,want);
+        await editor.evaluate(el=>el.dispatchEvent(new KeyboardEvent('keydown',{bubbles:true,cancelable:true,key:'Enter',code:'Enter'})));
+        assert.equal(await editor.evaluate(el=>el.textContent),want);
+    }
     assert.deepEqual(requests.map(x=>x[0]),files.map(()=>expectedCommit));
     assert.deepEqual(requests.map(x=>x[1]).sort(),files.slice().sort());
     assert.deepEqual(client.errors,[]);

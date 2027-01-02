@@ -1605,6 +1605,8 @@ const NYAITTER_IME_OPTIONS = {
     ignoredTexts: ['*', '#', '_', '~', '`', '[', ']', '(', ')', '{', '}', '>', '|', '\\'],
     customDictionary: [
         { reading: 'にゃいったー', surface: 'Nyaitter' },
+        // Direct lowercase brand spelling has a different romanized reading.
+        { reading: 'にゃいってr', surface: 'Nyaitter' },
         { reading: 'あってん', surface: 'Atten' },
         { reading: 'すくらっちゃー', surface: 'Scratcher' },
         { reading: 'ぶいあーるちゃっと', surface: 'VRChat' },
