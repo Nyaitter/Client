@@ -14,6 +14,9 @@ const fixture = '<!doctype html><html lang="ja"><head><meta charset="utf-8">'
     + '<meta name="viewport" content="width=device-width, initial-scale=1">'
     + '<link rel="stylesheet" href="/css/variables.css">'
     + '<link rel="stylesheet" href="/css/core.css">'
+    + '<link rel="stylesheet" href="/css/components.css">'
+    + '<link rel="stylesheet" href="/css/timeline.css">'
+    + '<link rel="stylesheet" href="/css/modernStyle.css">'
     + '<link rel="stylesheet" href="/css/mcs-base.css">'
     + '<link rel="stylesheet" href="/css/mcs-message.css">'
     + '<style>html,body{margin:0;height:100%}#host{display:flex;flex-direction:column;height:100dvh;min-height:0}</style>'
@@ -103,7 +106,7 @@ test('pressing the own-message menu button keeps it centered on the bubble',
             const menu = page.locator('.mcs-msg-menu');
             assert.equal(await menu.isHidden(), false, reducedMotion + ': menu opens after a held press');
             await page.mouse.click(8, 740);
-            await page.waitForTimeout(150);
+            await menu.waitFor({ state: 'hidden' });
             assert.equal(await menu.isHidden(), true, reducedMotion + ': menu closes');
 
             const receivedPress = await pressAndMeasure(received);
@@ -113,7 +116,7 @@ test('pressing the own-message menu button keeps it centered on the bubble',
             await page.mouse.up();
             await page.waitForTimeout(200);
             await page.mouse.click(8, 740);
-            await page.waitForTimeout(150);
+            await menu.waitFor({ state: 'hidden' });
         }
         assert.deepEqual(errors, []);
     });

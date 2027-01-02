@@ -7,6 +7,9 @@ import { ICONS } from '../../../icons.js';
 import '../../../iconsExtra.js';
 import { renderDmRoomAvatar } from './roomAvatar.js';
 import { REACTION_EMOJIS, reactionSignature } from './reactions.js';
+import { resolveEmojiImage } from '../../emojiAssets.js';
+import { getEmoji } from '../../nyarkdown.js';
+import { svgEmojiAttr } from '../../../utils/helpers.js';
 import {
     escapeHTML,
     escapeAttr,
@@ -97,6 +100,21 @@ function replyQuoteHTML(reply) {
     </button>`;
 }
 
+let reactionSvgReady = false;
+function reactionEmojiHTML(value) {
+    const image = resolveEmojiImage(value);
+    if (image) {
+        if (image.format === 'svg' && !reactionSvgReady) {
+            reactionSvgReady = true;
+            void import('../../svgEmoji.js').catch(() => { reactionSvgReady = false; });
+        }
+        return `<img src="${escapeAttr(image.url)}" alt=""${svgEmojiAttr(image.format)} loading="lazy">`;
+    }
+    // Existing Hub resolution requests and rehydrates only the referenced set.
+    if (/^_[A-Za-z0-9_-]{1,40}:[A-Za-z0-9_-]{1,40}_$/.test(value)) return getEmoji(escapeHTML(value));
+    return escapeHTML(value);
+}
+
 export function messageReactionsHTML(list, meId) {
     if (list.length === 0) return '';
     const viewerId = Number(meId);
@@ -105,7 +123,7 @@ export function messageReactionsHTML(list, meId) {
         const label = mine
             ? t('mcsmsg.reaction_remove', { emoji })
             : t('mcsmsg.reaction_add', { emoji });
-        return `<button type="button" class="mcs-msg-reaction${mine ? ' is-mine' : ''}" data-msg-action="reaction-toggle" data-emoji="${escapeAttr(emoji)}" aria-label="${escapeAttr(label)}" aria-pressed="${mine ? 'true' : 'false'}"><span class="mcs-msg-reaction-emoji">${escapeHTML(emoji)}</span><span class="mcs-msg-reaction-count">${users.length}</span></button>`;
+        return `<button type="button" class="mcs-msg-reaction${mine ? ' is-mine' : ''}" data-msg-action="reaction-toggle" data-emoji="${escapeAttr(emoji)}" aria-label="${escapeAttr(label)}" aria-pressed="${mine ? 'true' : 'false'}"><span class="mcs-msg-reaction-emoji">${reactionEmojiHTML(emoji)}</span><span class="mcs-msg-reaction-count">${users.length}</span></button>`;
     }).join('')}</div>`;
 }
 
@@ -279,7 +297,7 @@ export function messageRowInner(vm, ctx) {
         ${attachmentsHTML(vm, ctx)}
     </div>`;
     const reactionStrip = messageReactionsHTML(vm.reactions, ctx?.meId);
-    const moreButton = vm.typingPreview ? '' : `<button type="button" class="mcs-icon-button mcs-msg-more" data-msg-action="menu" aria-haspopup="menu" aria-label="${escapeAttr(t('dm.message_menu'))}" title="${escapeAttr(t('dm.message_menu'))}">${ICONS.more}</button>`;
+    const moreButton = vm.typingPreview ? '' : `<button type="button" class="mcs-icon-button mcs-msg-more" data-msg-action="menu" aria-haspopup="menu" aria-expanded="false" aria-label="${escapeAttr(t('dm.message_menu'))}" title="${escapeAttr(t('dm.message_menu'))}">${ICONS.more}</button>`;
     // 自分のメッセージ: `…` は吹き出し本体と同じ行（own-line）に置き、
     // 既読やリアクションを含む列の中心に引っ張られないようにする。
     const ownContent = `<div class="mcs-msg-own-line">
@@ -372,5 +390,5 @@ export function reactionPickerInner(activeEmojis) {
     const active = new Set(Array.isArray(activeEmojis) ? activeEmojis.filter((item) => typeof item === 'string') : []);
     return REACTION_EMOJIS.map((emoji) => (
         `<button type="button" class="mcs-msg-emoji-btn${active.has(emoji) ? ' is-mine' : ''}" data-msg-action="reaction-toggle" data-emoji="${escapeAttr(emoji)}" aria-label="${escapeAttr(emoji)}" aria-pressed="${active.has(emoji) ? 'true' : 'false'}">${escapeHTML(emoji)}</button>`
-    )).join('');
+    )).join('') + `<button type="button" class="mcs-msg-emoji-btn mcs-msg-emoji-more" data-msg-action="reaction-picker" aria-label="${escapeAttr(t('dm.emoji_select_title'))}" title="${escapeAttr(t('dm.emoji_select_title'))}">${ICONS.plus}</button>`;
 }

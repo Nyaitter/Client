@@ -1,15 +1,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { openClient, makePosts } from './support/client-harness.mjs';
+import { openClient, makePosts, openNewPostComposer } from './support/client-harness.mjs';
 
 test('絵文字パネルは選択が変わったタブだけを更新する', { timeout: 45000 }, async t => {
     const client = await openClient({ mobile: false, posts: makePosts(1) });
     t.after(client.close);
     const { page } = client;
-    const trigger = page.locator('#main-screen .emoji-pic-button').first();
     await page.locator('#timeline .post').first().waitFor();
+    const composer = await openNewPostComposer(page);
+    const trigger = composer.locator('.emoji-pic-button').first();
     await trigger.click();
-    const panel = page.locator('#main-screen .emoji-panel-body');
+    const panel = composer.locator('.emoji-panel-body');
     await panel.waitFor();
     const result = await panel.evaluate(body => {
         const picker = body.closest('.emoji-panel');

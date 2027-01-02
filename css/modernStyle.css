@@ -581,7 +581,7 @@ html:root.modern-vt-root::view-transition-new(root) {
 
 /* 画面上に浮く面は、ただの不透明色では置かない。半液体ガラスにする。
    面はほぼ不透明に保ち、縁だけが背景へ溶ける。 */
-html:root .post-menu,
+html:root .nui-menu-surface,
 html:root .post-drafts-menu,
 html:root .post-reply-control-menu,
 html:root .post-mask-menu,
@@ -609,34 +609,34 @@ html:root .post-schedule-menu {
     --nui-popover-bg: var(--nui-surface);
 }
 
-/* ポストの「…」メニューは、押したボタンの角から開き、閉じるときは
+/* 共通のアクションメニューは、押したボタンの角から開き、閉じるときは
    同じ角へ戻る。display も遷移させて、閉じる途中で消えないようにする。 */
 @media (prefers-reduced-motion: no-preference) {
-    html:root .post-menu {
+    html:root .nui-menu-surface {
         opacity: 0;
-        transform: translateY(var(--post-menu-offset, -4.8px)) scale(0.94);
-        transform-origin: var(--post-menu-origin, top right);
+        transform: translateY(var(--menu-offset, -4.8px)) scale(0.94);
+        transform-origin: var(--menu-origin, top right);
         transition:
             display 0.2s allow-discrete,
             opacity 0.16s ease,
             transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
     }
 
-    html:root .post-menu.is-visible {
+    html:root .nui-menu-surface.is-visible {
         opacity: 1;
         transform: none;
     }
 
-    html:root .post-menu.is-visible.is-closing {
+    html:root .nui-menu-surface.is-visible.is-closing {
         opacity: 0;
-        transform: translateY(var(--post-menu-offset, -4.8px)) scale(0.94);
+        transform: translateY(var(--menu-offset, -4.8px)) scale(0.94);
         pointer-events: none;
     }
 
     @starting-style {
-        html:root .post-menu.is-visible {
+        html:root .nui-menu-surface.is-visible {
             opacity: 0;
-            transform: translateY(var(--post-menu-offset, -4.8px)) scale(0.94);
+            transform: translateY(var(--menu-offset, -4.8px)) scale(0.94);
         }
     }
 }
@@ -1546,6 +1546,11 @@ html:root .post-account-selector:active {
         margin-inline-start: calc(-38.4px - 0.5rem);
         border-top: 0.8px solid var(--nui-border);
         padding-top: 8px;
+    }
+
+    html:root #post-modal .is-reply-composer .post-form-actions.post-composer-actions {
+        width: 100%;
+        margin-inline-start: 0;
     }
 
     html:root #post-modal .post-form-actions .post-form-tools-row {

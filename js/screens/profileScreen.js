@@ -1,3 +1,4 @@
+import '../modules/postMenuController.js';
 import { isUserId } from '../utils/userIds.js';
 import { t } from '../modules/i18n.js';
 import { playModernActionMotion, stopModernActionMotion } from '../modules/modernActionMotion.js';
@@ -1383,7 +1384,7 @@ export function openProfileMenu(targetUser, triggerElement) {
 
     const menu = document.createElement('div');
     menu.id = 'profile-menu';
-    menu.className = 'post-menu is-visible';
+    menu.className = 'post-menu nui-menu-surface is-visible';
 
     const content = document.getElementById('profile-content');
     const postSearch = content.classList.contains('profile-follow-list') ? null : profilePostSearch(targetUser, currentProfileTab);
@@ -1599,7 +1600,7 @@ export function openNotificationMenu(targetUser, trigger) {
     const currentMode = currentUser.settings?.user_notifications?.[targetUser.id] || 'none';
     const menu = document.createElement('div');
     menu.id = 'profile-notification-menu';
-    menu.className = 'post-menu profile-notify-menu is-visible';
+    menu.className = 'post-menu nui-menu-surface profile-notify-menu is-visible';
 
     const options = [
         { mode: 'none', title: t('profile.notify_none'), desc: '', icon: 'notifications_outline' },

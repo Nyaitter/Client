@@ -5,15 +5,25 @@ export const REACTION_EMOJIS = Object.freeze(['👍', '❤️', '😂', '🎉', 
 
 const MAX_EMOJI_LENGTH = 16;
 const MAX_EMOJI_CODE_POINTS = 8;
+const CUSTOM_REACTION_TOKEN = /^_(?:[A-Za-z0-9_-]{1,80}|[A-Za-z0-9_-]{1,40}:[A-Za-z0-9_-]{1,40})_$/;
 const MAX_REACTIONS = 20;
 
 export function normalizeEmoji(value) {
     if (typeof value !== 'string') return '';
     const emoji = value.trim();
+    if (CUSTOM_REACTION_TOKEN.test(emoji)) return emoji;
     if (!emoji || emoji.length > MAX_EMOJI_LENGTH) return '';
     if ([...emoji].length > MAX_EMOJI_CODE_POINTS) return '';
     if (/[\u0000-\u001f\u007f-\u009f<>&"']/.test(emoji)) return '';
     return emoji;
+}
+
+// Unicode entry uses the same existing server grammar and size limits.
+export function normalizeReactionUnicode(value) {
+    if (typeof value !== 'string' || value.length > MAX_EMOJI_LENGTH) return '';
+    const emoji = value.trim();
+    if (!emoji || [...emoji].length > MAX_EMOJI_CODE_POINTS || !/\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20e3/u.test(emoji)) return '';
+    return /^(?:\p{Emoji}|\p{Emoji_Modifier}|\u200d|\ufe0f|\u20e3|[\u{e0020}-\u{e007f}])+$/u.test(emoji) ? emoji : '';
 }
 
 export function normalizeReactions(value) {

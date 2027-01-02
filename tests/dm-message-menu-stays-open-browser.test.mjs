@@ -14,6 +14,9 @@ const fixture = '<!doctype html><html lang="ja" data-nyaitter-ui="nui"><head><me
     + '<meta name="viewport" content="width=device-width, initial-scale=1">'
     + '<link rel="stylesheet" href="/css/variables.css">'
     + '<link rel="stylesheet" href="/css/core.css">'
+    + '<link rel="stylesheet" href="/css/components.css">'
+    + '<link rel="stylesheet" href="/css/timeline.css">'
+    + '<link rel="stylesheet" href="/css/modernStyle.css">'
     + '<link rel="stylesheet" href="/css/mcs-base.css">'
     + '<link rel="stylesheet" href="/css/mcs-message.css">'
     + '<style>html,body{margin:0;padding:0;height:100%}#host{display:flex;flex-direction:column;height:100dvh;min-height:0;padding-top:56px;box-sizing:border-box}</style>'
@@ -152,7 +155,7 @@ test('own image message menu stays open at the bottom of a scrolled thread',
         assert.equal(held.top, opened.top, 'scroll position stays still while the menu is open');
 
         await page.touchscreen.tap(385, 400);
-        await page.waitForTimeout(150);
+        await page.locator('.mcs-msg-menu').waitFor({ state: 'hidden' });
         assert.equal(await page.evaluate(() => document.querySelector('.mcs-msg-menu').hidden), true, 'menu closes on an outside tap');
         assert.deepEqual(errors, []);
     });

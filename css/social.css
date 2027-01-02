@@ -263,8 +263,11 @@
     fill: currentColor;
 }
 
-.profile-notify-menu {
+.profile-notify-menu.is-visible {
     display: flex;
+}
+
+.profile-notify-menu {
     flex-direction: column;
     gap: 0.4rem;
     width: min(18rem, calc(100vw - 2rem));

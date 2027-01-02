@@ -1589,6 +1589,19 @@ body.dark .mcs-msg-row.is-own .mcs-msg-text a {
 
 .mcs-msg-reaction-emoji {
     line-height: 1;
+    max-width: 8rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mcs-msg-reaction-emoji img,
+.mcs-msg-reaction-emoji svg {
+    display: inline-block;
+    width: 1.2em;
+    height: 1.2em;
+    object-fit: contain;
+    vertical-align: middle;
 }
 
 .mcs-msg-reaction-count {
@@ -2232,25 +2245,17 @@ html:root .mcs-msg-topbar .mcs-icon-button::after {
 .mcs-msg-menu {
     position: fixed;
     z-index: 1200;
-    width: max-content;
-    min-width: 196px;
-    max-width: calc(100vw - 16px);
-    padding: 4px;
-    border: 1px solid var(--mcs-border);
-    border-radius: var(--mcs-radius-md);
-    background: var(--mcs-surface);
-    box-shadow: var(--nui-shadow-md);
-    color: var(--mcs-text);
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
+}
+
+.mcs-msg-menu:has(.mcs-msg-menu-emoji) {
+    width: min(288px, calc(100vw - 16px));
 }
 
 .mcs-msg-menu-emoji {
     display: grid;
-    grid-template-columns: repeat(6, 1fr);
+    grid-template-columns: repeat(7, minmax(0, 1fr));
     gap: 2px;
-    min-width: 188px;
+    min-width: 0;
     padding: 2px 2px 6px;
     border-bottom: 1px solid var(--mcs-border);
     margin-bottom: 4px;
@@ -2283,43 +2288,29 @@ html:root .mcs-msg-topbar .mcs-icon-button::after {
     background: color-mix(in srgb, var(--mcs-accent) 12%, var(--mcs-surface));
 }
 
-.mcs-msg-menu-item {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    width: 100%;
-    min-height: var(--mcs-touch);
-    padding: 0 10px;
-    border: 0;
-    border-radius: var(--mcs-radius-sm);
-    background: transparent;
-    color: var(--mcs-text);
-    font: inherit;
-    font-size: var(--mcs-fs-md);
-    text-align: left;
-    cursor: pointer;
-}
-
-.mcs-msg-menu-item:hover {
-    background: var(--mcs-msg-hover);
-}
-
-.mcs-msg-menu-item:active {
-    background: color-mix(in srgb, var(--mcs-text) 10%, transparent);
-}
-
-.mcs-msg-menu-item svg {
-    width: 18px;
-    height: 18px;
-    flex-shrink: 0;
+.mcs-msg-emoji-more svg {
+    width: 1.1rem;
+    height: 1.1rem;
     fill: none;
     stroke: currentColor;
-    color: var(--mcs-text-muted);
 }
 
-.mcs-msg-menu-item.is-danger,
-.mcs-msg-menu-item.is-danger svg {
-    color: var(--mcs-danger);
+.mcs-msg-menu.has-emoji-picker {
+    padding: 0;
+    width: min(288px, calc(100vw - 16px));
+    overflow: hidden;
+}
+
+html:root .mcs-msg-menu #emoji-picker.mcs-msg-reaction-picker-inline {
+    width: 100%;
+    max-height: inherit;
+    min-width: 0;
+    border: 0;
+    border-radius: inherit;
+    background: transparent;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
 }
 
 /* ---- privacy sheet ------------------------------------------------------ */
