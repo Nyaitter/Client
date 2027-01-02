@@ -1,4 +1,5 @@
 const orders = new Set(['latest', 'oldest', 'recommended']);
+export const SEARCH_TOKEN_PATTERN = /(?:-?\w+:|-)?"(?:\\.|[^"\\])*"|\S+/g;
 let focusOnSearchHash;
 
 export function postSearchParams({ liked, bookmarked, order, reaction_user_id } = {}) {
@@ -45,16 +46,17 @@ export function parseSearchHash(hash) {
 }
 
 export function removePostOnlyFilters(query) {
-    if (!/has:/i.test(query)) return query;
+    if (!/(?:has|content|me):/i.test(query)) return query;
     const branches = [];
     let words = [];
     let removed = false;
-    const tokens = String(query).match(/(?:-?\w+:)?"(?:\\.|[^"\\])*"|\S+/g) || [];
+    const tokens = String(query).match(SEARCH_TOKEN_PATTERN) || [];
     for (const token of tokens) {
         if (token === 'OR') {
             if (words.length) branches.push(words.join(' '));
             words = [];
-        } else if (/^-?has:(?:"(?:media|links?)"|media|links?)$/i.test(token)) {
+        } else if (/^-?has:(?:"(?:media|links?)"|media|links?)$/i.test(token)
+            || /^-?(?:content|me):(?:"(?:\\.|[^"\\])*"|[^"\s]+)$/i.test(token)) {
             removed = true;
         } else {
             words.push(token);

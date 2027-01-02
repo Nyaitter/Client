@@ -1,7 +1,8 @@
 
-import { postSearchParams, removePostOnlyFilters, searchHash, takePostSearchFocus } from '../utils/postSearchOptions.js';
+import { postSearchParams, removePostOnlyFilters, searchHash, takePostSearchFocus, SEARCH_TOKEN_PATTERN } from '../utils/postSearchOptions.js';
 import { t } from '../modules/i18n.js';
 import { toggleTrack } from '../utils/uiControls.js';
+import { observeVisualViewportBounds } from '../modules/dockKeyboard.js';
 
 import { DOM } from '../dom.js';
 import {
@@ -217,7 +218,7 @@ export async function loadSearchTabContent(query, tab) {
             if (!isCurrent()) return;
             contentDiv.replaceChildren();
         }
-        if (query && !hasPostSearch && getCurrentUser() && !/(?:^|\s)-?(?:from|at|since|until|has|is):/i.test(query)) {
+        if (query && !hasPostSearch && getCurrentUser() && !/(?:^|\s)-?(?:from|at|since|until|has|is|content|me):/i.test(query)) {
             const tagPostButton = document.createElement('button');
             tagPostButton.className = 'tag-post-button nui-button-secondary';
             tagPostButton.setAttribute('data-nui', 'button-secondary');
@@ -255,8 +256,6 @@ export async function loadSearchTabContent(query, tab) {
 }
 
 const quote = value => `"${String(value).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
-const SEARCH_TOKEN_PATTERN = /(?:-?\w+:|-)?"(?:\\.|[^"\\])*"|\S+/g;
-
 function parseSearchToken(raw) {
     const negative = raw.startsWith('-');
     const body = negative ? raw.slice(1) : raw;
@@ -321,6 +320,9 @@ export function readAdvancedSearch(query = '') {
         }
         if (token.key === 'from') {
             values.authors.push({ value: token.value, exclude: token.negative });
+        } else if (Object.hasOwn(ADVANCED_FIELD_OPERATORS, token.key)) {
+            if (!token.value.trim()) return fallback();
+            values[ADVANCED_FIELD_OPERATORS[token.key]].push({ value: token.value, exclude: token.negative });
         } else if (['at', 'since', 'until'].includes(token.key)) {
             if (token.negative || !isDateString(token.value)) return fallback();
             if (token.key === 'at') {
@@ -356,6 +358,12 @@ export function buildAdvancedSearch(values) {
     const token = value => /[\s"\\]/.test(value) ? quote(value) : value;
     const parts = list(values.keywords);
     for (const phrase of list(values.phrases)) parts.push(quote(phrase));
+    for (const [operator, field] of Object.entries(ADVANCED_FIELD_OPERATORS)) {
+        for (const condition of values[field] || []) {
+            const value = String(condition.value ?? '').trim();
+            if (value) parts.push(`${condition.exclude ? '-' : ''}${operator}:${token(value)}`);
+        }
+    }
     const authors = (Array.isArray(values.authors) ? values.authors : [])
         .map(author => ({ value: String(author?.value ?? '').trim(), exclude: Boolean(author?.exclude) }))
         .filter(author => author.value);
@@ -401,9 +409,11 @@ const ADVANCED_LINKS_OPTIONS = [
 ];
 
 const UTC_DAY_MS = 86400000;
+const ADVANCED_FIELD_OPERATORS = { content: 'contents', me: 'bios' };
+const ADVANCED_TEXT_FIELDS = { keywords: 'keywords', phrase: 'phrases', ...ADVANCED_FIELD_OPERATORS };
 
 function emptyAdvancedValues() {
-    return { keywords: [], phrases: [], authors: [], dateMode: 'any', at: '', since: '', until: '', media: '', links: '', kind: '' };
+    return { keywords: [], phrases: [], contents: [], bios: [], authors: [], dateMode: 'any', at: '', since: '', until: '', media: '', links: '', kind: '' };
 }
 
 function utcDateOffset(days = 0) {
@@ -477,6 +487,11 @@ export function bindAdvancedSearch(header, context, options = {}) {
     const editorModalId = 'advanced-search-edit';
     let closeModal = null;
     let editor = null;
+    const viewportOptions = {
+        mediaQuery: '(max-width: 640px)',
+        heightProperty: '--advanced-search-viewport-height',
+        topProperty: '--advanced-search-viewport-top',
+    };
 
     const open = () => {
         if (closeModal || !button.isConnected) return;
@@ -520,6 +535,7 @@ export function bindAdvancedSearch(header, context, options = {}) {
             </footer>
         </section>`;
         const sheet = modal.querySelector('.advanced-search-sheet');
+        const viewportController = new AbortController();
         const slots = {
             order: modal.querySelector('[data-slot="order"]'),
             active: modal.querySelector('[data-slot="active"]'),
@@ -532,7 +548,7 @@ export function bindAdvancedSearch(header, context, options = {}) {
         const hasActiveValues = () => {
             const values = state.values;
             return Boolean(
-                values.keywords.length || values.phrases.length || values.authors.length
+                values.keywords.length || values.phrases.length || values.contents.length || values.bios.length || values.authors.length
                 || hasAdvancedDate(values) || values.media || values.links || values.kind
             );
         };
@@ -544,6 +560,11 @@ export function bindAdvancedSearch(header, context, options = {}) {
             const chips = [];
             values.keywords.forEach((value, index) => chips.push({ type: 'keywords', index, label: t('advsearch.keywords_chip'), value }));
             values.phrases.forEach((value, index) => chips.push({ type: 'phrase', index, label: t('advsearch.phrase_chip'), value }));
+            for (const [type, field] of Object.entries(ADVANCED_FIELD_OPERATORS)) {
+                values[field].forEach(({ value, exclude }, index) => chips.push({
+                    type, index, label: t(`advsearch.${type}_${exclude ? 'exclude' : 'chip'}`), value,
+                }));
+            }
             values.authors.forEach((author, index) => chips.push({
                 type: 'author',
                 index,
@@ -596,12 +617,18 @@ export function bindAdvancedSearch(header, context, options = {}) {
                 const isDisabled = selected || disabled;
                 return `<button type="button" class="adv-add-chip${selected ? ' is-selected' : ''}" data-add="${action}"${valueAttr}${isDisabled ? ' disabled' : ''}><span class="adv-add-icon" aria-hidden="true">${selected ? ICONS.check : ICONS.plus}</span><span>${escapeHTML(label)}</span></button>`;
             };
-            const group = (labelKey, chips) => `<div class="adv-group"><span class="adv-group-label">${escapeHTML(t(labelKey))}</span><div class="adv-chip-row">${chips.join('')}</div></div>`;
+            const group = (labelKey, chips, helpKey) => `<div class="adv-group">
+                <span class="adv-group-label">${escapeHTML(t(labelKey))}</span>
+                <div class="adv-chip-row">${chips.join('')}</div>
+                ${helpKey ? `<p class="settings-help-text">${escapeHTML(t(helpKey))}</p>` : ''}
+            </div>`;
             const groups = [
                 group('advsearch.group_words', [
                     chip('keywords', null, t('advsearch.keywords_chip'), false),
                     chip('phrase', null, t('advsearch.phrase_chip'), false),
-                ]),
+                    chip('content', null, t('advsearch.content_chip'), false),
+                    chip('me', null, t('advsearch.me_chip'), false),
+                ], 'advsearch.keywords_help'),
                 group('advsearch.group_who', [
                     chip('author', 'include', t('advsearch.author_legend'), false),
                     chip('author', 'exclude', t('advsearch.author_exclude_legend'), false),
@@ -639,8 +666,7 @@ export function bindAdvancedSearch(header, context, options = {}) {
         const removeCondition = (type, index = null) => {
             const values = state.values;
             const remove = list => { if (Number.isInteger(index)) list.splice(index, 1); else list.length = 0; };
-            if (type === 'keywords') remove(values.keywords);
-            else if (type === 'phrase') remove(values.phrases);
+            if (ADVANCED_TEXT_FIELDS[type]) remove(values[ADVANCED_TEXT_FIELDS[type]]);
             else if (type === 'author') remove(values.authors);
             else if (type === 'date') { values.dateMode = 'any'; values.at = ''; values.since = ''; values.until = ''; }
             else if (type === 'media') values.media = '';
@@ -666,6 +692,7 @@ export function bindAdvancedSearch(header, context, options = {}) {
             const activeEditor = editor;
             editor = null;
             document.removeEventListener('keydown', activeEditor.onKeyDown, true);
+            activeEditor.viewportController.abort();
             if (history) trackModalClose(editorModalId);
             else trackModalForget(editorModalId);
             activeEditor.overlay.remove();
@@ -680,9 +707,10 @@ export function bindAdvancedSearch(header, context, options = {}) {
             const values = state.values;
             const isNew = opts.mode === 'new';
             const index = Number.isInteger(opts.index) ? opts.index : null;
+            const textField = ADVANCED_TEXT_FIELDS[type];
+            const isFieldOperator = Object.hasOwn(ADVANCED_FIELD_OPERATORS, type);
             const existing = (() => {
-                if (type === 'keywords') return index == null ? '' : values.keywords[index] ?? '';
-                if (type === 'phrase') return index == null ? '' : values.phrases[index] ?? '';
+                if (textField) return index == null ? '' : values[textField][index] ?? '';
                 if (type === 'author') return index == null ? null : values.authors[index] ?? null;
                 if (type === 'date') return hasAdvancedDate(values);
                 if (type === 'media') return Boolean(values.media);
@@ -692,7 +720,7 @@ export function bindAdvancedSearch(header, context, options = {}) {
                 if (type === 'bookmarked') return state.bookmarked;
                 return false;
             })();
-            const shown = type === 'keywords' || type === 'phrase' || type === 'author'
+            const shown = textField || type === 'author'
                 ? index != null && existing != null && existing !== ''
                 : Boolean(existing);
             const showDelete = shown && !((type === 'liked' || type === 'bookmarked') && state.reactionUserId);
@@ -705,19 +733,29 @@ export function bindAdvancedSearch(header, context, options = {}) {
             let applyDraft = () => true;
             let updateTitle = null;
 
-            if (type === 'keywords' || type === 'phrase') {
-                const list = type === 'keywords' ? values.keywords : values.phrases;
-                const labelKey = type === 'keywords' ? 'advsearch.keywords_label' : 'advsearch.phrase_label';
+            if (textField) {
+                const list = values[textField];
+                const labelKey = `advsearch.${type}_${isFieldOperator ? 'chip' : 'label'}`;
                 const placeholderKey = type === 'keywords' ? 'advsearch.keywords_placeholder' : 'advsearch.phrase_placeholder';
-                titleText = t(type === 'keywords' ? 'advsearch.keywords_chip' : 'advsearch.phrase_chip');
-                draft = { value: index == null ? '' : String(list[index] || '') };
+                titleText = t(`advsearch.${type}_chip`);
+                draft = isFieldOperator ? { value: existing.value || '', exclude: Boolean(existing.exclude) } : { value: existing };
                 contentBuilder = () => `<label class="adv-field">
                     <span class="adv-field-label">${escapeHTML(t(labelKey))}</span>
                     <input type="text" class="nui-input" data-editor-text value="${escapeHTML(draft.value)}" placeholder="${escapeHTML(t(placeholderKey))}" autocomplete="off" enterkeyhint="done">
-                </label>`;
+                </label>${isFieldOperator ? `
+                    <p class="settings-help-text">${escapeHTML(t(`advsearch.${type}_help`))}</p>
+                    <label class="nui-toggle">
+                        <input type="checkbox" class="nui-toggle-input" data-editor-exclude${draft.exclude ? ' checked' : ''}>
+                        ${toggleTrack}
+                        <span class="nui-toggle-label">${escapeHTML(t(`advsearch.${type}_exclude`))}</span>
+                    </label>` : ''}`;
                 bindContent = ({ contentEl, sync }) => {
                     const input = contentEl.querySelector('[data-editor-text]');
                     input.addEventListener('input', () => { draft.value = input.value; sync(); });
+                    if (isFieldOperator) {
+                        const toggle = contentEl.querySelector('[data-editor-exclude]');
+                        toggle.addEventListener('change', () => { draft.exclude = toggle.checked; sync(); });
+                    }
                     input.addEventListener('keydown', event => {
                         if (event.key !== 'Enter' || isImeKey(event)) return;
                         event.preventDefault();
@@ -728,7 +766,8 @@ export function bindAdvancedSearch(header, context, options = {}) {
                 applyDraft = () => {
                     const value = draft.value.trim();
                     if (!value) return false;
-                    if (index == null) list.push(value); else list[index] = value;
+                    const item = isFieldOperator ? { value, exclude: draft.exclude } : value;
+                    if (index == null) list.push(item); else list[index] = item;
                     return true;
                 };
             } else if (type === 'author') {
@@ -742,6 +781,7 @@ export function bindAdvancedSearch(header, context, options = {}) {
                         <span class="adv-field-label">${escapeHTML(t('advsearch.author_label'))}</span>
                         <input type="text" class="nui-input" data-editor-author value="${escapeHTML(draft.value)}" placeholder="${escapeHTML(t('advsearch.author_placeholder'))}" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done">
                     </label>
+                    <p class="settings-help-text">${escapeHTML(t('advsearch.author_help'))}</p>
                     <label class="nui-toggle">
                         <input type="checkbox" class="nui-toggle-input" data-editor-exclude${draft.exclude ? ' checked' : ''}>
                         ${toggleTrack}
@@ -916,6 +956,7 @@ export function bindAdvancedSearch(header, context, options = {}) {
                 </footer>
             </section>`;
             const editorSheet = overlay.querySelector('.advanced-search-editor');
+            const editorBody = editorSheet.querySelector('.adv-editor-body');
             const titleEl = overlay.querySelector('.adv-sheet-title');
             const contentEl = overlay.querySelector('[data-editor-content]');
             const errorEl2 = overlay.querySelector('.adv-editor-error');
@@ -935,7 +976,7 @@ export function bindAdvancedSearch(header, context, options = {}) {
                 if (doneButton.disabled) return;
                 if (!applyDraft()) return;
                 update();
-                const list = type === 'keywords' ? values.keywords : type === 'phrase' ? values.phrases : type === 'author' ? values.authors : null;
+                const list = textField ? values[textField] : type === 'author' ? values.authors : null;
                 const focusIndex = list ? (index == null ? list.length - 1 : index) : null;
                 closeEditor({ history: true, focusType: type, focusIndex, returnFocus: opts.trigger || null });
             }
@@ -975,7 +1016,19 @@ export function bindAdvancedSearch(header, context, options = {}) {
             };
 
             document.body.append(overlay);
-            editor = { overlay, sheet: editorSheet, onKeyDown: onEditorKeyDown };
+            const viewportController = new AbortController();
+            editor = { overlay, sheet: editorSheet, onKeyDown: onEditorKeyDown, viewportController };
+            observeVisualViewportBounds(overlay, viewportController.signal, {
+                ...viewportOptions,
+                onUpdate() {
+                    const input = document.activeElement;
+                    if (!editorBody.contains(input) || !input.matches('input:not([type="checkbox"])')) return;
+                    const field = input.getBoundingClientRect();
+                    const body = editorBody.getBoundingClientRect();
+                    if (field.top < body.top) editorBody.scrollTop += field.top - body.top;
+                    else if (field.bottom > body.bottom) editorBody.scrollTop += field.bottom - body.bottom;
+                },
+            });
             trackModalOpen(editorModalId, () => closeEditor({ history: false, focusType: type, focusIndex: index }), { reuse: true });
             document.addEventListener('keydown', onEditorKeyDown, true);
             const firstField = editorSheet.querySelector('[data-editor-content] input:not([disabled]), [data-editor-content] button:not([disabled])');
@@ -983,7 +1036,7 @@ export function bindAdvancedSearch(header, context, options = {}) {
         }
 
         const handleAdd = (action, value) => {
-            if (action === 'keywords' || action === 'phrase' || action === 'date') {
+            if (ADVANCED_TEXT_FIELDS[action] || action === 'date') {
                 openEditor(action, { mode: 'new' });
             } else if (action === 'author') {
                 openEditor('author', { mode: 'new', excludeFrom: value === 'exclude' });
@@ -1069,6 +1122,7 @@ export function bindAdvancedSearch(header, context, options = {}) {
             if (editor) closeEditor({ history: false });
             trackModalClose(modalId);
             document.removeEventListener('keydown', onKeyDown, true);
+            viewportController.abort();
             document.body.style.overflow = previousOverflow;
             modal.remove();
             closeModal = null;
@@ -1094,6 +1148,7 @@ export function bindAdvancedSearch(header, context, options = {}) {
         trackModalOpen(modalId, close, { reuse: true });
         document.addEventListener('keydown', onKeyDown, true);
         document.body.append(modal);
+        observeVisualViewportBounds(modal, viewportController.signal, viewportOptions);
         document.body.style.overflow = 'hidden';
         sheet.focus({ preventScroll: true });
     };

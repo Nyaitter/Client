@@ -425,6 +425,9 @@ export async function loadPostsWithPagination(container, type, options = {}) {
                     cacheUser(user);
                 }
                 posts = filterBlockedPosts(posts);
+                if (type === 'search') {
+                    for (const post of posts) cacheUser(post.author);
+                }
                 const renderedPostIds = container._renderedPostIds;
                 const pendingIds = new Set();
 

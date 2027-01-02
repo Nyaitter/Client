@@ -939,7 +939,7 @@ html:root .advanced-search-overlay > .advanced-search-sheet.nui-modal {
     flex-direction: column;
     width: 100%;
     max-width: 560px;
-    max-height: 92dvh;
+    max-height: min(92dvh, 100%);
     margin: 0;
     padding: 0;
     overflow: hidden;
@@ -1359,7 +1359,7 @@ html:root .advanced-search-editor-overlay > .advanced-search-editor.nui-modal {
     flex-direction: column;
     width: 100%;
     max-width: 560px;
-    max-height: 86dvh;
+    max-height: min(86dvh, 100%);
     margin: 0;
     padding: 0;
     overflow: hidden;
@@ -1562,6 +1562,24 @@ html:root :is(.advanced-search-overlay, .advanced-search-editor-overlay) :is(.ad
 
 html:root .advanced-search-overlay .adv-condition-remove:focus-visible {
     outline-offset: -3px;
+}
+
+@media (max-width: 640px) {
+    html:root :is(.advanced-search-overlay, .advanced-search-editor-overlay) {
+        top: var(--advanced-search-viewport-top, 0px);
+        bottom: auto;
+        height: var(--advanced-search-viewport-height, 100dvh);
+    }
+
+    html:root .advanced-search-overlay {
+        container: advanced-search / size;
+    }
+
+    @container advanced-search (max-height: 480px) {
+        html:root .advanced-search-sheet .advanced-search-summary {
+            position: relative;
+        }
+    }
 }
 
 @media (min-width: 641px) {

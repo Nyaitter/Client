@@ -1,2 +1,0 @@
-var i=new WeakMap;function r(e){i.get(e)?.()}function c(e,a){if(!e?.isConnected||window.matchMedia("(prefers-reduced-motion: reduce)").matches)return;r(e);let n=t=>{t.animationName===`modern-action-${a}`&&o()},o=()=>{e.removeEventListener("animationend",n),e.removeEventListener("animationcancel",n),e.removeAttribute("data-modern-action"),i.delete(e)};i.set(e,o),e.addEventListener("animationend",n),e.addEventListener("animationcancel",n),e.dataset.modernAction=a}export{r as a,c as b};
-//# sourceMappingURL=chunk.W4BHRBVJ.js.map

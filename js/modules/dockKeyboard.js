@@ -64,20 +64,31 @@ export function observeKeyboardInset(target, property, signal) {
 }
 
 export function observeComposerViewport(target, signal) {
+    observeVisualViewportBounds(target, signal, {
+        mediaQuery: '(max-width: 544px)',
+        heightProperty: '--composer-viewport-height',
+        topProperty: '--composer-viewport-top',
+    });
+}
+
+export function observeVisualViewportBounds(target, signal, { mediaQuery, heightProperty, topProperty, onUpdate }) {
     if (!target) return;
+    const media = window.matchMedia(mediaQuery);
     const clear = () => {
-        target.style.removeProperty('--composer-viewport-height');
-        target.style.removeProperty('--composer-viewport-top');
+        target.style.removeProperty(heightProperty);
+        target.style.removeProperty(topProperty);
     };
     observeViewport(() => {
         const viewport = window.visualViewport;
-        if (!window.matchMedia('(max-width: 544px)').matches || !viewport
-            || Math.abs((viewport.scale || 1) - 1) >= 0.05) {
+        if (!media.matches || !viewport || Math.abs((viewport.scale || 1) - 1) >= 0.05) {
             clear();
             return;
         }
-        target.style.setProperty('--composer-viewport-height', `${viewport.height}px`);
-        target.style.setProperty('--composer-viewport-top', `${viewport.offsetTop}px`);
+        const { height, offsetTop } = viewport;
+        if (!(height > 0) || !Number.isFinite(offsetTop)) return;
+        target.style.setProperty(heightProperty, `${height}px`);
+        target.style.setProperty(topProperty, `${offsetTop}px`);
+        onUpdate?.();
     }, clear, signal);
 }
 
