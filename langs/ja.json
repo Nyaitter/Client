@@ -1082,7 +1082,6 @@
   "admin.dm_attachment_evidence": "添付ファイル付きのメッセージ（本文なし）",
   "admin.dm_evidence_deleted": "削除済みメッセージ",
   "admin.dm_evidence_target": "報告対象",
-  "admin.dm_evidence_unverified": "通報者が提出した復号本文（署名未検証）",
   "admin.dm_evidence_submission": "通報者 #{id} が提出した証拠",
   "admin.dm_evidence_legacy": "以前の報告には対象直前の会話の証拠がありません。",
   "admin.dm_evidence_loading": "報告対象と直前のメッセージを取得中…",

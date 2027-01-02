@@ -1082,7 +1082,6 @@
   "admin.dm_attachment_evidence": "Message with attachments (no text)",
   "admin.dm_evidence_deleted": "Deleted message",
   "admin.dm_evidence_target": "Reported message",
-  "admin.dm_evidence_unverified": "Reporter-submitted decrypted text (sender signature unverified)",
   "admin.dm_evidence_submission": "Evidence submitted by reporter #{id}",
   "admin.dm_evidence_legacy": "This older report has no evidence of the conversation preceding the reported message.",
   "admin.dm_evidence_loading": "Loading reported and preceding messages…",
