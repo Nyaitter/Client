@@ -51,6 +51,16 @@ const users = {
     1: { id: 1, name: 'Me', scid: 'me', icon_data: null },
     2: { id: 2, name: 'Other', scid: 'other', icon_data: null },
 };
+const params = new URLSearchParams(location.search);
+const mediaFixture = params.has('mediaAuto');
+const mediaCalls = [];
+const metaFor = id=>({kind:id.startsWith('v')?'video':id.startsWith('a')?'audio':'file',name:id+'.fixture',mime:id.startsWith('v')?'video/mp4':id.startsWith('a')?'audio/mpeg':'application/octet-stream'});
+if (mediaFixture) {
+    const attachment = id=>({id,type:'application/octet-stream',name:'encrypted.nye',e2e:{kv:1}});
+    initial[0].attachments=[attachment('v-offscreen')];
+    initial[39].attachments=[attachment('v-visible'),attachment('a-visible'),attachment('file-visible')];
+}
+globalThis.__mediaCalls=mediaCalls;
 const initialGate = location.search === '?holdInitial'
     ? new Promise(resolve => { globalThis.__releaseInitial = resolve; }) : Promise.resolve();
 const api = {
@@ -59,12 +69,20 @@ const api = {
     markRead: async () => ({}),
     decryptMessage: async () => null,
     getPreferences: async () => ({}),
+    decryptAttachmentMeta: async (_dm, att) => metaFor(att.id),
+    decryptAttachment: async (_dm, att) => {
+        mediaCalls.push(att.id);
+        if(att.id==='v-visible' && params.has('fail')) return null;
+        if(att.id==='v-visible' && !params.has('saver')) await new Promise(resolve=>{globalThis.__releaseMedia=resolve;});
+        const meta=metaFor(att.id);
+        return {url:URL.createObjectURL(new Blob(['fixture'],{type:meta.mime})),meta,objectUrl:true};
+    },
     setPreferences: async () => ({}),
 };
 const thread = mountThread(document.getElementById('host'), {
     dm: { id: 'd1', member: [1, 2], is_accepted: true, is_pending: false },
     dmId: 'd1',
-    currentUser: { id: 1, name: 'Me' },
+    currentUser: { id: 1, name: 'Me', settings:{data_saver:params.has('saver')} },
     getUser: (id) => users[Number(id)] || null,
     api,
     handlers: { onToast() {}, onRead() {} },
@@ -359,4 +377,61 @@ for (const [engine, mobile] of [['webkit', true], ['webkit', false], ['chromium'
         assert.ok(after.send <= after.viewWidth + 1 && after.scrollWidth <= before.scrollWidth + 1, JSON.stringify(after));
         assert.ok(!/maximum-scale|user-scalable/i.test(after.meta), 'manual zoom remains available');
     });
+}
+
+for (const engine of ['chromium','webkit']) {
+    for (const mode of ['normal','saver','fail']) {
+        test(`${engine} encrypted DM media ${mode}: visible auto load, explicit saver/retry, no arbitrary files`, {
+            skip: !deps || (engine==='webkit' && !process.env.NYAITTER_WEBKIT_PATH),timeout:60000,
+        }, async t=>{
+            const {[engine]:browserType}=await import(pathToFileURL(join(deps,'playwright-core/index.mjs')));
+            const browser=await browserType.launch(engine==='webkit'?{executablePath:process.env.NYAITTER_WEBKIT_PATH}:{
+                executablePath:chromiumPath,args:['--no-sandbox','--disable-dev-shm-usage']});
+            t.after(()=>browser.close());
+            const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+            await routeThreadFixture(page);
+            await page.goto(origin+'?mediaAuto'+(mode==='normal'?'':'&'+mode));
+            await page.waitForFunction(()=>window.__harnessReady);
+            const video=page.locator('.mcs-msg-att[data-att-id="v-visible"][data-kind="video"]');
+            const audio=page.locator('.mcs-msg-att[data-att-id="a-visible"][data-kind="audio"]');
+            const calls=()=>page.evaluate(()=>window.__mediaCalls.slice());
+            await video.waitFor({state:'visible'});
+            if(mode==='saver'){
+                await video.locator('[data-msg-action="load-media"]').waitFor();
+                assert.deepEqual(await calls(),[]);
+                await video.locator('[data-msg-action="load-media"]').click();
+                await video.locator('video').waitFor();
+                assert.deepEqual(await calls(),['v-visible']);
+                assert.equal(await audio.locator('audio').count(),0);
+            }else if(mode==='fail'){
+                await video.locator('[data-msg-action="load-media"]').waitFor();
+                await audio.locator('audio').waitFor();
+                await page.waitForTimeout(350);
+                assert.deepEqual(await calls(),['v-visible','a-visible']);
+                await video.locator('[data-msg-action="load-media"]').click();
+                await page.waitForFunction(()=>window.__mediaCalls.filter(id=>id==='v-visible').length===2);
+                await page.waitForTimeout(200);
+                assert.deepEqual(await calls(),['v-visible','a-visible','v-visible']);
+            }else{
+                await page.waitForFunction(()=>typeof window.__releaseMedia==='function',null,{timeout:5000});
+                assert.deepEqual(await calls(),['v-visible'],'only one visible encrypted media download at a time');
+                assert.equal(await video.locator('[data-msg-action="load-media"]').count(),0);
+                await page.evaluate(()=>window.__releaseMedia());
+                await video.locator('video').waitFor();
+                await audio.locator('audio').waitFor();
+                assert.deepEqual(await calls(),['v-visible','a-visible']);
+                assert.equal(await video.locator('video').evaluate(v=>v.controls&&v.paused),true);
+                assert.equal(await audio.locator('audio').evaluate(v=>v.controls&&v.paused),true);
+            }
+            assert.equal((await calls()).includes('file-visible'),false);
+            assert.equal((await calls()).includes('v-offscreen'),false);
+            assert.equal(await video.locator('[data-msg-action="download-attachment"]').count(),1);
+            if(mode==='normal'){
+                await page.locator('.mcs-msg-scroller').evaluate(sc=>{sc.scrollTop=0;sc.dispatchEvent(new Event('scroll'));});
+                const earlier=page.locator('.mcs-msg-att[data-att-id="v-offscreen"] video');
+                await earlier.waitFor({state:'visible'});
+                assert.deepEqual(await calls(),['v-visible','a-visible','v-offscreen']);
+            }
+        });
+    }
 }

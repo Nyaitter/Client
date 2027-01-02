@@ -31,7 +31,7 @@ for (const query of ['', '?code=fixture']) {
                 href: 'https://client.test/prefix/' + query,
                 reload: () => touched.push('reload'),
             },
-            window: { addEventListener() {}, dispatchEvent: ({ detail }) => fail(detail) },
+            window: { nuiBootCheck() {}, addEventListener() {}, dispatchEvent: ({ detail }) => fail(detail) },
             caches: { open: () => touched.push('version cache') },
             Nyaitter: { NyaitterClient: class {} },
             NyaitterClientConfig: {

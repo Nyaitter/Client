@@ -277,7 +277,8 @@
             const tag = event.target.localName;
             const site = tag === 'script' ? source(event.target.src, 0, 0) : undefined;
             record('resource.' + (['script', 'link', 'img', 'video', 'audio'].includes(tag) ? tag : 'other'), [], site);
-            if (event.target.id === 'boot-module') report(null, 'startup');
+            if (event.target.id === 'boot-module' && !window.nuiBootRetry?.() && !window.__nyaitterChunkReloading)
+                report(null, 'startup');
         }
     }, true);
     window.addEventListener('unhandledrejection', event => {

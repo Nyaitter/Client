@@ -11,7 +11,7 @@ function needsLoginScript() {
 }
 
 async function startApp() {
-    window.nuiBootCheck();
+    if (window.nuiBootCheck() === false) return;
     const early = globalThis.NyaitterStartupPreflight;
     const candidate = early && await early.ready;
     if (candidate && early.isCurrent(candidate)) {
@@ -45,6 +45,7 @@ const retry = document.getElementById('boot-retry-btn');
 retry.onclick = () => location.reload();
 startApp().catch((error) => {
     if (reloadAfterChunkFailure(error)) return;
+
     window.dispatchEvent(new CustomEvent('nyaitter-bootstrap-error', { detail: error }));
     // A bare startup fixture / older boot-globals still has a retry path.
     if (!window.NyaitterErrorFeedback) {

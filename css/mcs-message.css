@@ -1482,7 +1482,7 @@ body.dark .mcs-msg-row.is-own .mcs-msg-text a {
 }
 .mcs-msg-att-video-wrap .attachment-video-placeholder { max-height: 260px; }
 
-.mcs-msg-att-video {
+.mcs-msg-att-video-wrap > .mcs-msg-att-video {
     display: block;
     max-width: min(320px, 100%);
     max-height: 260px;

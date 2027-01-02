@@ -9,6 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const deps = process.env.NYAITTER_BROWSER_DEPS;
 const asset = readFileSync(new URL('fixtures/video-preview.webm', import.meta.url));
+const portrait = readFileSync(new URL('fixtures/video-portrait.webm', import.meta.url));
 const me = { id: 17, name: 'Viewer', handle_id: 'viewer', settings: { theme: 'light', large_post_display: 'clamp' } };
 const photo = { id: 'picture', type: 'image', name: '画像', key: 'fixture-photo', width: 320, height: 180 };
 const attach = (id, mask = false) => ({ id, type: 'video', name: '動画', key: 'fixture-video', mask });
@@ -42,21 +43,22 @@ async function startFixture(t) {
                     res.writeHead(200, {'Content-Type':'image/svg+xml'});
                     return res.end(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180"><rect width="320" height="180" fill="${id.endsWith('2')?'#72a2d1':'#74bfac'}"/></svg>`);
                 }
-                if (id === 'fixture-video') {
+                if (id === 'fixture-video' || id === 'fixture-video-portrait') {
+                    const media = id === 'fixture-video' ? asset : portrait;
                     mediaRequests++;
                     const range=/^bytes=(\d+)-(\d*)$/.exec(req.headers.range||'');
                     const from=range?Number(range[1]):0;
-                    const to=range&&range[2]?Math.min(Number(range[2]),asset.length-1):asset.length-1;
-                    if (from>to) {res.writeHead(416,{'Content-Range':`bytes */${asset.length}`});return res.end();}
+                    const to=range&&range[2]?Math.min(Number(range[2]),media.length-1):media.length-1;
+                    if (from>to) {res.writeHead(416,{'Content-Range':`bytes */${media.length}`});return res.end();}
                     res.writeHead(range?206:200, {'Content-Type':'video/webm','Accept-Ranges':'bytes','Content-Length':to-from+1,
-                        ...(range?{'Content-Range':`bytes ${from}-${to}/${asset.length}`}:{})});
-                    return res.end(req.method==='HEAD'?undefined:asset.subarray(from,to+1));
+                        ...(range?{'Content-Range':`bytes ${from}-${to}/${media.length}`}:{})});
+                    return res.end(req.method==='HEAD'?undefined:media.subarray(from,to+1));
                 }
                 return json({},404);
             }
             if (api === '/dm/keys/material') return json({},410);
             if (api === '/dm') return json({dm:[],members:[me]});
-            if (api === '/dm/demo') return json({dm:[{id:'demo',member:[17,18],is_accepted:true,post:[{id:'901',type:'user',userid:18,content:'DM動画添付',created_at:'2026-12-28T00:00:00Z',attachments:[{id:'fixture-video',type:'video',name:'動画添付'}]}]}],members:[me,{id:18,name:'Friend',handle_id:'friend'}]});
+            if (api === '/dm/demo') return json({dm:[{id:'demo',member:[17,18],is_accepted:true,post:[{id:'901',type:'user',userid:18,content:'DM動画添付',created_at:'2026-12-28T00:00:00Z',attachments:[{id:'fixture-video-portrait',type:'video',name:'動画添付'}]}]}],members:[me,{id:18,name:'Friend',handle_id:'friend'}]});
             if (api === '/notifications') return json({notifications:[],unread_count:0});
             if (api === '/lists' || api === '/lists/subscriptions') return json({lists:[],next_cursor:null});
             if (api.includes('/groups')) return json({groups:[],invites:[],home_tab_limit:5});
@@ -102,7 +104,11 @@ for(const [label,mobile,engine] of [['Chromium mobile',true,'chromium'],['Chromi
         t.after(()=>browser.close());
         const ctx=await browser.newContext({viewport:mobile?{width:390,height:844}:{width:1280,height:720},isMobile:mobile,hasTouch:mobile,locale:'ja',reducedMotion:'reduce'});
         t.after(()=>ctx.close());
-        await ctx.routeWebSocket(/\/realtime/,(socket)=>socket.onMessage(raw=>{try{if(JSON.parse(String(raw)).type==='ping')socket.send(JSON.stringify({type:'pong'}));}catch{}}));
+        let realtime;
+        await ctx.routeWebSocket(/\/realtime/,(socket)=>{
+            realtime = event => socket.send(JSON.stringify(event));
+            socket.onMessage(raw=>{try{if(JSON.parse(String(raw)).type==='ping')socket.send(JSON.stringify({type:'pong'}));}catch{}});
+        });
         const page=await ctx.newPage();page.setDefaultTimeout(12000);
         const errors=[];page.on('pageerror',e=>errors.push(e.message));
         await page.goto(fixture.origin);
@@ -209,12 +215,44 @@ for(const [label,mobile,engine] of [['Chromium mobile',true,'chromium'],['Chromi
         const dmVideo=dm.locator('video');
         await dmVideo.waitFor({state:'visible'});
         await dmVideo.evaluate(v=>window.dmVideo=v);
+        await page.waitForFunction(()=>window.dmVideo.readyState>=1&&window.dmVideo.videoHeight>window.dmVideo.videoWidth);
+        const inlineHeight=(await dmVideo.boundingBox()).height;
+        await dmVideo.evaluate(v=>v.currentTime=3);
+        await page.waitForFunction(()=>Math.abs(window.dmVideo.currentTime-3)<.2);
         await dm.locator('[data-msg-action="open-video"]').click();
         await overlay.waitFor({state:'visible'});
         assert.equal(await player.evaluate(v=>v===window.dmVideo),true);
+        const size=await player.evaluate(v=>{
+            const r=v.getBoundingClientRect(), f=v.parentElement.getBoundingClientRect();
+            return {h:r.height,w:r.width,max:Math.min(f.height,f.width*v.videoHeight/v.videoWidth),ratio:v.videoWidth/v.videoHeight};
+        });
+        assert.ok(size.h>inlineHeight*1.2,JSON.stringify({size,inlineHeight}));
+        assert.ok(size.h>=size.max*.94,JSON.stringify(size));
+        assert.ok(Math.abs(size.w/size.h-size.ratio)<.02,JSON.stringify(size));
+        const updated={id:'901',type:'user',userid:18,content:'DM動画添付を編集',edited_at:'2026-12-28T00:01:00Z',created_at:'2026-12-28T00:00:00Z',attachments:[{id:'fixture-video-portrait',type:'video',name:'動画添付'}]};
+        realtime({type:'dm_message_edited',dm_id:'demo',message:updated});
+        await page.getByText(updated.content,{exact:true}).waitFor({state:'attached'});
+        assert.equal(await overlay.isVisible(),true,'edit must not close the preview');
+        assert.equal(await player.evaluate(v=>v===window.dmVideo),true);
+        assert.ok(Math.abs(await player.evaluate(v=>v.currentTime)-3)<.3);
         await overlay.locator('.modal-close-btn').click();
         await overlay.waitFor({state:'hidden'});
         assert.equal(await dmVideo.evaluate(v=>v===window.dmVideo),true);
+        await dm.locator('[data-msg-action="open-video"]').click();
+        await overlay.waitFor({state:'visible'});
+        // The underlying thread may virtualize the old message as new messages
+        // arrive. The viewer remains owned by the message, not its DOM row.
+        for(let i=0;i<60;i++) realtime({type:'dm_message',dm_id:'demo',message:{
+            id:String(1000+i),type:'user',userid:18,content:'新規メッセージ '+i,
+            created_at:new Date(Date.parse(updated.created_at)+60000*(i+1)).toISOString(),attachments:[]
+        }});
+        await page.getByText('新規メッセージ 59',{exact:true}).waitFor({state:'attached'});
+        await dm.waitFor({state:'detached'});
+        assert.equal(await overlay.isVisible(),true,'virtualized source must not close the preview');
+        assert.equal(await player.evaluate(v=>v===window.dmVideo),true);
+        realtime({type:'dm_message_deleted',dm_id:'demo',message_id:'901'});
+        await overlay.waitFor({state:'hidden'});
+        assert.equal(await page.evaluate(()=>window.dmVideo.isConnected),false);
         assert.deepEqual(errors,[]);
     });
 }

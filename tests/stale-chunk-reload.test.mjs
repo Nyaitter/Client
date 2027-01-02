@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
+import { readFileSync } from 'node:fs';
 
 const staleChunkReload = await import(pathToFileURL(new URL('../js/modules/staleChunkReload.js', import.meta.url).pathname).href);
 
@@ -10,6 +11,10 @@ function setupGlobals(t, { build, online = true }) {
     let currentBuild = build;
     const values = {
         navigator: { onLine: online },
+        window: globalThis,
+        nuiBootRetry: undefined,
+        nuiBootTheme: undefined,
+        nuiBootCheck: undefined,
         sessionStorage: {
             getItem: (key) => (store.has(key) ? store.get(key) : null),
             setItem: (key, value) => { store.set(key, value); },
@@ -28,6 +33,8 @@ function setupGlobals(t, { build, online = true }) {
             else delete globalThis[name];
         });
     }
+    // Use the actual boot script shared by static and dynamic module recovery.
+    Function(readFileSync(new URL('../js/bootRecovery.js',import.meta.url),'utf8'))();
     return {
         reloads,
         setBuild(next) {
