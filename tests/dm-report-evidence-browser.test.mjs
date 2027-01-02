@@ -161,7 +161,7 @@ for(const engine of engines)test(engine+' real AES-GCM E2E preview decrypts wrap
     assert.match(await preview.textContent(),/先行メッセージ actual/);
     assert.match(await preview.textContent(),/復号済み <b>target<\/b>/);
     assert.equal(await preview.locator('b').count(),0);
-    assert.match(await preview.textContent(),/署名未検証/);
+    assert.doesNotMatch(await preview.textContent(),/署名未検証|真正性未検証/);
     assert.equal(sent.length,0);
     await preview.locator('input').check();
     await page.locator('#report-form button[type="submit"]').click();

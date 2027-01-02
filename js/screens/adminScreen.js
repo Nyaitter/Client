@@ -66,7 +66,7 @@ function renderDmEvidenceRow(message, names = new Map(), showAuthor = true) {
             : t(Number(message?.attachment_count || message?.attachments?.length) > 0 ? 'admin.dm_attachment_evidence' : 'admin.no_content_recorded');
     const author = names.get(Number(message?.userid)) || message?.name
         || (message?.userid != null ? '#' + String(message.userid) : t('post.user_fallback'));
-    const labels = [target ? t('admin.dm_evidence_target') : '', source === 'reporter' ? t('admin.dm_evidence_unverified') : ''].filter(Boolean);
+    const labels = target ? [t('admin.dm_evidence_target')] : [];
     const stamp = message?.created_at ? formatModerationDate(message.created_at) : '';
     return `<div class="moderation-message-evidence dm-report-evidence-row${target ? ' is-target' : ''}">
         ${showAuthor || labels.length || stamp ? `<p class="dm-report-evidence-meta">${escapeHTML([showAuthor ? author : '', stamp, ...labels].filter(Boolean).join(' · '))}</p>` : ''}
