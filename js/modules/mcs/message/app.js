@@ -9,6 +9,7 @@ import { mountThread } from './threadView.js';
 import { normalizeThreadFilter } from './model.js';
 import { escapeHTML, escapeAttr, safeStorage } from './util.js';
 import { showMobileDmDock } from '../../dmDock.js';
+import { createDmActionMenu } from './actionMenu.js';
 
 const FILTER_LABEL_KEYS = Object.freeze({
     all: 'mcsmsg.filter_all',
@@ -32,8 +33,8 @@ export function threadFilterLabel(filter) {
 
 function filterMenuItemsHTML(active, pendingCount) {
     const item = (value) => `<button type="button" class="mcs-msg-filteritem" role="menuitemradio" aria-checked="${value === active}" data-msg-filter="${value}">
-            <span class="mcs-msg-filteritem-icon" aria-hidden="true">${FILTER_ICONS[value]}</span>
-            <span class="mcs-msg-filteritem-label">${escapeHTML(t(FILTER_LABEL_KEYS[value]))}</span>
+            <span class="menu-item-icon" aria-hidden="true">${FILTER_ICONS[value]}</span>
+            <span class="menu-item-label">${escapeHTML(t(FILTER_LABEL_KEYS[value]))}</span>
             ${value === 'requests' ? `<span class="mcs-msg-filteritem-count" data-role="filter-count"${pendingCount > 0 ? '' : ' hidden'}>${pendingCount > 0 ? escapeHTML(String(pendingCount)) : '0'}</span>` : ''}
             <span class="mcs-msg-filteritem-check" aria-hidden="true">${ICONS.check}</span>
         </button>`;
@@ -41,10 +42,10 @@ function filterMenuItemsHTML(active, pendingCount) {
         <span class="mcs-msg-filterdivider" role="separator"></span>
         ${item('requests')}
         <span class="mcs-msg-filterdivider" role="separator"></span>
-        <a class="mcs-msg-filteritem" role="menuitem" href="#settings/dm" data-msg-action="filter-settings">
-            <span class="mcs-msg-filteritem-icon" aria-hidden="true">${ICONS.settings}</span>
-            <span class="mcs-msg-filteritem-label">${escapeHTML(t('nav.settings'))}</span>
-        </a>`;
+        <button type="button" class="mcs-msg-filteritem" role="menuitem" data-msg-action="filter-settings">
+            <span class="menu-item-icon" aria-hidden="true">${ICONS.settings}</span>
+            <span class="menu-item-label">${escapeHTML(t('nav.settings'))}</span>
+        </button>`;
 }
 
 export function renderListHeader(headerEl, {
@@ -64,7 +65,6 @@ export function renderListHeader(headerEl, {
                     <span class="mcs-msg-filterbtn-label" data-role="filter-label">${label}</span>
                     <span class="mcs-msg-filterbtn-chev" aria-hidden="true">${ICONS.chevron_down}</span>
                 </button>
-                <div class="mcs-msg-filtermenu" id="mcs-msg-filter-menu" data-role="filter-menu" role="menu" aria-label="${escapeAttr(t('mcsmsg.filter_menu'))}" hidden>${filterMenuItemsHTML(active, pendingCount)}</div>
             </div>` : ''}
             ${showNew ? `<button type="button" class="mcs-msg-newbtn nui-button" data-msg-action="new-dm" aria-label="${escapeAttr(t('dm.new_short'))}" title="${escapeAttr(t('dm.new_short'))}">${ICONS.edit}</button>` : ''}
         </div>
@@ -107,7 +107,7 @@ export function mountMessageApp(host, {
     let destroyed = false;
     let filter = 'all';
     let pendingCount = 0;
-    let filterMenuOpen = false;
+    let listScrollTop = null;
     const store = storage ?? safeStorage();
 
     host.innerHTML = `<div class="mcs-msg-app" data-view="${currentView}">
@@ -120,12 +120,20 @@ export function mountMessageApp(host, {
 
     // ---- list header: filter menu -----------------------------------------
     const filterToggleEl = () => headerEl?.querySelector('[data-msg-action="toggle-filter"]');
-    const filterMenuEl = () => headerEl?.querySelector('[data-role="filter-menu"]');
-    const filterItems = () => [...(filterMenuEl()
-        ?.querySelectorAll('[data-msg-filter], [data-msg-action="filter-settings"]') || [])];
+    const filterMenu = createDmActionMenu({
+        className: 'mcs-msg-filtermenu', id: 'mcs-msg-filter-menu', label: t('mcsmsg.filter_menu'),
+        onAction(item) {
+            if (item.dataset.msgFilter) selectFilter(item.dataset.msgFilter);
+            else {
+                closeFilterMenu();
+                window.location.hash = '#settings/dm';
+            }
+        },
+    });
+    filterMenu.element.dataset.role = 'filter-menu';
 
     const updateFilterCount = () => {
-        const countEl = headerEl?.querySelector('[data-role="filter-count"]');
+        const countEl = filterMenu.element.querySelector('[data-role="filter-count"]');
         if (!countEl) return;
         countEl.hidden = pendingCount === 0;
         countEl.textContent = String(pendingCount);
@@ -138,54 +146,21 @@ export function mountMessageApp(host, {
         if (labelEl) labelEl.textContent = label;
         const toggle = filterToggleEl();
         if (toggle) toggle.setAttribute('aria-label', `${t('mcsmsg.filter_menu')}: ${label}`);
-        for (const item of headerEl.querySelectorAll('[data-msg-filter]')) {
+        for (const item of filterMenu.element.querySelectorAll('[data-msg-filter]')) {
             item.setAttribute('aria-checked', String(item.dataset.msgFilter === filter));
         }
         updateFilterCount();
     };
 
-    function closeFilterMenu({ restoreFocus = false } = {}) {
-        if (!filterMenuOpen) return;
-        filterMenuOpen = false;
-        const menu = filterMenuEl();
-        if (menu) menu.hidden = true;
-        const toggle = filterToggleEl();
-        if (toggle) {
-            toggle.setAttribute('aria-expanded', 'false');
-            if (restoreFocus) toggle.focus({ preventScroll: true });
-        }
-        document.removeEventListener('pointerdown', onFilterOutsidePointer, true);
-        document.removeEventListener('keydown', onFilterDocumentKeydown, true);
+    function closeFilterMenu(options = {}) {
+        filterMenu.close(options);
     }
 
     function openFilterMenu() {
-        const menu = filterMenuEl();
         const toggle = filterToggleEl();
-        if (!menu || !toggle) return;
-        filterMenuOpen = true;
-        menu.hidden = false;
-        toggle.setAttribute('aria-expanded', 'true');
+        if (!toggle) return;
+        filterMenu.open(toggle, filterMenuItemsHTML(filter, pendingCount), '[aria-checked="true"]');
         syncFilterHeader();
-        const items = filterItems();
-        const active = items.find((item) => item.dataset.msgFilter === filter) || items[0];
-        active?.focus({ preventScroll: true });
-        document.addEventListener('pointerdown', onFilterOutsidePointer, true);
-        document.addEventListener('keydown', onFilterDocumentKeydown, true);
-    }
-
-    function onFilterOutsidePointer(event) {
-        if (!filterMenuOpen) return;
-        if (event.target.closest?.('[data-role="filter-menu"], [data-msg-action="toggle-filter"]')) return;
-        closeFilterMenu();
-    }
-
-    function onFilterDocumentKeydown(event) {
-        if (!filterMenuOpen) return;
-        if (event.key === 'Escape') {
-            event.preventDefault();
-            event.stopPropagation();
-            closeFilterMenu({ restoreFocus: true });
-        }
     }
 
     const selectFilter = (value) => {
@@ -209,7 +184,9 @@ export function mountMessageApp(host, {
     syncDockAttribute();
 
     const switchThreadView = (targetId, targetDm = null, { focusList = false } = {}) => {
-        closeFilterMenu();
+        closeFilterMenu({ immediate: true });
+        list?.closeContextMenu();
+        if (currentView === 'list' && window.matchMedia('(max-width: 900px)').matches) listScrollTop = list?.scrollPosition();
         const focusInList = !focusList && listPane.contains(document.activeElement);
         currentView = 'thread';
         currentDmId = String(targetId);
@@ -290,7 +267,7 @@ export function mountMessageApp(host, {
 
     const showList = (patch = null) => {
         if (patch) runtime = { ...runtime, ...patch };
-        closeFilterMenu();
+        closeFilterMenu({ immediate: true });
         currentView = 'list';
         currentDmId = null;
         currentDm = null;
@@ -304,6 +281,7 @@ export function mountMessageApp(host, {
         syncFilterHeader();
         showPlaceholder(true);
         list?.setActive(null);
+        if (listScrollTop != null) { list?.restoreScrollPosition(listScrollTop); listScrollTop = null; }
     };
 
     renderListHeader(headerEl, { filter, pendingCount });
@@ -343,43 +321,16 @@ export function mountMessageApp(host, {
         }
         const toggle = event.target.closest?.('[data-msg-action="toggle-filter"]');
         if (toggle) {
-            if (filterMenuOpen) closeFilterMenu({ restoreFocus: true });
+            if (filterMenu.isOpen()) closeFilterMenu({ restoreFocus: true });
             else openFilterMenu();
             return;
         }
-        const option = event.target.closest?.('[data-msg-filter]');
-        if (option) {
-            event.preventDefault();
-            selectFilter(option.dataset.msgFilter);
-            return;
-        }
-        const settings = event.target.closest?.('[data-msg-action="filter-settings"]');
-        if (settings) closeFilterMenu();
     };
-    const onHeaderKeydown = (event) => {
-        if (!filterMenuOpen) {
-            if ((event.key === 'ArrowDown' || event.key === 'ArrowUp')
-                && event.target.closest?.('[data-msg-action="toggle-filter"]')) {
-                event.preventDefault();
-                openFilterMenu();
-            }
-            return;
-        }
-        const items = filterItems();
-        if (!items.length) return;
-        const index = items.indexOf(document.activeElement);
-        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    const onHeaderKeydown = event => {
+        if (!filterMenu.isOpen() && (event.key === 'ArrowDown' || event.key === 'ArrowUp')
+            && event.target.closest?.('[data-msg-action="toggle-filter"]')) {
             event.preventDefault();
-            const delta = event.key === 'ArrowDown' ? 1 : -1;
-            const next = index < 0
-                ? (delta > 0 ? 0 : items.length - 1)
-                : (index + delta + items.length) % items.length;
-            items[next].focus({ preventScroll: true });
-        } else if (event.key === 'Home' || event.key === 'End') {
-            event.preventDefault();
-            items[event.key === 'Home' ? 0 : items.length - 1].focus({ preventScroll: true });
-        } else if (event.key === 'Tab') {
-            closeFilterMenu();
+            openFilterMenu();
         }
     };
     headerEl?.addEventListener('click', onHeaderClick);
@@ -417,7 +368,7 @@ export function mountMessageApp(host, {
         destroy() {
             if (destroyed) return;
             destroyed = true;
-            closeFilterMenu();
+            closeFilterMenu({ immediate: true });
             headerEl?.removeEventListener('click', onHeaderClick);
             headerEl?.removeEventListener('keydown', onHeaderKeydown);
             host.removeEventListener('keydown', onAppKeydown);

@@ -44,9 +44,11 @@ test('Advanced search edits body and bio fields and sends quoted operators', { t
     await sheet.locator('[data-remove="content"][data-index="1"]').click();
 
     const expected = String.raw`猫 content:"猫の \"写真\"" -me:"犬 が好き" me:水彩 from:#1234`;
-    const request = page.waitForRequest(request => new URL(request.url()).searchParams.get('q') === expected);
+    // The intercepted route records the request before responding; the
+    // browser request event can arrive before that record is observable.
+    const response = page.waitForResponse(response => new URL(response.url()).searchParams.get('q') === expected);
     await sheet.locator('[data-action="search"]').click();
-    await request;
+    await response;
     await page.waitForURL(url => decodeURIComponent(url.hash) === '#search/' + expected);
     assert.deepEqual(requests, [query, expected]);
     assert.deepEqual(client.errors, []);

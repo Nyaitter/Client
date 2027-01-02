@@ -1,4 +1,4 @@
-import { clientBase } from '../utils/clientBase.js';
+import { nyaitterEmojiUrl, resolveEmojiImage } from './emojiAssets.js';
 import { ICONS } from '../icons.js';
 import { escapeHTML, showAppConfirm, svgEmojiAttr } from '../utils/helpers.js';
 import { positionElementRelativeToAnchor, trackAnchoredElement } from '../utils/anchorPosition.js';
@@ -7,7 +7,6 @@ import {
     customEmojiFormats,
     customEmojiIds,
     loadCustomEmojiList,
-    customEmojiSet,
 } from './nyarkdown.js';
 import {
     getRecentEmojiValues,
@@ -18,7 +17,6 @@ import {
 } from './hub.js';
 import {
     lookupHubEmojiSets,
-    getCachedHubEmojiSet,
     getCachedHubEmojiSets,
     hubEmojiFileUrl,
 } from './hubEmoji.js';
@@ -71,39 +69,6 @@ const nEmojiIds = [
 ];
 const nEmojiIdSet = new Set(nEmojiIds);
 
-// ルート直下絶対パスではなく、このモジュール (js/modules/) からの相対で解決する。
-// 配信ベース配下 (任意のリバースプロキシ接頭辞) でも壊れない。
-const EMOJI_BASE_URL = new URL('emoji/', clientBase);
-
-function nyaitterEmojiUrl(id) {
-    return `${EMOJI_BASE_URL.href}${encodeURIComponent(id)}.${customEmojiFormats.get(id) || 'svg'}`;
-}
-
-function resolveEmojiImage(value) {
-    if (typeof value !== 'string') return null;
-    const builtIn = /^_([A-Za-z0-9_-]{1,80})_$/.exec(value);
-    if (builtIn && customEmojiSet.has(builtIn[1])) {
-        return {
-            url: nyaitterEmojiUrl(builtIn[1]),
-            name: builtIn[1],
-            format: customEmojiFormats.get(builtIn[1]) || 'svg',
-        };
-    }
-    const hub = /^_([A-Za-z0-9_-]{1,40}):([A-Za-z0-9_-]{1,40})_$/.exec(value);
-    if (hub) {
-        const set = getCachedHubEmojiSet(hub[1]);
-        const emoji = set?.emojis?.find((entry) => entry.id === hub[2]);
-        if (set && emoji) {
-            return {
-                url: hubEmojiFileUrl(set.id, emoji.id),
-                name: emoji.name || emoji.id,
-                format: String(emoji.format || '').toLowerCase(),
-            };
-        }
-    }
-    return null;
-}
-
 function emojiButtonHtml(value, url, name, format) {
     return `<button type="button" class="emoji-panel-item" data-value="${escapeHTML(value)}" title="${escapeHTML(name)}" aria-label="${escapeHTML(name)}"><img src="${escapeHTML(url)}" alt="${escapeHTML(name)}"${svgEmojiAttr(format)} loading="lazy"></button>`;
 }
@@ -122,10 +87,21 @@ function sweepPickerRegistrations() {
     }
 }
 
+export function disposeEmojiPicker(picker, { remove = true } = {}) {
+    for (const registration of pickerRegistrations) {
+        if (registration.picker !== picker) continue;
+        registration.cleanup();
+        pickerRegistrations.delete(registration);
+        break;
+    }
+    if (remove) picker?.remove();
+}
+
 export async function emoji_picker_create({
     onEmojiSelect = () => {},
     onClickOutside = () => {},
     triggerButton = null,
+    normalizeUnicode = null,
 } = {}) {
     sweepPickerRegistrations();
     await loadPickerSets();
@@ -167,6 +143,7 @@ export async function emoji_picker_create({
     const tabs = new Map();
 
     const tabInnerHtml = (key) => {
+        if (key === 'unicode') return `<span>Unicode</span>`;
         if (key === 'recent') {
             return `<span class="emoji-panel-tab-icon">${ICONS.clock}</span><span>${t('emoji.recent')}</span>`;
         }
@@ -183,6 +160,15 @@ export async function emoji_picker_create({
     };
 
     const sectionHtml = (key, recentItems) => {
+        if (key === 'unicode') {
+            return `<section class="emoji-panel-section" data-section="unicode">
+                <h3 class="emoji-panel-section-title">Unicode</h3>
+                <form class="emoji-panel-unicode-form">
+                    <input class="nui-input" type="text" inputmode="text" maxlength="16" placeholder="😺" aria-label="${escapeHTML(t('dm.emoji_select_title'))}" autocomplete="off">
+                    <button type="submit" class="nui-button" disabled aria-label="${escapeHTML(t('mcsmsg.reaction_picker'))}">${ICONS.plus}</button>
+                </form>
+            </section>`;
+        }
         if (key === 'recent') {
             return `
             <section class="emoji-panel-section" data-section="recent">
@@ -325,6 +311,7 @@ export async function emoji_picker_create({
         const keys = [];
         const recentItems = buildRecentItems();
         if (recentItems) keys.push('recent');
+        if (normalizeUnicode) keys.push('unicode');
         keys.push('nemoji');
         keys.push('nxemoji');
         for (const set of pickerSets) keys.push(`set-${set.id}`);
@@ -352,6 +339,20 @@ export async function emoji_picker_create({
         updateActiveFromScroll();
     };
     renderPicker();
+
+    if (normalizeUnicode) {
+        picker.addEventListener('input', event => {
+            const form = event.target.closest('.emoji-panel-unicode-form');
+            if (form) form.querySelector('button').disabled = !normalizeUnicode(event.target.value);
+        });
+        picker.addEventListener('submit', event => {
+            if (!event.target.matches('.emoji-panel-unicode-form')) return;
+            event.preventDefault();
+            event.stopPropagation();
+            const value = normalizeUnicode(event.target.querySelector('input').value);
+            if (value) onEmojiSelect(value);
+        });
+    }
 
     picker.addEventListener('click', async (event) => {
         const addButton = event.target.closest('.emoji-panel-add');

@@ -416,12 +416,12 @@ html:root .post-menu-btn::after {
 }
 
 .post-menu-btn:focus-visible,
-.post-menu button:focus-visible {
+.nui-menu-surface > button:focus-visible {
     outline: 1.6px solid var(--primary-color);
     outline-offset: 1.6px;
 }
 
-.post-menu button {
+.nui-menu-surface > button {
     display: flex;
     width: 100%;
     min-height: 2.35rem;
@@ -463,28 +463,34 @@ html:root .post-menu-btn::after {
     min-width: 0;
 }
 
-.post-menu button:hover,
-.post-menu button:focus-visible {
+.nui-menu-surface > button:hover,
+.nui-menu-surface > button:focus-visible {
     background-color: var(--hover-bg-color, var(--main-bg-color));
 }
 
-.post-menu .delete-btn {
+.nui-menu-surface > .delete-btn,
+.nui-menu-surface > .is-danger {
     color: #e5484d;
     font-weight: 600;
 }
 
-.post-menu .delete-btn:hover,
-.post-menu .delete-btn:focus-visible {
+.nui-menu-surface > .delete-btn:hover,
+.nui-menu-surface > .delete-btn:focus-visible,
+.nui-menu-surface > .is-danger:hover,
+.nui-menu-surface > .is-danger:focus-visible {
     background-color: color-mix(in srgb, #e5484d 12%, transparent);
     color: #e5484d;
 }
 
-.post-menu .report-btn {
+.nui-menu-surface > .report-btn,
+.nui-menu-surface > .report-dm-message-btn {
     color: var(--warning-color, #f76808);
 }
 
-.post-menu .report-btn:hover,
-.post-menu .report-btn:focus-visible {
+.nui-menu-surface > .report-btn:hover,
+.nui-menu-surface > .report-btn:focus-visible,
+.nui-menu-surface > .report-dm-message-btn:hover,
+.nui-menu-surface > .report-dm-message-btn:focus-visible {
     background-color: color-mix(in srgb, var(--warning-color, #f76808) 12%, transparent);
 }
 
@@ -2599,6 +2605,15 @@ span.poll-attachment-preview {
     overscroll-behavior: contain;
     padding: 0.25rem 0.75rem 0.75rem;
 }
+
+.emoji-panel-unicode-form {
+    display: flex;
+    gap: 0.4rem;
+    align-items: center;
+}
+.emoji-panel-unicode-form input { flex: 1 1 0; min-width: 0; }
+.emoji-panel-unicode-form button { flex: 0 0 auto; padding-inline: 0.7rem; }
+.emoji-panel-unicode-form button svg { width: 1.1rem; height: 1.1rem; }
 
 .emoji-panel-section-title {
     margin: 0.8rem 0 0.4rem;

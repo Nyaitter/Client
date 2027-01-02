@@ -1,3 +1,4 @@
+export { closePostMenu } from '../utils/postMenuBridge.js';
 import { nestedPostOptions, canNestPost } from '../utils/nestedPostOptions.js';
 import { createDetailedTimestampFormatter } from '../utils/detailedTimestamp.js';
 import { isPlainRepost } from '../utils/postIdentity.js';
@@ -1660,58 +1661,9 @@ export function removePostFromTimeline(postId) {
     displayed.forEach((postElement) => postElement.remove());
 }
 
-const postMenuCloseTimers = new WeakMap();
-const postMenuTriggers = new WeakMap();
-const POST_MENU_CLOSE_MS = 260;
-
-export function preparePostMenuOpen(menu, trigger) {
-    if (!menu?.classList) return;
-    const timer = postMenuCloseTimers.get(menu);
-    if (timer) {
-        clearTimeout(timer);
-        postMenuCloseTimers.delete(menu);
-    }
-    menu.classList.remove('is-closing');
-    menu.inert = false;
-    menu.removeAttribute('aria-hidden');
-    if (trigger) {
-        postMenuTriggers.set(menu, trigger);
-        trigger.setAttribute('aria-expanded', 'true');
-    }
-}
-
-export function closePostMenu(menu) {
-    if (!menu?.classList || !menu.classList.contains('is-visible') || menu.classList.contains('is-closing')) return;
-    const trigger = postMenuTriggers.get(menu);
-    trigger?.setAttribute('aria-expanded', 'false');
-    if (menu.contains(document.activeElement) && trigger?.isConnected && trigger.getClientRects().length) {
-        trigger.focus({preventScroll:true});
-    }
-    menu.inert = true;
-    menu.setAttribute('aria-hidden', 'true');
-    menu.classList.add('is-closing');
-    const finish = () => {
-        postMenuCloseTimers.delete(menu);
-        menu.classList.remove('is-visible', 'is-closing', 'post-menu-popover');
-        menu.style.inset = '';
-        menu.style.maxHeight = '';
-        menu.style.maxWidth = '';
-        menu.style.minWidth = '';
-        menu.style.removeProperty('--post-menu-origin');
-        menu.style.removeProperty('--post-menu-offset');
-    };
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-        finish();
-        return;
-    }
-    const timer = postMenuCloseTimers.get(menu);
-    if (timer) clearTimeout(timer);
-    postMenuCloseTimers.set(menu, setTimeout(finish, POST_MENU_CLOSE_MS));
-}
-
-export function handleReplyClick(postId, username, isPrivate = false) {
+export function handleReplyClick(post, isPrivate) {
     if (!getCurrentUser()) return void showLoginGuidance();
-    openPostModal({ id: postId, name: username, isPrivate });
+    openPostModal(post, null, { isPrivate });
 }
 
 export const handleLike = lazyAction(loadPostActions, 'handleLike');

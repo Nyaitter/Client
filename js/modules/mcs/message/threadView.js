@@ -1,3 +1,5 @@
+import { prepareMenuSurfaceOpen, closeMenuSurface, isMenuSurfaceOpen, positionMenuSurface, clearMenuSurfacePosition } from '../../../utils/menuSurface.js';
+import { trackAnchoredElement } from '../../../utils/anchorPosition.js';
 import { showLoadingStatus } from '../../../utils/loadingIndicator.js';
 import { randomUUID } from '../../../utils/requestId.js';
 // Conversation pane: virtualized keyed message timeline, composer, search,
@@ -44,7 +46,7 @@ import {
 import { setCallBarSlot } from '../call/barHost.js';
 import { createDraftStore } from './drafts.js';
 import { getMessageOutbox } from './outbox.js';
-import { normalizeReactions, toggleReactionLocally, hasReaction } from './reactions.js';
+import { normalizeEmoji, isCustomReaction, rankReactionSuggestions, normalizeReactions, toggleReactionLocally, hasReaction } from './reactions.js';
 import {
     loadPrivacy,
     shouldAutoLoadImages,
@@ -174,10 +176,15 @@ export function mountThread(host, {
     let callState = null;
     let callDenied = false;
     let sheetOpen = false;
+    let sheetCloseTimer = null;
     let privacyPanel = null;
     let menuKey = null;
     let menuButton = null;
     let menuScrollTop = null;
+    let menuIntent = 0;
+    let menuPosition = null;
+    let reactionPicker = null;
+    let disposePicker = null;
     let rafPending = false;
     let rafOptions = { scrollBottom: false };
     // いま描画している仮想ウィンドウの範囲。スクロールで範囲が変わらない
@@ -224,7 +231,7 @@ export function mountThread(host, {
                 <div class="mcs-msg-read-marker" data-role="read-marker" aria-hidden="true"></div>
                 <div class="mcs-msg-list mcs-msg-typing-preview" data-role="typing-preview" data-debug-private hidden></div>
             </div>
-            <button type="button" class="mcs-msg-newpill" data-msg-action="new-pill" data-role="newpill" hidden>${ICONS.arrowUp}<span>${escapeHTML(t('mcsmsg.new_messages'))}</span></button>
+            <div class="mcs-msg-newpill-anchor"><button type="button" class="mcs-msg-newpill" data-msg-action="new-pill" data-role="newpill" hidden>${ICONS.arrowUp}<span>${escapeHTML(t('mcsmsg.new_messages'))}</span></button></div>
             <div class="mcs-msg-request" data-role="request-banner" hidden>
                 <span class="mcs-msg-request-text" data-role="request-text"></span>
                 <div class="mcs-msg-request-actions">
@@ -248,11 +255,11 @@ export function mountThread(host, {
                             <div class="markdown-editor-caret"></div>
                         </div>
                     </div>
-                    <button type="submit" class="mcs-icon-button mcs-icon-button-bordered mcs-msg-send" data-role="send" aria-label="${escapeAttr(t('dmscreen.send_title'))}" title="${escapeAttr(t('dmscreen.send_title'))}">${ICONS.send}</button>
+                    <button type="submit" class="mcs-icon-button mcs-msg-send" data-role="send" aria-label="${escapeAttr(t('dmscreen.send_title'))}" title="${escapeAttr(t('dmscreen.send_title'))}">${ICONS.send}</button>
                 </div>
                 <input type="file" class="mcs-sr-only" data-role="file-input" multiple aria-hidden="true" tabindex="-1">
             </form>
-            <div class="mcs-msg-menu" data-role="menu" role="menu" hidden></div>
+            <div class="mcs-msg-menu nui-menu-surface" data-role="menu" role="menu" aria-hidden="true" inert hidden></div>
             <div class="mcs-msg-sheet" data-role="sheet" role="dialog" aria-modal="true" aria-label="${escapeAttr(t('mcsmsg.privacy.title'))}" hidden>
                 <div class="mcs-msg-sheet-card">
                     <header class="mcs-msg-sheet-header">
@@ -349,8 +356,8 @@ export function mountThread(host, {
     const headerActions = () => `<div class="mcs-msg-topbar-actions">
                 <button type="button" class="mcs-icon-button" data-msg-action="toggle-search" aria-label="${escapeAttr(t('mcsmsg.search_in_conversation'))}" title="${escapeAttr(t('mcsmsg.search_in_conversation'))}">${ICONS.search}</button>
                 ${embeddedInCall ? '' : `<button type="button" class="mcs-icon-button mcs-msg-header-call" data-msg-action="call-mic" hidden>${ICONS.phone}</button>`}
-                <button type="button" class="mcs-icon-button" data-msg-action="privacy" aria-label="${escapeAttr(t('mcsmsg.privacy.title'))}" title="${escapeAttr(t('mcsmsg.privacy.title'))}">${ICONS.settings || ICONS.shield}</button>
-                <button type="button" class="mcs-icon-button" data-action="open-dm-manage" data-dm-id="${escapeAttr(threadDmId)}" aria-label="${escapeAttr(t('dm.manage'))}" title="${escapeAttr(t('dm.manage'))}">${ICONS.more}</button>
+                <button type="button" class="mcs-icon-button" data-msg-action="privacy" aria-label="${escapeAttr(t('mcsmsg.privacy.title'))}" title="${escapeAttr(t('mcsmsg.privacy.title'))}">${ICONS.shield || ICONS.settings}</button>
+                <button type="button" class="mcs-icon-button" data-action="open-dm-manage" data-dm-id="${escapeAttr(threadDmId)}" aria-label="${escapeAttr(t('dm.manage'))}" title="${escapeAttr(t('dm.manage'))}">${ICONS.group || ICONS.more}</button>
             </div>`;
 
     function renderHeader() {
@@ -1223,12 +1230,11 @@ export function mountThread(host, {
             if (html) existing.outerHTML = html;
             else existing.remove();
         } else if (html) {
-            const wrap = row.querySelector('.mcs-msg-bubble-wrap');
-            if (!wrap) return;
+            const line = row.querySelector('.mcs-msg-own-line, .mcs-msg-received-line');
+            if (!line) return;
             const foot = row.querySelector('.mcs-msg-foot');
             if (foot) foot.insertAdjacentHTML('beforebegin', html);
-            else if (row.classList.contains('is-own')) wrap.closest('.mcs-msg-own-line')?.insertAdjacentHTML('afterend', html);
-            else wrap.insertAdjacentHTML('beforeend', html);
+            else line.insertAdjacentHTML('afterend', html);
         }
         refreshMessageIndex();
         const index = indexByKey.get(key);
@@ -1242,6 +1248,7 @@ export function mountThread(host, {
     }
 
     async function toggleReaction(key, emoji) {
+        emoji = normalizeEmoji(emoji);
         if (!surfaceVisible || !isCurrent() || !key || !emoji) return;
         const targetKey = String(key);
         const message = state.items.find((item) => messageKey(item) === targetKey);
@@ -1254,6 +1261,7 @@ export function mountThread(host, {
         if (reactionPending.has(pendingKey)) return;
         const before = normalizeReactions(message.reactions);
         const removing = hasReaction(before, emoji, meId);
+        if (!removing && !isCustomReaction(emoji)) return;
         const optimistic = toggleReactionLocally(before, emoji, meId);
         reactionPending.add(pendingKey);
         state = applyReactionUpdate(state, targetKey, optimistic).state;
@@ -1289,10 +1297,17 @@ export function mountThread(host, {
     function openMenu(button, key) {
         const message = state.items.find((item) => messageKey(item) === key);
         if (!message) return;
-        if (menuKey === key && !menuEl.hidden) {
+        if (menuKey === key && isMenuSurfaceOpen(menuEl)) {
             closeMenu();
             return;
         }
+        ++menuIntent;
+        if (reactionPicker) disposePicker?.(reactionPicker);
+        reactionPicker = null;
+        disposePicker = null;
+        menuEl.classList.remove('has-emoji-picker');
+        menuEl.setAttribute('role', 'menu');
+        menuEl.removeAttribute('aria-label');
         menuKey = key;
         menuButton = button;
         const own = Number(message.userid) === meId && message.type !== 'system';
@@ -1303,58 +1318,128 @@ export function mountThread(host, {
             const active = normalizeReactions(message.reactions)
                 .filter((entry) => entry.users.includes(meId))
                 .map((entry) => entry.emoji);
-            items.push(`<div class="mcs-msg-menu-emoji" role="group" aria-label="${escapeAttr(t('mcsmsg.reaction_picker'))}">${reactionPickerInner(active)}</div>`);
+            items.push(`<div class="mcs-msg-menu-emoji" role="group" aria-label="${escapeAttr(t('mcsmsg.reaction_picker'))}">${reactionPickerInner(active, rankReactionSuggestions(message, state.items))}</div>`);
         }
         if (!deleted && isUser && !message._optimistic) {
-            items.push(`<button type="button" class="mcs-msg-menu-item" role="menuitem" data-msg-action="reply">${ICONS.reply}<span>${escapeHTML(t('dm.reply_button'))}</span></button>`);
+            items.push(`<button type="button" class="mcs-msg-menu-item" role="menuitem" data-msg-action="reply"><span class="menu-item-icon" aria-hidden="true">${ICONS.reply}</span><span class="menu-item-label">${escapeHTML(t('dm.reply_button'))}</span></button>`);
         }
         if (message.type !== 'system') {
-            items.push(`<button type="button" class="mcs-msg-menu-item" role="menuitem" data-msg-action="copy">${ICONS.copy}<span>${escapeHTML(t('common.copy'))}</span></button>`);
+            items.push(`<button type="button" class="mcs-msg-menu-item" role="menuitem" data-msg-action="copy"><span class="menu-item-icon" aria-hidden="true">${ICONS.copy}</span><span class="menu-item-label">${escapeHTML(t('common.copy'))}</span></button>`);
         }
         if (own && !message._optimistic && !deleted && isUser && (!message.e2e || message._plaintext != null)) {
-            items.push(`<button type="button" class="mcs-msg-menu-item" role="menuitem" data-msg-action="edit">${ICONS.edit}<span>${escapeHTML(t('post.edit'))}</span></button>`);
+            items.push(`<button type="button" class="mcs-msg-menu-item" role="menuitem" data-msg-action="edit"><span class="menu-item-icon" aria-hidden="true">${ICONS.edit}</span><span class="menu-item-label">${escapeHTML(t('post.edit'))}</span></button>`);
         }
         if (own && !deleted && (!message._optimistic || message._status === 'failed')) {
-            items.push(`<button type="button" class="mcs-msg-menu-item is-danger" role="menuitem" data-msg-action="delete">${ICONS.trash}<span>${escapeHTML(t('post.delete'))}</span></button>`);
+            items.push(`<button type="button" class="mcs-msg-menu-item is-danger" role="menuitem" data-msg-action="delete"><span class="menu-item-icon" aria-hidden="true">${ICONS.trash}</span><span class="menu-item-label">${escapeHTML(t('post.delete'))}</span></button>`);
         }
         if (!own && isUser) {
-            items.push(`<button type="button" class="mcs-msg-menu-item report-dm-message-btn" role="menuitem" data-dm-id="${escapeAttr(threadDmId)}" data-message-id="${escapeAttr(key)}">${ICONS.report}<span>${escapeHTML(t('dm.report_button'))}</span></button>`);
+            items.push(`<button type="button" class="mcs-msg-menu-item report-dm-message-btn" role="menuitem" data-dm-id="${escapeAttr(threadDmId)}" data-message-id="${escapeAttr(key)}"><span class="menu-item-icon" aria-hidden="true">${ICONS.report}</span><span class="menu-item-label">${escapeHTML(t('dm.report_button'))}</span></button>`);
         }
         menuEl.dataset.messageKey = key;
         menuEl.innerHTML = items.join('');
-        menuEl.hidden = false;
+        prepareMenuSurfaceOpen(menuEl, button);
+        menuEl.classList.add('is-visible');
         menuScrollTop = scroller.scrollTop;
-        const rect = button.getBoundingClientRect();
-        const menuRect = menuEl.getBoundingClientRect();
-        const bounds = embeddedInCall ? root.getBoundingClientRect() : { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
-        const clamp = (x, min, max) => Math.min(Math.max(x, min), Math.max(min, max));
-        const left = clamp(rect.right - menuRect.width, bounds.left + 8, bounds.right - menuRect.width - 8);
-        let top = rect.bottom + 4;
-        if (top + menuRect.height > bounds.bottom - 8) top = rect.top - menuRect.height - 4;
-        top = clamp(top, bounds.top + 8, bounds.bottom - menuRect.height - 8);
-        menuEl.style.left = `${left - bounds.left}px`;
-        menuEl.style.top = `${top - bounds.top}px`;
-        menuEl.classList.add('is-open');
+        trackMenuPosition();
         menuEl.querySelector('.mcs-msg-menu-item')?.focus({ preventScroll: true });
     }
 
-    function closeMenu({ restoreFocus = false } = {}) {
-        if (menuEl.hidden) return;
-        const hadFocus = menuEl.contains(document.activeElement);
-        const button = menuButton;
-        menuEl.hidden = true;
-        menuEl.classList.remove('is-open');
-        menuEl.innerHTML = '';
+    function trackMenuPosition() {
+        menuPosition?.abort();
+        menuPosition = new AbortController();
+        const { signal } = menuPosition;
+        const anchor = menuButton;
+        const reposition = () => {
+            if (!isMenuSurfaceOpen(menuEl) || !surfaceVisible || !isCurrent() || !anchor?.isConnected || !anchor.getClientRects().length) {
+                closeMenu({ immediate: true });
+                return;
+            }
+            if (reactionPicker) {
+                const viewport = window.visualViewport?.height || window.innerHeight;
+                const available = embeddedInCall ? Math.min(viewport, root.getBoundingClientRect().height) : viewport;
+                reactionPicker.style.setProperty('--anchored-available-height', `${Math.max(0, available - 18)}px`);
+            }
+            positionMenuSurface(menuEl, anchor, { boundary: embeddedInCall ? root : null });
+        };
+        trackAnchoredElement(reposition, signal, { defer: true, ignoreScrollWithin: menuEl, anchor });
+        document.addEventListener('pointerdown', event => {
+            if (menuEl.contains(event.target) || event.target.closest?.('[data-msg-action="menu"]')
+                || event.target.closest?.('#app-dialog-modal')) return;
+            closeMenu();
+        }, { capture: true, signal });
+        // Disabling the lazy-picker trigger can temporarily move focus to body.
+        // Escape must still dismiss this menu, including during that wait.
+        document.addEventListener('keydown', event => {
+            if (event.key !== 'Escape' || !isMenuSurfaceOpen(menuEl)
+                || event.target.closest?.('#app-dialog-modal')) return;
+            event.preventDefault();
+            event.stopPropagation();
+            closeMenu({ restoreFocus: true });
+        }, { capture: true, signal });
+    }
+
+    async function openReactionPicker(button, key) {
+        if (!isMenuSurfaceOpen(menuEl) || menuKey !== key || reactionPicker || button.disabled) return;
+        const intent = ++menuIntent;
+        const current = () => intent === menuIntent && menuKey === key && isMenuSurfaceOpen(menuEl)
+            && surfaceVisible && !destroyed && isCurrent() && menuButton?.isConnected;
+        button.disabled = true;
+        try {
+            const module = await import('../../emojiPicker.js');
+            if (!current()) return;
+            const picker = await module.emoji_picker_create({
+                onEmojiSelect: value => { if (current() && isCustomReaction(value)) void toggleReaction(key, value); },
+                onClickOutside: () => { if (current()) closeMenu(); },
+            });
+            if (!current()) {
+                module.disposeEmojiPicker(picker);
+                return;
+            }
+            reactionPicker = picker;
+            disposePicker = module.disposeEmojiPicker;
+            picker.classList.add('mcs-msg-reaction-picker-inline');
+            picker.style.position = 'static';
+            picker.style.removeProperty('z-index');
+            menuEl.classList.add('has-emoji-picker');
+            menuEl.setAttribute('role', 'dialog');
+            menuEl.setAttribute('aria-label', t('dm.emoji_select_title'));
+            menuEl.replaceChildren(picker);
+            trackMenuPosition();
+            picker.querySelector('[data-picker-tab]')?.focus({ preventScroll: true });
+        } catch (_) {
+            if (current()) handlers.onToast?.(t('emoji.list_load_failed'));
+        } finally {
+            if (button.isConnected) button.disabled = false;
+        }
+    }
+
+    function closeMenu({ restoreFocus = false, immediate = false } = {}) {
+        ++menuIntent;
+        menuPosition?.abort();
+        menuPosition = null;
+        if (reactionPicker) disposePicker?.(reactionPicker, { remove: false });
+        reactionPicker = null;
+        disposePicker = null;
         menuKey = null;
         menuButton = null;
         menuScrollTop = null;
-        if ((restoreFocus || hadFocus) && button?.isConnected) button.focus({ preventScroll: true });
+        delete menuEl.dataset.messageKey;
+        closeMenuSurface(menuEl, { restoreFocus, hide: true, immediate, onFinish: () => {
+            menuEl.innerHTML = '';
+            menuEl.classList.remove('has-emoji-picker');
+            clearMenuSurfacePosition(menuEl);
+        } });
     }
 
     // ---- privacy sheet ----------------------------------------------------
     function openPrivacySheet() {
+        closeMenu({ immediate: true });
+        clearTimeout(sheetCloseTimer);
         sheetOpen = true;
         sheetEl.hidden = false;
+        sheetEl.inert = false;
+        sheetEl.classList.add('is-open');
+        sheetEl.classList.remove('is-closing');
         if (!privacyPanel) {
             privacyPanel = mountPrivacyPanel(privacyBody, {
                 storage: store,
@@ -1380,9 +1465,18 @@ export function mountThread(host, {
     }
 
     function closePrivacySheet({ restoreFocus = false } = {}) {
+        if (!sheetOpen && sheetEl.hidden) return;
         sheetOpen = false;
-        sheetEl.hidden = true;
-        if (restoreFocus) headerEl?.querySelector('[data-msg-action="privacy"]')?.focus({ preventScroll: true });
+        if (restoreFocus || sheetEl.contains(document.activeElement)) headerEl?.querySelector('[data-msg-action="privacy"]')?.focus({ preventScroll: true });
+        sheetEl.inert = true;
+        sheetEl.classList.add('is-closing');
+        clearTimeout(sheetCloseTimer);
+        const finish = () => {
+            sheetEl.hidden = true;
+            sheetEl.classList.remove('is-open', 'is-closing');
+        };
+        if (destroyed || window.matchMedia('(prefers-reduced-motion: reduce)').matches) finish();
+        else sheetCloseTimer = setTimeout(finish, 220);
     }
 
     // ---- composer ---------------------------------------------------------
@@ -1871,12 +1965,13 @@ export function mountThread(host, {
             event.stopPropagation();
             return;
         }
-        if (!menuEl.hidden && !event.target.closest?.('[data-role="menu"]') && !event.target.closest?.('[data-msg-action="menu"]')) {
+        if (reactionPicker?.contains(event.target)) return;
+        if (isMenuSurfaceOpen(menuEl) && !event.target.closest?.('[data-role="menu"]') && !event.target.closest?.('[data-msg-action="menu"]')) {
             closeMenu();
         }
         const actionTarget = event.target.closest?.('[data-msg-action]');
         if (!actionTarget) {
-            if (menuEl.contains(event.target)) closeMenu();
+            if (isMenuSurfaceOpen(menuEl) && menuEl.contains(event.target)) closeMenu();
             if (event.target === sheetEl) closePrivacySheet();
             return;
         }
@@ -1890,6 +1985,11 @@ export function mountThread(host, {
         }
         if (action === 'jump') {
             void jumpToMessage(actionTarget.dataset.targetId);
+            return;
+        }
+        if (action === 'reaction-picker') {
+            event.stopPropagation();
+            void openReactionPicker(actionTarget, rowKey);
             return;
         }
         if (action === 'reaction-toggle') {
@@ -2096,7 +2196,8 @@ export function mountThread(host, {
         const run = () => {
             scrollRaf = false;
             if (destroyed) return;
-            if (!menuEl.hidden && menuScrollTop != null && Math.abs(scroller.scrollTop - menuScrollTop) > 2) {
+            if (isMenuSurfaceOpen(menuEl) && menuScrollTop != null && Math.abs(scroller.scrollTop - menuScrollTop) > 2
+                && !reactionPicker) {
                 closeMenu();
             }
             syncStickFromScroll();
@@ -2314,14 +2415,14 @@ export function mountThread(host, {
                 return;
             }
         }
-        if (!menuEl.hidden && menuEl.contains(event.target)) {
+        if (isMenuSurfaceOpen(menuEl) && menuEl.contains(event.target)) {
             if (event.key === 'Escape') {
                 event.preventDefault();
                 closeMenu({ restoreFocus: true });
                 return;
             }
-            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-                const focusables = [...menuEl.querySelectorAll('.mcs-msg-menu-item')];
+            if (!reactionPicker && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+                const focusables = [...menuEl.querySelectorAll('button:not(:disabled)')];
                 if (focusables.length) {
                     event.preventDefault();
                     const current = focusables.indexOf(document.activeElement);
@@ -2334,7 +2435,7 @@ export function mountThread(host, {
         }
         if (event.key === 'Escape') {
             if (sheetOpen) closePrivacySheet({ restoreFocus: true });
-            else if (!menuEl.hidden) closeMenu({ restoreFocus: true });
+            else if (isMenuSurfaceOpen(menuEl)) closeMenu({ restoreFocus: true });
             else if (searchState.open) closeSearch({ restoreFocus: true });
         }
     };
@@ -2565,7 +2666,7 @@ export function mountThread(host, {
                 readTimer = null;
                 clearTyping();
                 saveDraft();
-                closeMenu();
+                closeMenu({ immediate: true });
                 closePrivacySheet();
                 if (root.contains(document.activeElement) || headerEl?.contains(document.activeElement)) document.activeElement?.blur?.();
                 return;
@@ -2613,6 +2714,8 @@ export function mountThread(host, {
             typingCleanupAllowed = allowNetworkCleanup;
             clearTyping();
             destroyed = true;
+            clearTimeout(sheetCloseTimer);
+            closeMenu({ immediate: true });
             listEl.dispatchEvent(new Event('video-source-change'));
             typingInputBinding?.abort();
             lifetime.abort();

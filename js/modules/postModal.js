@@ -1,3 +1,4 @@
+import './postMenuController.js';
 import { isRepostPending } from './postRepostPending.js';
 import { DOM } from '../dom.js';
 import { t } from './i18n.js';
@@ -29,7 +30,7 @@ import {
     updatePostToolsOverflow,
 } from './composer.js';
 import { preparePostEditor, prepareDockComposerSurface } from './dockComposerSurface.js';
-import { createPostFormHTML } from './posts.js';
+import { createPostFormHTML, renderPost, renderUnknownPostReference, filterBlockedPosts, disconnectPostAnimation } from './posts.js';
 
 let postModalReturnFocus = null;
 let postViewportController = null;
@@ -309,11 +310,165 @@ function renderQuotingPostPreview(container, quotingPost) {
     previewContainer.replaceChildren(nestedPost);
 }
 
+// 返信元のポストと自分の入力欄を同じスクロール領域に置く。
+// 投稿者切替・本文・添付・各ツールは通常のコンポーザーの実要素をそのまま使う。
+function prepareReplyContext(container) {
+    const form = container.querySelector('.post-form');
+    const body = form.querySelector('.post-compose-body');
+    const account = form.querySelector('.post-account-selector');
+    const entry = document.createElement('div');
+    entry.className = 'post-reply-entry';
+    const input = document.createElement('div');
+    input.className = 'post-reply-input';
+    input.append(...body.childNodes);
+    entry.append(account, input);
+
+    const reference = document.createElement('section');
+    reference.className = 'post-reply-reference';
+    reference.setAttribute('aria-label', t('post.replying_to_label'));
+    reference.setAttribute('aria-busy', 'true');
+    const loading = document.createElement('div');
+    loading.className = 'spinner';
+    loading.setAttribute('role', 'status');
+    loading.setAttribute('aria-label', t('common.loading'));
+    reference.append(loading);
+    body.append(reference, entry);
+    form.classList.add('is-reply-composer');
+    return reference;
+}
+
+function applyReplyTargetSettings(container, replyTo) {
+    const groupId = replyTo.groupId || replyTo.group_id || null;
+    const group = groupId ? {
+        id: groupId,
+        name: replyTo.group?.name || replyTo.group_name || t('nav.groups'),
+        canAnnounce: false,
+    } : null;
+    setPostingGroup(container, group, { locked: true });
+    if (groupId) void applyPostGroupSelection(container, groupId).catch(() => {});
+    container.querySelector('.post-reply-control-button')?.classList.add('hidden');
+
+    if (!group && (replyTo.isPrivate || replyTo.private || replyTo.lock)) {
+        const lockButton = container.querySelector('.post-lock-button');
+        lockButton?.classList.add('active');
+        updatePostLockButton(lockButton);
+    }
+}
+
+function replyTargetAuthor(post) {
+    return post?.author || post?.user || getCachedUser(post?.userid ?? post?.userId);
+}
+
+function completeReplyTarget(post) {
+    return post && (typeof post.content === 'string' || Array.isArray(post.attachments))
+        && replyTargetAuthor(post);
+}
+
+function updateReplyLabel(container, replyTo) {
+    const replyInfo = container.querySelector('#reply-info');
+    const name = replyTargetAuthor(replyTo)?.name || replyTo?.name || replyTo?.username;
+    replyInfo.classList.remove('hidden');
+    if (!name) {
+        replyInfo.textContent = t('post.reply_unknown');
+        replyInfo.removeAttribute('title');
+        return;
+    }
+    const label = document.createElement('strong');
+    label.textContent = '@' + name;
+    replyInfo.replaceChildren(t('post.replying_to_label'), label);
+    replyInfo.title = replyInfo.textContent;
+}
+
+// A normal reply action already owns the authorized source post. Only an
+// incomplete reference requires a single GET, and a late result may never
+// repaint a different composer/viewer or change that composer's target.
+async function populateReplyContext(container, reference, replyTo) {
+    const viewerId = getCurrentUser()?.id;
+    const client = globalThis.NyaitterClientInstance;
+    const isCurrent = () => container.isConnected && !container.inert
+        && !DOM.postModal.classList.contains('hidden')
+        && getCurrentUser()?.id === viewerId && globalThis.NyaitterClientInstance === client;
+    const submit = container.querySelector('#post-submit-button');
+    let source = replyTo;
+    const needsFetch = !source.unknown && !completeReplyTarget(source);
+    if (needsFetch) submit.disabled = true;
+    let rendered = null;
+    let targetResolved = !needsFetch && !source.unknown
+        && Boolean(filterBlockedPosts([source], { includeHidden: false }).length);
+    try {
+        if (needsFetch) {
+            const data = await client.posts.get(String(source.id));
+            if (!isCurrent()) return;
+            // Never select content for a different post, even in a malformed response.
+            source = String(data?.post?.id) === String(replyTo.id) ? data.post : null;
+            if (source && !source.unknown && completeReplyTarget(source)
+                && filterBlockedPosts([source], { includeHidden: false }).length) {
+                source = { ...source, isPrivate: replyTo.isPrivate };
+                setReplyingTo(source);
+                applyReplyTargetSettings(container, source);
+                targetResolved = true;
+                submit.disabled = false;
+            }
+        }
+        if (targetResolved) {
+            const author = replyTargetAuthor(source);
+            rendered = await renderPost(source, author, {
+                readOnly: true, isNested: true, isDirectReply: true,
+                // The source timeline has already resolved its mentions. Do
+                // not trigger the lookup again just to show a reply preview.
+                mentionsCached: !needsFetch,
+            });
+        }
+    } catch (_) {
+        // A missing or inaccessible target must not make the composer fail.
+        // A rendering failure alone does not revoke an already resolved
+        // reply target or prevent the existing submission path.
+    }
+    if (!isCurrent()) {
+        rendered?.querySelectorAll('.post-content').forEach(disconnectPostAnimation);
+        return;
+    }
+    if (!rendered) {
+        if (!targetResolved) {
+            submit.disabled = true;
+            source = null;
+        }
+        rendered = renderUnknownPostReference(replyTo);
+        // An unknown reference has no interactive post target.
+        delete rendered.dataset.postId;
+    }
+    reference.replaceChildren(rendered);
+    reference.removeAttribute('aria-busy');
+    updateReplyLabel(container, source);
+}
+
+// Keyboard resize or late media layout should not leave the focused input
+// underneath the fixed tools. Move only this composer body, without
+// refocusing the editor or changing scroll during the user's reading gesture.
+function observeReplyInputVisibility(container, signal) {
+    const reference = container.querySelector('.post-reply-reference');
+    const body = reference?.parentElement;
+    if (!body || !window.ResizeObserver) return;
+    const observer = new ResizeObserver(() => {
+        const editor = container.querySelector('#post-content');
+        if (document.activeElement !== editor) return;
+        const input = editor.getBoundingClientRect();
+        const viewport = body.getBoundingClientRect();
+        const required = Math.min(48, input.height, viewport.height);
+        const hidden = input.top + required - viewport.bottom;
+        if (hidden > 0) body.scrollTop += Math.ceil(hidden);
+    });
+    observer.observe(body);
+    observer.observe(reference);
+    signal.addEventListener('abort', () => observer.disconnect(), { once: true });
+}
+
 function showPostModal(postModal, container) {
     postModal.classList.remove('hidden');
     postViewportController?.abort();
     postViewportController = new AbortController();
     observeComposerViewport(postModal, postViewportController.signal);
+    observeReplyInputVisibility(container, postViewportController.signal);
     window.matchMedia('(max-width: 544px)').addEventListener('change',
         () => updatePostToolsOverflow(container), { signal: postViewportController.signal });
     const wrapper = container.querySelector('.markdown-textarea-editor');
@@ -330,13 +485,14 @@ function showPostModal(postModal, container) {
     updatePostToolsOverflow(container);
 }
 
-export function openPostModal(replyTo = null, quotingPost = null, { initialContent = '' } = {}) {
+export function openPostModal(replyTo = null, quotingPost = null, { initialContent = '', isPrivate = false } = {}) {
     const postModal = DOM.postModal;
     let modalFormContainer = postModal?.querySelector('.post-form-container-modal');
     if (!postModal || !modalFormContainer) return;
     if (initialContent && (dockComposerOpen || !postModal.classList.contains('hidden'))) return;
     // 下部メニューのエディタが開いていれば閉じてから、モーダルを開く。
     if (dockComposerOpen) dockComposerRequestClose?.();
+    if (replyTo && isPrivate) replyTo = { ...replyTo, isPrivate: true };
     setReplyingTo(replyTo);
     setQuotingPost(quotingPost);
     postModalReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -344,6 +500,7 @@ export function openPostModal(replyTo = null, quotingPost = null, { initialConte
     if (!postModal.classList.contains('hidden')) scheduleComposerDraftSave(modalFormContainer,{immediate:true});
     closePostOptions(modalFormContainer);
     closeComposerDrafts(modalFormContainer);
+    modalFormContainer.querySelectorAll('.post-reply-reference .post-content').forEach(disconnectPostAnimation);
     const nextContainer = document.createElement('div');
     nextContainer.className = modalFormContainer.className;
     modalFormContainer.replaceWith(nextContainer);
@@ -362,40 +519,19 @@ export function openPostModal(replyTo = null, quotingPost = null, { initialConte
     const editor = preparePostEditor(modalFormContainer);
     const ensureMarkdownEditor = attachPostFormListeners(modalFormContainer);
 
+    let replyReference = null;
     if (replyTo) {
-        const replyGroupId = replyTo?.groupId || replyTo?.group_id || null;
-        if (replyGroupId) {
-            setPostingGroup(modalFormContainer, {
-                id: replyGroupId,
-                name: replyTo?.group_name || t('nav.groups'),
-                canAnnounce: false,
-            }, { locked: true });
-            void applyPostGroupSelection(modalFormContainer, replyGroupId).catch(() => {});
-        } else {
-            setPostingGroup(modalFormContainer, null, { locked: true });
-        }
-        modalFormContainer.querySelector('.post-reply-control-button')?.classList.add('hidden');
-    }
-
-    if (replyTo?.isPrivate || replyTo?.lock) {
-        const lockButton = modalFormContainer.querySelector('.post-lock-button');
-        lockButton?.classList.add('active');
-        updatePostLockButton(lockButton);
-    }
-
-    const replyInfo = modalFormContainer.querySelector('#reply-info');
-    if (replyTo && replyInfo) {
-        replyInfo.innerHTML = `${t('post.replying_to_label')}<strong>@${escapeHTML(replyTo.username || replyTo.name || '')}</strong>`;
-        replyInfo.classList.remove('hidden');
-    } else if (quotingPost && replyInfo) {
-        replyInfo.classList.add('hidden');
+        replyReference = prepareReplyContext(modalFormContainer);
+        applyReplyTargetSettings(modalFormContainer, replyTo);
+        updateReplyLabel(modalFormContainer,
+            replyTo.unknown || !filterBlockedPosts([replyTo], { includeHidden: false }).length ? null : replyTo);
+    } else if (quotingPost) {
         renderQuotingPostPreview(modalFormContainer, quotingPost);
-    } else if (replyInfo) {
-        replyInfo.classList.add('hidden');
     }
 
     modalFormContainer.querySelector('.modal-close-btn')?.addEventListener('click', closePostModal);
     showPostModal(postModal, modalFormContainer);
+    if (replyReference) void populateReplyContext(modalFormContainer, replyReference, replyTo);
     editor?.focus({ preventScroll: true });
     if (initialContent && editor instanceof HTMLTextAreaElement) {
         editor.setSelectionRange(editor.value.length, editor.value.length);
@@ -421,6 +557,7 @@ export function closePostModal() {
     const container = postModal.querySelector('.post-form-container-modal');
     if (container) {
         container.inert = true;
+        container.querySelectorAll('.post-reply-reference .post-content').forEach(disconnectPostAnimation);
         closePostOptions(container);
         closeComposerDrafts(container);
     }
@@ -466,7 +603,7 @@ export function openRepostModal(post, triggerButton) {
 
     const menu = document.createElement('div');
     menu.id = modalId;
-    menu.className = 'post-menu is-visible';
+    menu.className = 'post-menu nui-menu-surface is-visible';
     menu.setAttribute('role', 'menu');
 
     const simpleRepostBtn = document.createElement('button');

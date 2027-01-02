@@ -206,6 +206,111 @@
     display: contents;
 }
 
+/* The reply context shares the post/avatar layout with the timeline.
+   Both avatars and the connecting line scroll with the composer body. */
+#post-modal .is-reply-composer .post-compose-body {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.post-reply-reference {
+    position: relative;
+    flex: none;
+    padding-bottom: 0.75rem;
+    min-width: 0;
+    --reply-context-avatar-size: 38.4px;
+}
+
+.post-reply-reference:has(> .post > .user-icon-link)::after {
+    content: '';
+    position: absolute;
+    inset-inline-start: calc(var(--reply-context-avatar-size) / 2 - 0.8px);
+    inset-block-start: calc(var(--reply-context-avatar-size) / 2);
+    inset-block-end: calc(-1 * var(--reply-context-avatar-size) / 2);
+    width: 1.6px;
+    background: var(--nui-border-strong, var(--border-color));
+    pointer-events: none;
+}
+
+[data-nyaitter-ui='nui'] .post-reply-reference > .post.nui-card {
+    padding: 0;
+    border: none;
+}
+
+.post-reply-reference > .post > .user-icon-link,
+.post-reply-entry > .post-account-selector {
+    position: relative;
+    z-index: 1;
+}
+
+.post-reply-reference > .post > .user-icon-link,
+.post-reply-entry > .post-account-selector {
+    border-radius: 50%;
+    background: var(--main-bg-color);
+}
+
+.post-reply-reference > .post > .user-icon-link > .user-icon {
+    display: block;
+}
+
+@media (min-width: 545px) {
+    /* The desktop close action stays in the upper-right corner. */
+    .post-reply-reference > .post > .post-main > .post-header {
+        padding-inline-end: var(--nui-target);
+    }
+}
+
+/* Keep a full author row and its identifier readable even when the source
+   has many badges. Long source bodies scroll without displacing the input
+   or the submit toolbar when the keyboard takes up most of the screen. */
+.post-reply-reference > .post > .post-main > .post-header > .post-author-block {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.15rem;
+}
+
+.post-reply-reference > .post > .post-main > .post-header > .post-author-block > .post-author-extra {
+    flex: 0 0 auto;
+    max-width: 100%;
+}
+
+.post-reply-reference > .post > .post-main > .post-body {
+    max-height: clamp(48px, calc((var(--composer-viewport-height, 100dvh) - 180px) * 0.44), 260px);
+    overflow: auto;
+    overscroll-behavior: contain;
+    overflow-wrap: anywhere;
+}
+
+.post-reply-entry {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: flex-start;
+    gap: 0.5rem;
+    min-width: 0;
+}
+
+.post-reply-input {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.post-reply-input > #reply-info {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#post-modal .is-reply-composer .post-reply-input > .markdown-textarea-editor {
+    flex: 0 0 auto;
+}
+
 .post-form .form-content {
     flex-grow: 1;
     min-width: 0;
@@ -1502,6 +1607,9 @@ html:root .post-actions {
     right: 0;
     top: 20px;
     z-index: 101;
+}
+
+.nui-menu-surface {
     min-width: min(12rem, calc(100vw - 16px));
     max-width: min(18rem, calc(100vw - 16px));
     width: max-content;
@@ -1523,7 +1631,7 @@ html:root .post-actions {
     z-index: 600;
 }
 
-.post-menu.is-visible {
+.nui-menu-surface.is-visible {
     display: block;
 }
 

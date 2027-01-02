@@ -1,11 +1,10 @@
-/* MCS Message — DM / group DM.
-   Flat conversation stream: spacing and 1px hairlines instead of boxes.
-   Colors and type come from the app theme tokens (--mcs-* / --nui-font). */
+/* MCS Message — conversation list, timeline and composer. */
 
 .mcs-msg-app,
 .mcs-msg-thread,
 .mcs-msg-modal,
 .mcs-msg-menu,
+.mcs-msg-actionmenu,
 .mcs-msg-sheet,
 .mcs-msg-privacy-panel,
 .mcs-msg-topbar,
@@ -27,6 +26,7 @@ body.dark .mcs-msg-app,
 body.dark .mcs-msg-thread,
 body.dark .mcs-msg-modal,
 body.dark .mcs-msg-menu,
+body.dark .mcs-msg-actionmenu,
 body.dark .mcs-msg-sheet,
 body.dark .mcs-msg-privacy-panel,
 body.dark .mcs-msg-topbar,
@@ -112,7 +112,7 @@ html:root .mcs-msg-thread .mcs-msg-input:focus-visible {
 
 .mcs-msg-app {
     display: grid;
-    grid-template-columns: minmax(0, 320px) minmax(0, 1fr);
+    grid-template-columns: minmax(0, clamp(236px, 35%, 320px)) minmax(0, 1fr);
     flex: 1 1 0;
     min-height: 0;
     height: 100%;
@@ -274,79 +274,18 @@ html:root .mcs-msg-thread .mcs-msg-input:focus-visible {
     transform: rotate(180deg);
 }
 
-.mcs-msg-filtermenu {
-    position: absolute;
-    top: calc(100% + 14px);
-    right: 0;
-    z-index: 60;
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
-    width: min(224px, calc(100vw - 24px));
-    max-height: calc(100dvh - 96px);
-    overflow-y: auto;
-    padding: 6px;
-    border: 1px solid var(--mcs-msg-line);
-    border-radius: 16px;
-    background: var(--mcs-surface);
-    box-shadow: 0 12px 32px rgb(0 0 0 / 14%), 0 2px 8px rgb(0 0 0 / 6%);
-    color: var(--mcs-text);
-    text-align: left;
+/* Filters and room actions share the same surface/item treatment as messages. */
+.mcs-msg-actionmenu {
+    position: fixed;
+    z-index: 1200;
 }
 
-body.dark .mcs-msg-filtermenu {
-    box-shadow: 0 12px 32px rgb(0 0 0 / 45%), 0 2px 8px rgb(0 0 0 / 30%);
+.mcs-msg-actionmenu > button {
+    min-height: var(--mcs-touch);
 }
 
-.mcs-msg-filteritem {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    width: 100%;
-    min-height: 42px;
-    padding: 0 10px;
-    border: 0;
-    border-radius: 10px;
-    background: transparent;
-    color: var(--mcs-text);
-    font-family: inherit;
-    font-size: 0.98rem;
-    font-weight: 500;
-    line-height: 1.25;
-    text-align: left;
-    text-decoration: none;
-    cursor: pointer;
-    transition: background var(--mcs-motion);
-}
-
-.mcs-msg-filteritem:hover,
-.mcs-msg-filteritem:focus-visible {
-    background: var(--mcs-msg-hover);
-}
-
-.mcs-msg-filteritem:focus-visible {
-    outline: 2px solid var(--mcs-msg-focus);
-    outline-offset: -2px;
-}
-
-.mcs-msg-filteritem-icon {
-    display: inline-grid;
-    place-items: center;
-    width: 20px;
-    height: 20px;
-    flex-shrink: 0;
-    color: var(--mcs-text);
-}
-
-.mcs-msg-filteritem-icon svg {
-    width: 18px;
-    height: 18px;
-}
-
-.mcs-msg-filteritem-label {
+.mcs-msg-filteritem .menu-item-label {
     flex: 1 1 auto;
-    min-width: 0;
-    white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
 }
@@ -397,7 +336,6 @@ body.dark .mcs-msg-filtermenu {
     gap: 4px;
     width: 100%;
     min-width: 0;
-    margin: -6px 0;
 }
 
 #page-header .mcs-msg-back {
@@ -564,9 +502,11 @@ body.dark .mcs-msg-filtermenu {
     position: relative;
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding: 12px 10px 12px 14px;
+    gap: 10px;
+    padding: 10px 8px 10px 12px;
     min-height: 72px;
+    margin: 2px 6px;
+    border-radius: var(--mcs-radius-md);
     cursor: pointer;
     border-bottom: 0;
     transition: background var(--mcs-motion);
@@ -581,7 +521,7 @@ body.dark .mcs-msg-filtermenu {
 }
 
 .mcs-thread-item.is-active {
-    background: color-mix(in srgb, var(--mcs-accent) 10%, var(--mcs-surface));
+    background: color-mix(in srgb, var(--mcs-accent) 11%, var(--mcs-surface));
 }
 
 /* 指でスクロールし始めたら、押した行の :active グレーを固着させない。 */
@@ -612,7 +552,7 @@ body.dark .mcs-msg-filtermenu {
     padding: 0 6px;
     border-radius: var(--mcs-radius-pill);
     background: var(--mcs-accent);
-    color: var(--mcs-on-accent);
+    color: #fff;
     font-size: 0.68rem;
     font-weight: 700;
     line-height: 1;
@@ -728,45 +668,20 @@ body.dark .mcs-msg-filtermenu {
     color: var(--mcs-msg-link);
 }
 
-/* 行の右端メニューは通常は見せず、PC のホバー／フォーカス時だけ控えめに出す。
-   タッチ端末では長押し（contextmenu）と会話画面のメニューから同じ操作に届く。 */
+/* A real, directly reachable action menu on both touch and pointer devices. */
 .mcs-thread-manage {
-    display: none;
-    flex-shrink: 0;
-    width: 32px;
-    height: 32px;
-    margin: -4px 0;
+    flex: 0 0 var(--mcs-touch);
+    width: var(--mcs-touch);
+    height: var(--mcs-touch);
     color: var(--mcs-text-muted);
 }
-
 .mcs-thread-manage svg {
     width: 18px;
     height: 18px;
 }
-
-@media (hover: hover) and (pointer: fine) {
-    .mcs-thread-item {
-        padding-right: 6px;
-    }
-
-    .mcs-thread-manage {
-        display: inline-grid;
-        opacity: 0;
-        pointer-events: none;
-        transition: opacity var(--mcs-motion), background var(--mcs-motion), color var(--mcs-motion);
-    }
-
-    .mcs-thread-item:hover .mcs-thread-manage,
-    .mcs-thread-item:focus-within .mcs-thread-manage,
-    .mcs-thread-manage:focus-visible {
-        opacity: 1;
-        pointer-events: auto;
-    }
-
-    .mcs-thread-manage:focus-visible {
-        opacity: 1;
-        pointer-events: auto;
-    }
+.mcs-thread-manage[aria-expanded="true"] {
+    background: var(--mcs-msg-hover);
+    color: var(--mcs-text);
 }
 
 .mcs-thread-empty {
@@ -951,102 +866,32 @@ body.dark .mcs-msg-filtermenu {
     min-width: 0;
 }
 
+/* Menu buttons belong to the same line as the bubble. Nothing is positioned
+   across a clipped row or against a different author/time/reacted line. */
 .mcs-msg-row.is-own .mcs-msg-row-inner {
     flex-direction: column;
     align-items: flex-end;
-    justify-content: flex-end;
     gap: 0;
     min-height: var(--mcs-touch);
 }
 
-/* 自分のメッセージの `…` は吹き出し本体と同じ高さの行に重ね、
-   既読やリアクションを含む列の中心に引っ張られないようにする。
-   行の高さも押し上げない。 */
-.mcs-msg-row.is-own .mcs-msg-own-line {
-    position: relative;
+.mcs-msg-own-line,
+.mcs-msg-received-line {
     display: flex;
-    justify-content: flex-end;
-    max-width: min(78%, 560px);
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    max-width: min(100%, 680px);
+}
+
+.mcs-msg-own-line .mcs-msg-bubble-wrap,
+.mcs-msg-received-line .mcs-msg-bubble {
+    flex: 0 1 auto;
     min-width: 0;
 }
 
-.mcs-msg-row.is-own .mcs-msg-own-line .mcs-msg-bubble-wrap {
-    min-width: 0;
-    max-width: 100%;
-}
-
-.mcs-msg-row.is-own .mcs-msg-more {
-    position: absolute;
-    right: 100%;
-    top: 50%;
-    transform: translateY(-50%);
-    margin: 0 8px 0 0;
-    order: -1;
-    margin-top: 0;
-    align-self: center;
-}
-
-/* 押下時の縮小で縦中央の translateY(-50%) を消さない。 */
-.mcs-msg-row.is-own .mcs-msg-more:active:not(:disabled) {
-    transform: translateY(-50%) scale(0.94);
-}
-
-/* 相手のメッセージも、`…` を吹き出し本体と同じ行の右端に重ねて縦中央を揃える。
-   名前・リアクション・既読はグリッドの別の行に積む。 */
 .mcs-msg-row.is-received .mcs-msg-row-inner {
-    position: relative;
-    display: grid;
-    grid-template-columns: 36px minmax(0, 720px) minmax(0, 1fr) 36px;
-    column-gap: 8px;
-    row-gap: 0;
-    align-items: start;
     min-height: var(--mcs-touch);
-}
-
-/* アバターは行の高さに影響させず、左上に重ねる（前の行高を保つ）。 */
-.mcs-msg-row.is-received .mcs-msg-avatar {
-    position: absolute;
-    left: 0;
-    top: 0;
-}
-
-.mcs-msg-row.is-received .mcs-msg-body,
-.mcs-msg-row.is-received .mcs-msg-bubble-wrap {
-    display: contents;
-}
-
-.mcs-msg-row.is-received .mcs-msg-authorline {
-    grid-column: 2;
-    grid-row: 1;
-}
-
-.mcs-msg-row.is-received .mcs-msg-bubble {
-    grid-column: 2;
-    grid-row: 2;
-    justify-self: start;
-    align-self: center;
-    max-width: 100%;
-}
-
-.mcs-msg-row.is-received .mcs-msg-reactions {
-    grid-column: 2;
-    grid-row: 3;
-    justify-self: start;
-}
-
-.mcs-msg-row.is-received .mcs-msg-foot {
-    grid-column: 2;
-    grid-row: 4;
-    justify-self: start;
-}
-
-.mcs-msg-row.is-received .mcs-msg-more {
-    position: absolute;
-    grid-column: 4;
-    grid-row: 2;
-    align-self: center;
-    justify-self: center;
-    margin: 0;
 }
 
 .mcs-msg-avatar {
@@ -1082,12 +927,12 @@ body.dark .mcs-msg-filtermenu {
 }
 
 .mcs-msg-row.is-received .mcs-msg-body {
-    max-width: 720px;
+    max-width: min(100%, 680px);
 }
 
 .mcs-msg-row.is-own .mcs-msg-body {
     flex: 0 1 auto;
-    max-width: min(78%, 560px);
+    max-width: min(100%, 680px);
     align-items: flex-end;
 }
 .mcs-msg-bubble-wrap {
@@ -1131,15 +976,26 @@ body.dark .mcs-msg-filtermenu {
     min-width: 0;
     max-width: 100%;
     color: var(--mcs-text);
+    background: var(--mcs-msg-soft-bg);
+    padding: 8px 12px;
+    border-radius: var(--mcs-radius-md);
+    box-sizing: border-box;
 }
 
 .mcs-msg-row.is-own .mcs-msg-bubble {
     background: var(--mcs-msg-own-bg);
-    padding: 7px 12px;
-    border-radius: var(--mcs-radius-md);
 }
 
-/* 同じ相手からの連続投稿では、続く吹き出しの角を詰める。 */
+/* Keep adjacent bubbles visibly connected without merging separate actions. */
+.mcs-msg-row.is-received:not(.is-group-end) .mcs-msg-bubble {
+    border-bottom-left-radius: 4px;
+}
+.mcs-msg-row.is-received.is-grouped .mcs-msg-bubble {
+    border-top-left-radius: 4px;
+}
+.mcs-msg-row.is-own.is-grouped .mcs-msg-bubble {
+    border-top-right-radius: 4px;
+}
 .mcs-msg-row.is-own:not(.is-group-end) .mcs-msg-bubble {
     border-bottom-right-radius: 4px;
 }
@@ -1273,30 +1129,24 @@ body.dark .mcs-msg-row.is-own .mcs-msg-text a {
 }
 
 .mcs-msg-more {
-    position: relative;
-    flex: 0 0 36px;
-    width: 36px;
+    flex: 0 0 var(--mcs-touch);
+    width: var(--mcs-touch);
     height: var(--mcs-touch);
-    margin-top: 0;
+    margin: 0;
     align-self: center;
     color: var(--mcs-text-muted);
-    opacity: 0.5;
 }
-
-.mcs-msg-more::after {
-    content: '';
-    position: absolute;
-    inset: 0 -4px;
-}
-
 .mcs-msg-more svg {
-    width: 16px;
-    height: 16px;
+    width: 18px;
+    height: 18px;
 }
-
 .mcs-msg-more:hover,
-.mcs-msg-more:focus-visible {
-    opacity: 1;
+.mcs-msg-more:focus-visible,
+.mcs-msg-more[aria-expanded="true"] {
+    color: var(--mcs-text);
+}
+.mcs-msg-more[aria-expanded="true"] {
+    background: var(--mcs-msg-hover);
 }
 
 /* day separator */
@@ -1448,11 +1298,15 @@ body.dark .mcs-msg-row.is-own .mcs-msg-text a {
 .mcs-msg-att {
     min-width: 0;
     max-width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
 }
 
 .mcs-msg-att-image {
     display: block;
-    width: min(240px, 100%);
+    width: min(360px, 100%);
     max-width: 100%;
     padding: 0;
     border: 0;
@@ -1467,8 +1321,8 @@ body.dark .mcs-msg-row.is-own .mcs-msg-text a {
     display: block;
     width: 100%;
     height: auto;
-    max-height: 260px;
-    object-fit: cover;
+    max-height: min(420px, 55dvh);
+    object-fit: contain;
 }
 
 .mcs-msg-att-image:hover img {
@@ -1476,16 +1330,18 @@ body.dark .mcs-msg-row.is-own .mcs-msg-text a {
 }
 
 .mcs-msg-att-video-wrap {
-    display: inline-block;
-    max-width: min(320px, 100%);
+    display: block;
+    max-width: min(420px, 100%);
     align-self: flex-start;
 }
 .mcs-msg-att-video-wrap .attachment-video-placeholder { max-height: 260px; }
 
 .mcs-msg-att-video-wrap > .mcs-msg-att-video {
     display: block;
-    max-width: min(320px, 100%);
-    max-height: 260px;
+    max-width: min(420px, 100%);
+    width: auto;
+    height: auto;
+    max-height: min(420px, 55dvh);
     border-radius: var(--mcs-radius-md);
     background: var(--mcs-bg);
 }
@@ -1563,6 +1419,7 @@ body.dark .mcs-msg-row.is-own .mcs-msg-text a {
     flex-wrap: wrap;
     gap: 4px;
     margin-top: 6px;
+    max-width: 100%;
 }
 
 .mcs-msg-row.is-own .mcs-msg-reactions {
@@ -1589,7 +1446,23 @@ body.dark .mcs-msg-row.is-own .mcs-msg-text a {
 
 .mcs-msg-reaction-emoji {
     line-height: 1;
+    max-width: 8rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
+
+.mcs-msg-reaction-emoji img,
+.mcs-msg-reaction-emoji svg {
+    display: inline-block;
+    width: 1.2em;
+    height: 1.2em;
+    object-fit: contain;
+    vertical-align: middle;
+}
+
+.mcs-msg-reaction.is-legacy { cursor: default; }
+.mcs-msg-reaction.is-legacy::after { content: none; }
 
 .mcs-msg-reaction-count {
     font-size: var(--mcs-fs-xs);
@@ -1766,11 +1639,12 @@ body.dark .mcs-msg-row.is-own .mcs-msg-text a {
     inset: -4px 0;
 }
 
-/* new messages pill */
+/* Jump to latest is anchored above the actual composer, regardless of its height. */
+.mcs-msg-newpill-anchor { position: relative; z-index: 15; height: 0; flex: 0 0 0; }
 .mcs-msg-newpill {
     position: absolute;
     left: 50%;
-    bottom: 86px;
+    bottom: 10px;
     transform: translateX(-50%);
     display: inline-flex;
     align-items: center;
@@ -1925,13 +1799,6 @@ html:root .mcs-msg-topbar .mcs-icon-button {
     min-height: 48px;
 }
 
-html:root .mcs-msg-topbar .mcs-msg-back::after,
-html:root .mcs-msg-topbar .mcs-icon-button::after {
-    content: '';
-    position: absolute;
-    inset: -4px;
-}
-
 .mcs-msg-composer {
     display: grid;
     gap: 6px;
@@ -1944,7 +1811,7 @@ html:root .mcs-msg-topbar .mcs-icon-button::after {
 .mcs-msg-composer-row {
     display: flex;
     align-items: flex-end;
-    gap: 4px;
+    gap: 8px;
     min-width: 0;
 }
 
@@ -1952,7 +1819,7 @@ html:root .mcs-msg-topbar .mcs-icon-button::after {
     flex: 1 1 auto;
     min-width: 0;
     min-height: var(--mcs-touch);
-    max-height: 168px;
+    max-height: min(168px, 38dvh);
     overflow-y: auto;
     border: 1px solid transparent;
     border-radius: 22px;
@@ -1977,7 +1844,7 @@ html:root .mcs-msg-topbar .mcs-icon-button::after {
     width: 100%;
     min-width: 0;
     min-height: var(--mcs-touch);
-    max-height: 166px;
+    max-height: min(166px, 38dvh);
     /* 1行のとき文字とプレースホルダーがピル(44px)の上下中央に来る高さ。
        複数行では行数ぶんだけ自然に伸びる。 */
     padding: calc((var(--mcs-touch) - 1.4em) / 2) 14px;
@@ -2047,7 +1914,7 @@ html:root .mcs-msg-topbar .mcs-icon-button::after {
     transform: none;
 }
 
-.mcs-msg-thread .mcs-icon-button:active:not(:disabled):not(.mcs-msg-row.is-own .mcs-msg-more) {
+.mcs-msg-thread .mcs-icon-button:active:not(:disabled) {
     transform: scale(0.94);
 }
 
@@ -2232,25 +2099,18 @@ html:root .mcs-msg-topbar .mcs-icon-button::after {
 .mcs-msg-menu {
     position: fixed;
     z-index: 1200;
+}
+
+.mcs-msg-menu:has(.mcs-msg-menu-emoji) {
     width: max-content;
-    min-width: 196px;
     max-width: calc(100vw - 16px);
-    padding: 4px;
-    border: 1px solid var(--mcs-border);
-    border-radius: var(--mcs-radius-md);
-    background: var(--mcs-surface);
-    box-shadow: var(--nui-shadow-md);
-    color: var(--mcs-text);
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
 }
 
 .mcs-msg-menu-emoji {
-    display: grid;
-    grid-template-columns: repeat(6, 1fr);
+    display: flex;
+    justify-content: flex-start;
     gap: 2px;
-    min-width: 188px;
+    min-width: 0;
     padding: 2px 2px 6px;
     border-bottom: 1px solid var(--mcs-border);
     margin-bottom: 4px;
@@ -2259,7 +2119,9 @@ html:root .mcs-msg-topbar .mcs-icon-button::after {
 .mcs-msg-emoji-btn {
     display: inline-grid;
     place-items: center;
-    width: 100%;
+    width: var(--mcs-touch);
+    flex: 0 1 var(--mcs-touch);
+    min-width: 0;
     height: var(--mcs-touch);
     padding: 0;
     border: 1px solid transparent;
@@ -2283,43 +2145,30 @@ html:root .mcs-msg-topbar .mcs-icon-button::after {
     background: color-mix(in srgb, var(--mcs-accent) 12%, var(--mcs-surface));
 }
 
-.mcs-msg-menu-item {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    width: 100%;
-    min-height: var(--mcs-touch);
-    padding: 0 10px;
-    border: 0;
-    border-radius: var(--mcs-radius-sm);
-    background: transparent;
-    color: var(--mcs-text);
-    font: inherit;
-    font-size: var(--mcs-fs-md);
-    text-align: left;
-    cursor: pointer;
-}
-
-.mcs-msg-menu-item:hover {
-    background: var(--mcs-msg-hover);
-}
-
-.mcs-msg-menu-item:active {
-    background: color-mix(in srgb, var(--mcs-text) 10%, transparent);
-}
-
-.mcs-msg-menu-item svg {
-    width: 18px;
-    height: 18px;
-    flex-shrink: 0;
+.mcs-msg-emoji-more svg {
+    width: 1.1rem;
+    height: 1.1rem;
     fill: none;
     stroke: currentColor;
-    color: var(--mcs-text-muted);
 }
 
-.mcs-msg-menu-item.is-danger,
-.mcs-msg-menu-item.is-danger svg {
-    color: var(--mcs-danger);
+.mcs-msg-menu.has-emoji-picker {
+    padding: 0;
+    width: min(288px, calc(100vw - 16px));
+    overflow: hidden;
+}
+
+html:root .mcs-msg-menu #emoji-picker.mcs-msg-reaction-picker-inline {
+    width: 100%;
+    max-height: inherit;
+    min-width: 0;
+    box-sizing: border-box;
+    border: 0;
+    border-radius: inherit;
+    background: transparent;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
 }
 
 /* ---- privacy sheet ------------------------------------------------------ */
@@ -2333,7 +2182,31 @@ html:root .mcs-msg-topbar .mcs-icon-button::after {
     z-index: 40;
     background: var(--mcs-surface);
     border-left: 1px solid var(--mcs-border);
+    box-shadow: var(--nui-shadow-md);
     overflow-y: auto;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .mcs-msg-sheet {
+        transform: translateX(100%);
+        opacity: 0;
+        transition: transform .22s ease-out, opacity .18s ease;
+    }
+    .mcs-msg-sheet.is-open {
+        transform: none;
+        opacity: 1;
+    }
+    .mcs-msg-sheet.is-closing {
+        transform: translateX(100%);
+        opacity: 0;
+        pointer-events: none;
+    }
+    @starting-style {
+        .mcs-msg-sheet.is-open {
+            transform: translateX(100%);
+            opacity: 0;
+        }
+    }
 }
 
 .mcs-msg-sheet-card {
@@ -2592,11 +2465,6 @@ html:root .mcs-msg-topbar .mcs-icon-button::after {
         padding: 6px 12px 10px;
     }
 
-    .mcs-msg-row.is-own .mcs-msg-body,
-    .mcs-msg-row.is-own .mcs-msg-own-line {
-        max-width: 86%;
-    }
-
     .mcs-msg-composer {
         padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
     }
@@ -2630,6 +2498,13 @@ html:root .mcs-msg-topbar .mcs-icon-button::after {
 
     .mcs-msg-topbar-actions .mcs-icon-button {
         width: 42px;
+        min-height: 44px;
+    }
+
+    .mcs-msg-row-inner,
+    .mcs-msg-own-line,
+    .mcs-msg-received-line {
+        gap: 4px;
     }
 
     .mcs-msg-topbar-title {
@@ -2669,9 +2544,6 @@ html:root .mcs-msg-topbar .mcs-icon-button::after {
         transform: none;
     }
 
-    .mcs-msg-row.is-own .mcs-msg-more:active:not(:disabled) {
-        transform: translateY(-50%);
-    }
 }
 
 .mcs-msg-topbar-avatar {

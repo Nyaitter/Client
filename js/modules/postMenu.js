@@ -1,3 +1,4 @@
+import './postMenuController.js';
 import { isPlainRepost } from '../utils/postIdentity.js';
 import { t } from './i18n.js';
 import { decorateMenuButtons } from '../icons.js';
@@ -20,7 +21,7 @@ import {
 
 export function buildRepostMenu(postHeader, post) {
     const menu = document.createElement('div');
-    menu.className = 'post-menu';
+    menu.className = 'post-menu nui-menu-surface';
     menu.inert = true;
     menu.setAttribute('aria-hidden', 'true');
     const activityBtn = document.createElement('button');
@@ -56,7 +57,7 @@ export function buildPostMenu(context) {
         postHeader,
     } = context;
     const menu = document.createElement('div');
-    menu.className = 'post-menu';
+    menu.className = 'post-menu nui-menu-surface';
     menu.inert = true;
     menu.setAttribute('aria-hidden', 'true');
 

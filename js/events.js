@@ -1,3 +1,4 @@
+import { togglePostMenu, closePostMenus } from './utils/postMenuBridge.js';
 import { isNativeMediaControlTarget } from './utils/nativeMedia.js';
 // The call stack (callsCore) is only needed when a call is actually started,
 // so it is imported on first use instead of during initial page load.
@@ -14,7 +15,7 @@ import { handleGroupAvatarError } from './utils/groupAvatar.js';
 import { handleUserAvatarError } from './utils/userAvatar.js';
 
 import { DOM, openImageModal, closeImageModal } from './dom.js';
-import { ICONS, decorateMenuButtons } from './icons.js';
+import { ICONS } from './icons.js';
 import { getCurrentUser, getCurrentTimelineTab } from './state.js';
 import { router } from './router.js';
 import { tryOpenQuickSpaceDetail } from './modules/quickspaceBridge.js';
@@ -47,7 +48,6 @@ import {
     handleMuteMenuToggle,
     openReplyControlModal,
     preloadPostInteractions,
-    preparePostMenuOpen,
     closePostMenu,
     togglePostClamp,
     revealClippedPostFocus,
@@ -81,54 +81,6 @@ let lastPressDuration = 0;
 let lastPressDistance = 0;
 let postMenuIntent = 0;
 let pendingMenuButton = null;
-
-function adjustPostMenuPosition(menu, menuButton, focusFirst = false) {
-    if (!menu) return;
-    preparePostMenuOpen(menu, menuButton);
-    menu.style.inset = '';
-    menu.classList.add('post-menu-popover', 'is-visible');
-    if (!menuButton) return;
-
-    const edgeMargin = 8;
-    const gap = 4;
-    const viewport = window.visualViewport;
-    const viewLeft = viewport?.offsetLeft || 0;
-    const viewTop = viewport?.offsetTop || 0;
-    const viewWidth = viewport?.width || window.innerWidth;
-    const viewHeight = viewport?.height || window.innerHeight;
-    const buttonRect = menuButton.getBoundingClientRect();
-    menu.style.maxWidth = Math.max(0, viewWidth - edgeMargin * 2) + 'px';
-    menu.style.minWidth = 'min(12rem, ' + menu.style.maxWidth + ')';
-    menu.style.maxHeight = Math.max(0, viewHeight - edgeMargin * 2) + 'px';
-    const menuRect = menu.getBoundingClientRect();
-    const menuWidth = menu.offsetWidth || menuRect.width;
-    const menuHeight = menu.offsetHeight || menuRect.height;
-    const left = Math.max(viewLeft + edgeMargin, Math.min(buttonRect.right - menuWidth, viewLeft + viewWidth - menuWidth - edgeMargin));
-    const above = buttonRect.bottom + gap + menuHeight > viewTop + viewHeight - edgeMargin;
-    const preferredTop = above ? buttonRect.top - menuHeight - gap : buttonRect.bottom + gap;
-    const top = Math.max(viewTop + edgeMargin, Math.min(preferredTop, viewTop + viewHeight - menuHeight - edgeMargin));
-    menu.style.setProperty('--post-menu-origin', above ? 'bottom right' : 'top right');
-    menu.style.setProperty('--post-menu-offset', above ? '4.8px' : '-4.8px');
-    menu.style.left = `${left}px`;
-    menu.style.top = `${top}px`;
-    menu.style.right = 'auto';
-    menu.style.bottom = 'auto';
-    if (focusFirst) menu.querySelector('button:not(:disabled),a[href]')?.focus({preventScroll:true});
-}
-
-function closePostMenus() {
-    const menus = document.querySelectorAll('.post-menu.is-visible:not(.is-closing)');
-    for (const menu of menus) closePostMenu(menu);
-    return menus.length > 0;
-}
-
-function togglePostMenu(menu, button, focusFirst = false) {
-    if (!menu) return;
-    decorateMenuButtons(menu);
-    const visible = menu.classList.contains('is-visible') && !menu.classList.contains('is-closing');
-    closePostMenus();
-    if (!visible) adjustPostMenuPosition(menu, button, focusFirst);
-}
 
 export function setupGlobalEventListeners() {
     // ---- Page Header Height Observer ----
@@ -618,11 +570,8 @@ function handleGlobalClick(e) {
             if (replyBtn.disabled || replyBtn.classList.contains('disabled')) {
                 return;
             }
-            const replyPost = replyBtn._nyaitterPost;
-            const replyAuthor = replyPost?.author || replyPost?.user;
             handleReplyClick(
-                actionTargetPostId,
-                replyAuthor?.name || replyBtn.dataset.username || '',
+                replyBtn._nyaitterPost || { id: actionTargetPostId, name: replyBtn.dataset.username },
                 replyBtn.dataset.isPrivate === 'true',
             );
             return;

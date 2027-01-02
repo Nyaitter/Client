@@ -220,11 +220,9 @@ export async function showMessageScreen(dmId = null, showScreenFn = null) {
         },
     };
 
-    // 左右に分かれる幅（2ペイン）では、一覧ペインをDOMごと残したまま
-    // 右の会話だけを差し替える。スクロール位置・検索語・タブ・フォーカスが
-    // そのまま保たれる。幅が狭いときは従来どおり組み直す。
+    // 同じアカウントの一覧は画面幅を問わず残し、会話だけ差し替える。
     const renderMarkdown = (text) => renderNyarkDown(text, getAllUsersCache(), { allowMarkdown: true });
-    const reusable = isSplitView() && activeApp && activeAppOwner === ownerId
+    const reusable = activeApp && activeAppOwner === ownerId
         && Boolean(content?.querySelector('.mcs-msg-app'));
 
     if (reusable) {
