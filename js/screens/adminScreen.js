@@ -55,6 +55,45 @@ export function moderationEvidenceText(value) {
 }
 
 
+// Explicit fields only. Never stringify an E2E envelope or a DM record.
+function renderDmEvidenceRow(message, names = new Map(), showAuthor = true) {
+    const source = message?.source || (message?.e2e || message?.encrypted ? 'unavailable' : 'server');
+    const target = message?.target === true;
+    const content = source === 'deleted' || source === 'unavailable'
+        ? t(source === 'deleted' ? 'admin.dm_evidence_deleted' : 'admin.encrypted_dm_evidence_unavailable')
+        : typeof message?.content === 'string' && message.content.trim()
+            ? message.content
+            : t(Number(message?.attachment_count || message?.attachments?.length) > 0 ? 'admin.dm_attachment_evidence' : 'admin.no_content_recorded');
+    const author = names.get(Number(message?.userid)) || message?.name
+        || (message?.userid != null ? '#' + String(message.userid) : t('post.user_fallback'));
+    const labels = [target ? t('admin.dm_evidence_target') : '', source === 'reporter' ? t('admin.dm_evidence_unverified') : ''].filter(Boolean);
+    const stamp = message?.created_at ? formatModerationDate(message.created_at) : '';
+    return `<div class="moderation-message-evidence dm-report-evidence-row${target ? ' is-target' : ''}">
+        ${showAuthor || labels.length || stamp ? `<p class="dm-report-evidence-meta">${escapeHTML([showAuthor ? author : '', stamp, ...labels].filter(Boolean).join(' · '))}</p>` : ''}
+        <div class="dm-report-evidence-content">${escapeHTML(content)}</div>
+    </div>`;
+}
+
+function renderReportedDmEvidence(snapshot) {
+    const names = new Map((snapshot.dm?.members || []).map(member => [Number(member?.id), member?.name]));
+    if (snapshot.subjectUser) names.set(Number(snapshot.subjectUser.id), snapshot.subjectUser.name);
+    const groups = Array.isArray(snapshot.dmEvidence) ? snapshot.dmEvidence : [];
+    if (groups.length > 0) return groups.map(group => {
+        const rows = Array.isArray(group.messages) ? group.messages : [];
+        return `<section class="dm-report-evidence-group">
+            <p class="moderation-help-text">${escapeHTML(t('admin.dm_evidence_submission', { id: String(group.reporter_id || '') }))}</p>
+            <div class="moderation-content-evidence dm-report-evidence-list">
+                ${rows.map(row => renderDmEvidenceRow(row, names)).join('') || escapeHTML(t('admin.no_message_evidence'))}
+            </div>
+        </section>`;
+    }).join('');
+    // Legacy reports lack the target-anchored context. Never substitute the
+    // old "latest 10" unrelated messages or raw ciphertext.
+    return `<div class="moderation-content-evidence">${renderDmEvidenceRow(snapshot.message, names, false)}</div>
+        <p class="moderation-help-text">${escapeHTML(t('admin.dm_evidence_legacy'))}</p>`;
+}
+
+
 // 旧い報告のスナップショットでも通常のポスト描画へ渡せる形に揃える。
 function reportedPostForRender(snapshot) {
     const post = snapshot?.post;
@@ -603,7 +642,7 @@ export async function showAdminReportDetailScreen(reportId, showScreenFn = null)
 
         const dmEvidence =
             (snapshot.dm?.recentMessages || [])
-                .map((m) => `<div class="moderation-message-evidence">${moderationEvidenceText(m?.content || m)}</div>`)
+                .map((m) => renderDmEvidenceRow(m, new Map((snapshot.dm?.members || []).map(member => [Number(member?.id), member?.name]))))
                 .join('') || t('admin.no_message_evidence');
 
         const hubSetEvidence = snapshot.hubEmojiSet
@@ -673,7 +712,7 @@ export async function showAdminReportDetailScreen(reportId, showScreenFn = null)
             isPost
                 ? `<div class="moderation-review-section nui-section" data-nui="section"><h3 class="nui-section-title">${t('admin.reported_post')}</h3><div class="moderation-reported-post" id="moderation-reported-post"></div></div>`
                 : report.target_kind === 'dm_message'
-                  ? `<div class="moderation-review-section nui-section" data-nui="section"><h3 class="nui-section-title">${t('admin.reported_dm_message')}</h3>${renderModerationSubject(snapshot.subjectUser)}<div class="moderation-content-evidence">${moderationEvidenceText(snapshot.message?.content || t('admin.no_content_recorded'))}</div><div class="moderation-content-evidence">${dmEvidence}</div></div>`
+                  ? `<div class="moderation-review-section nui-section" data-nui="section"><h3 class="nui-section-title">${t('admin.reported_dm_message')}</h3>${renderModerationSubject(snapshot.subjectUser)}${renderReportedDmEvidence(snapshot)}</div>`
                   : report.target_kind === 'dm'
                     ? `<div class="moderation-review-section nui-section" data-nui="section"><h3 class="nui-section-title">${t('admin.reported_dm')}</h3><div class="moderation-content-evidence">${dmEvidence}</div></div>`
                     : report.target_kind === 'hub_emoji_set'
@@ -990,6 +1029,12 @@ export async function adminUnfreezeAccount(targetUserId) {
     window.location.reload();
 }
 
+let reportPreviewSession = null;
+globalThis.document?.addEventListener('current-user-change', () => {
+    if (reportPreviewSession && (getCurrentUser()?.id !== reportPreviewSession.owner
+        || globalThis.NyaitterClientInstance !== reportPreviewSession.client)) closeReportModal();
+});
+
 export async function openReportModal({ targetKind, targetId, targetLabel }) {
     if (!getCurrentUser()) {
         openLoginModal();
@@ -1003,46 +1048,107 @@ export async function openReportModal({ targetKind, targetId, targetLabel }) {
     const errorElement = document.getElementById('report-modal-error');
     if (!modal || !form || !description || !target) return;
 
+    reportPreviewSession?.controller.abort();
+    reportPreviewSession?.container?.remove();
+    const controller = new AbortController();
+    const client = globalThis.NyaitterClientInstance;
+    const owner = getCurrentUser()?.id;
+    const session = { controller, container: null, owner, client };
+    reportPreviewSession = session;
+    const current = () => reportPreviewSession === session && !controller.signal.aborted
+        && getCurrentUser()?.id === owner && globalThis.NyaitterClientInstance === client;
+    const isDmMessage = targetKind === 'dm_message';
+    const submit = form.querySelector('button[type="submit"]');
+    let prepared = null;
+    let confirmation = null;
+    let submitting = false;
+    document.getElementById('report-dm-evidence')?.remove();
     form.reset();
     errorElement?.classList.add('hidden');
+    if (submit) submit.disabled = isDmMessage;
     target.textContent = t('admin.report_target', { target: targetLabel });
     modal.classList.remove('hidden');
     trackModalOpen('report', closeReportModal);
-    description.focus();
+    if (!isDmMessage) description.focus();
 
     modal.querySelector('.modal-close-btn').onclick = closeReportModal;
     modal.querySelector('[data-action="close-report-modal"]').onclick = closeReportModal;
     modal.onclick = (event) => {
         if (event.target === modal) closeReportModal();
     };
+    const showError = message => {
+        if (!current() || !errorElement) return;
+        errorElement.textContent = message;
+        errorElement.classList.remove('hidden');
+    };
 
     form.onsubmit = async (event) => {
         event.preventDefault();
-        const submit = form.querySelector('button[type="submit"]');
+        if (!current() || submitting || (isDmMessage && (!prepared?.targetReadable || !confirmation?.checked))) return;
+        submitting = true;
         if (submit) submit.disabled = true;
         errorElement?.classList.add('hidden');
-        const { error } = await globalThis.NyaitterClientInstance.reports.create({
-            targetKind,
-            targetId: ['dm', 'dm_message', 'hub_emoji_set', 'hub_theme'].includes(targetKind) ? String(targetId) : Number(targetId),
-            description: description.value,
-        }).then(
-            () => ({ error: null }),
-            (error) => ({ error }),
-        );
-        if (submit) submit.disabled = false;
+        const payload = isDmMessage
+            ? client.request('POST', '/reports', { body: {
+                target_kind: targetKind,
+                target_id: String(targetId),
+                description: description.value,
+                dm_message_evidence: prepared.submission,
+            }, signal: controller.signal })
+            : client.reports.create({
+                targetKind,
+                targetId: ['dm', 'hub_emoji_set', 'hub_theme'].includes(targetKind) ? String(targetId) : Number(targetId),
+                description: description.value,
+            });
+        const { error } = await payload.then(() => ({ error: null }), error => ({ error }));
+        if (!current()) return;
+        submitting = false;
+        if (submit) submit.disabled = isDmMessage && !confirmation?.checked;
         if (error) {
-            if (errorElement) {
-                errorElement.textContent = error.message || String(error) || t('admin.report_send_failed');
-                errorElement.classList.remove('hidden');
-            }
+            showError(error.message || String(error) || t('admin.report_send_failed'));
             return;
         }
         closeReportModal();
         await showAppAlert(t('admin.report_sent'));
     };
+
+    if (isDmMessage) {
+        const container = document.createElement('section');
+        container.id = 'report-dm-evidence';
+        container.className = 'dm-report-evidence-preview';
+        container.setAttribute('aria-live', 'polite');
+        session.container = container;
+        container.textContent = t('admin.dm_evidence_loading');
+        form.insertBefore(container, form.firstElementChild);
+        try {
+            const { prepareDmReportEvidence } = await import('../modules/dmReportEvidence.js');
+            prepared = await prepareDmReportEvidence(client, targetId, { signal: controller.signal });
+            if (!current()) return;
+            container.innerHTML = `
+                <p class="report-modal-note">${escapeHTML(t('admin.dm_evidence_disclosure'))}</p>
+                <div class="dm-report-evidence-list">${prepared.rows.map(row => renderDmEvidenceRow(row)).join('')}</div>
+                <label class="dm-report-evidence-confirm"><input type="checkbox" ${prepared.targetReadable ? '' : 'disabled'}> <span>${escapeHTML(t('admin.dm_evidence_confirm'))}</span></label>
+            `;
+            confirmation = container.querySelector('input');
+            confirmation.addEventListener('change', () => {
+                if (submit && current()) submit.disabled = submitting || !prepared.targetReadable || !confirmation.checked;
+            });
+            if (!prepared.targetReadable) showError(t('admin.dm_evidence_target_required'));
+        } catch (_) {
+            if (!current()) return;
+            container.textContent = t('admin.dm_evidence_load_failed');
+            showError(t('admin.dm_evidence_target_required'));
+        }
+    }
 }
 
 export function closeReportModal() {
+    const session = reportPreviewSession;
+    reportPreviewSession = null;
+    session?.controller.abort();
+    session?.container?.remove();
+    const form = document.getElementById('report-form');
+    if (form) { form.onsubmit = null; form.reset(); }
     const modal = document.getElementById('report-modal');
     modal?.classList.add('hidden');
     trackModalClose('report');
