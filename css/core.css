@@ -145,6 +145,25 @@ textarea {
     font-size: 0.8333rem;
 }
 
+/* タッチ操作の WebKit は16px未満の入力欄へフォーカスすると自動拡大する。
+   入力前から最小サイズを確保し、利用者自身のズーム操作は制限しない。 */
+@supports (-webkit-touch-callout: none) or (-webkit-hyphens: none) {
+    @media (any-pointer: coarse) {
+        :root :is(
+            input:not([type='button'], [type='submit'], [type='reset'], [type='image'],
+                      [type='checkbox'], [type='radio'], [type='range'], [type='color'],
+                      [type='file'], [type='hidden']):not([readonly]),
+            textarea:not([readonly]),
+            select,
+            [contenteditable='true'],
+            [contenteditable='plaintext-only'],
+            [contenteditable='']
+        ):not(:disabled) {
+            font-size: max(16px, 1em) !important;
+        }
+    }
+}
+
 /* テキスト選択は本文や説明文などの読み物だけに許可する。 */
 
 .user-me,
