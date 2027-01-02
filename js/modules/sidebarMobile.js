@@ -7,13 +7,11 @@ import { getCurrentTimelineTab } from '../state.js';
 import { refreshTimeline } from '../screens/timelineScreen.js';
 import {
     bindHoldableNav,
-    detachPanelToViewport,
     isMobileSidebarViewport,
-    positionPanelInViewport,
     restoreDetachedPanel,
     syncNavIndicator,
 } from './sidebar.js';
-import { createSidebarOverflowMotion } from './sidebarOverflowMotion.js';
+import { createSidebarOverflowMotion, positionPanelInViewport, detachPanelToViewport } from './sidebarOverflowMotion.js';
 import '../iconsExtra.js';
 
 let mobileSidebarOpen = false;

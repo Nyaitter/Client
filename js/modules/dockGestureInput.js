@@ -1,3 +1,4 @@
+import { watchTransientInput } from '../utils/transientInput.js';
 import { getCurrentUser } from '../state.js';
 import { lazyModule } from '../utils/lazyModule.js';
 import { preloadMobileSidebar } from './mobileSidebarLoader.js';
@@ -15,6 +16,8 @@ let nav;
 let activeGesture;
 let pendingIntent;
 let suppressClickUntil = 0;
+let suppressInterruptedClick = false;
+let unwatchInput = null;
 let listening = false;
 
 export function isDockPillHolding(element = nav) {
@@ -39,15 +42,28 @@ function sameScope(scope) {
     return current && Object.keys(scope).every(key => current[key] === scope[key]);
 }
 
+function releaseWatchIfIdle() {
+    if (activeGesture || pendingIntent) return;
+    unwatchInput?.();
+    unwatchInput = null;
+}
+
+function watchInput() {
+    if (!unwatchInput) unwatchInput = watchTransientInput(() => invalidateInput({ interrupted: true }));
+}
+
 function releaseGesture({ keepLift = false } = {}) {
     activeGesture = null;
+    releaseWatchIfIdle();
     document.documentElement.classList.remove('modern-dock-dragging');
     if (!keepLift) nav?.style.removeProperty('--dock-drag');
 }
 
-function invalidateInput() {
+function invalidateInput({ interrupted = false } = {}) {
+    if (interrupted && (activeGesture || pendingIntent)) suppressInterruptedClick = true;
     pendingIntent = null;
     if (activeGesture) releaseGesture();
+    releaseWatchIfIdle();
 }
 
 export function suppressDockClick() {
@@ -62,6 +78,7 @@ function start(event) {
     const touch = event.touches[0];
     activeGesture = { scope, id: touch.identifier, x: touch.clientX, y: touch.clientY,
         dx: 0, dy: 0, axis: null, locked: false };
+    watchInput();
     // Usually ready before touchend; only the small input owner is eager.
     if (!load.current) void warmDockGestures().catch(() => {});
 }
@@ -102,12 +119,15 @@ function deliver(action, scope) {
     // No replay of native events or fake editable: remember the semantic
     // intent only while the same authenticated screen still owns it.
     const intent = pendingIntent = { action, scope };
+    watchInput();
     void warmDockGestures().then(module => {
-        if (pendingIntent !== intent || !sameScope(scope)) return;
+        if (pendingIntent !== intent) return;
         pendingIntent = null;
-        module.dispatchDockGestureAction(action);
+        releaseWatchIfIdle();
+        if (sameScope(scope)) module.dispatchDockGestureAction(action);
     }, () => {
         if (pendingIntent === intent) pendingIntent = null;
+        releaseWatchIfIdle();
     });
 }
 
@@ -149,7 +169,9 @@ export function bindDockGestureInput() {
         nav.addEventListener('touchend', end, { passive: false });
         nav.addEventListener('touchcancel', () => releaseGesture());
         nav.addEventListener('click', event => {
-            if (performance.now() > suppressClickUntil || event.target.closest?.('.modern-dock-composer')) return;
+            if (event.detail === 0 || (!suppressInterruptedClick && performance.now() > suppressClickUntil)
+                || event.target.closest?.('.modern-dock-composer')) return;
+            suppressInterruptedClick = false;
             event.preventDefault();
             event.stopPropagation();
         }, true);
@@ -162,6 +184,7 @@ export function bindDockGestureInput() {
     const newInteraction = () => {
         if (pendingIntent) invalidateInput();
         suppressClickUntil = 0;
+        suppressInterruptedClick = false;
     };
     // These are new input beginnings, not the synthetic click which may
     // follow the consumed swipe. Do not cancel or swallow ordinary taps.
@@ -175,10 +198,9 @@ export function bindDockGestureInput() {
             || (activeGesture && !sameScope(activeGesture.scope))) invalidateInput();
     };
     document.addEventListener('current-user-change', revalidateInput);
-    window.addEventListener('hashchange', invalidateInput);
+    window.addEventListener('hashchange', () => invalidateInput());
     // Closing a modal consumes its same-URL history entry asynchronously.
     // That bookkeeping must not cancel a newer gesture on the same screen.
     window.addEventListener('popstate', revalidateInput);
-    document.addEventListener('visibilitychange', () => { if (document.hidden) invalidateInput(); });
-    window.matchMedia('(max-width: 544px)').addEventListener('change', invalidateInput);
+    window.matchMedia('(max-width: 544px)').addEventListener('change', () => invalidateInput());
 }

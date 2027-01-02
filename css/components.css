@@ -570,17 +570,17 @@ html .modal-overlay.nui-modal-backdrop {
     position: relative;
 }
 
-/* モーダル上のスクロールは背後の画面へ伝えない */
-
-html:has(> body > .modal-overlay:not(.hidden, .modal-animate-leave, .modal-closing), > body > #app-root > .modal-overlay:not(.hidden, .modal-animate-leave, .modal-closing), > body > #app-root > .app-container > #main-content > #content-area > #settings-screen > .settings-layout > .modal-overlay:not(.hidden, .modal-animate-leave, .modal-closing)),
-body:has(> .modal-overlay:not(.hidden, .modal-animate-leave, .modal-closing), > #app-root > .modal-overlay:not(.hidden, .modal-animate-leave, .modal-closing), > #app-root > .app-container > #main-content > #content-area > #settings-screen > .settings-layout > .modal-overlay:not(.hidden, .modal-animate-leave, .modal-closing)):not(:has(> #app-root > #image-preview-modal:not(.hidden, .modal-closing))) {
+/* 背後の文書スクロールはルートで止める。bodyをスクロールコンテナに
+   するとstickyのサイドメニューやヘッダーがスクロール量だけずれるため、
+   bodyはクリップだけ行う。重なったモーダルも最後の1つが閉じるまでロックする。 */
+html:has(> body > .modal-overlay:not(.hidden, .modal-animate-leave, .modal-closing), > body > #app-root > .modal-overlay:not(.hidden, .modal-animate-leave, .modal-closing), > body > #app-root > .app-container > #main-content > #content-area > #settings-screen > .settings-layout > .modal-overlay:not(.hidden, .modal-animate-leave, .modal-closing)) {
     overflow: hidden;
 }
 
-/* スクロールはルートで止め、画像の背後の sticky ヘッダーはそのままにする。 */
-body:has(> #app-root > #image-preview-modal:not(.hidden, .modal-closing)) {
+body:has(> .modal-overlay:not(.hidden, .modal-animate-leave, .modal-closing), > #app-root > .modal-overlay:not(.hidden, .modal-animate-leave, .modal-closing), > #app-root > .app-container > #main-content > #content-area > #settings-screen > .settings-layout > .modal-overlay:not(.hidden, .modal-animate-leave, .modal-closing)) {
     overflow: clip;
 }
+
 
 /* 編集モーダルは画面内に収め、本文エリアだけをスクロールさせる */
 #edit-post-modal .modal-content {

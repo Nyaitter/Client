@@ -5,6 +5,7 @@ import { autoTranslateEnabled, whenVisible } from './translate.js';
 import { languageDisplayName, sameLanguage, translateText } from './translateText.js';
 
 import { getCurrentUser } from '../state.js';
+import { setNotificationUnreadCount } from './navUnreadCounts.js';
 import { resolveRoute } from '../routeTable.js';
 import { formatPostTimestamp, showAppAlert } from '../utils/helpers.js';
 import { updateNavAndSidebars } from './sidebar.js';
@@ -486,7 +487,7 @@ export function markNotificationItemAsRead(notificationId, notificationItem, { s
             }
             markNotificationRowClicked(notificationItem);
             if (user) {
-                user.notification_unread_count = Number(
+                setNotificationUnreadCount(user, Number(
                     data?.notification_unread_count ??
                         (wasRead
                             ? Number(user.notification_unread_count || 0)
@@ -494,8 +495,7 @@ export function markNotificationItemAsRead(notificationId, notificationItem, { s
                                   0,
                                   Number(user.notification_unread_count || 0) - 1,
                               )),
-                );
-                user.nav_summary_fetched_recently = false;
+                ));
             }
             void updateNavAndSidebars();
             return true;
@@ -554,8 +554,7 @@ export function markNotificationsReadForPost(postId) {
                 }
             }
             if (user && data && Number.isFinite(Number(data.notification_unread_count))) {
-                user.notification_unread_count = Number(data.notification_unread_count);
-                user.nav_summary_fetched_recently = false;
+                setNotificationUnreadCount(user, Number(data.notification_unread_count));
             }
             if (targets.length > 0) void updateNavAndSidebars();
             return true;
@@ -564,23 +563,23 @@ export function markNotificationsReadForPost(postId) {
 }
 
 export function deleteNotificationItem(notificationId, notificationItem) {
-    const notification = getCurrentUser()?.notice?.find(
+    const user = getCurrentUser();
+    const notification = user?.notice?.find(
         (n) => Number(n.id) === Number(notificationId),
     );
     const wasUnread = Boolean(notification && !notification.read);
     return globalThis.NyaitterClientInstance.notifications
         .delete(notificationId)
         .then(() => {
-            const user = getCurrentUser();
-            if (user) {
+            if (user && user === getCurrentUser()) {
                 user.notice = (user.notice || []).filter(
                     (n) => Number(n.id) !== Number(notificationId),
                 );
                 if (wasUnread) {
-                    user.notification_unread_count = Math.max(
+                    setNotificationUnreadCount(user, Math.max(
                         0,
                         Number(user.notification_unread_count || 0) - 1,
-                    );
+                    ));
                 }
             }
             if (notificationItem) notificationItem.remove();

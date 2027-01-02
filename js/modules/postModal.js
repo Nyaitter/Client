@@ -241,29 +241,6 @@ export async function expandDockComposer() {
     return true;
 }
 
-/* モーダル表示中は背面（タイムライン）をスクロールさせないためのロック。
-   グレーアウト部分へのスワイプも含め、背面側へスクロールを伝播させない */
-let postModalScrollLock = null;
-
-function lockPostModalScroll() {
-    if (postModalScrollLock) return;
-    const root = document.documentElement;
-    const body = document.body;
-    postModalScrollLock = {
-        rootOverflow: root.style.overflow,
-        bodyOverflow: body ? body.style.overflow : '',
-    };
-    root.style.overflow = 'hidden';
-    if (body) body.style.overflow = 'hidden';
-}
-
-function unlockPostModalScroll() {
-    if (!postModalScrollLock) return;
-    document.documentElement.style.overflow = postModalScrollLock.rootOverflow;
-    if (document.body) document.body.style.overflow = postModalScrollLock.bodyOverflow;
-    postModalScrollLock = null;
-}
-
 function handlePostModalKeydown(event) {
     const modal = DOM.postModal;
     if (!modal || modal.classList.contains('hidden') || event.defaultPrevented) return;
@@ -333,7 +310,6 @@ function renderQuotingPostPreview(container, quotingPost) {
 }
 
 function showPostModal(postModal, container) {
-    lockPostModalScroll();
     postModal.classList.remove('hidden');
     postViewportController?.abort();
     postViewportController = new AbortController();
@@ -449,7 +425,6 @@ export function closePostModal() {
         closeComposerDrafts(container);
     }
     trackModalClose('post');
-    unlockPostModalScroll();
     postModal.onclick = null;
     document.removeEventListener('keydown', handlePostModalKeydown);
     setReplyingTo(null);

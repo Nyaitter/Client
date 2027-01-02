@@ -10,6 +10,7 @@ import {
 } from '../state.js';
 import { normalizeStructuredNotification, appendNotificationDisplay, getNotificationTypeIcon, markNotificationItemAsRead, deleteNotificationItem } from '../modules/notifications.js';
 import { updateNavAndSidebars } from '../modules/sidebar.js';
+import { setNotificationUnreadCount } from '../modules/navUnreadCounts.js';
 import { createViewportObserver } from '../utils/viewport.js';
 import { getNotificationsPerPage, setupTimelinePullToRefresh } from '../modules/theme.js';
 import { userAvatarAttributes } from '../utils/userAvatar.js';
@@ -104,9 +105,7 @@ export async function showNotificationsScreen(showScreenFn = null) {
                         n.clicked = true;
                     });
                 }
-                user.notification_unread_count = Number(
-                    data?.notification_unread_count || 0,
-                );
+                setNotificationUnreadCount(user, Number(data?.notification_unread_count || 0));
                 await showNotificationsScreen(showScreenFn);
                 await updateNavAndSidebars();
             } catch (e) {
@@ -169,8 +168,7 @@ export async function showNotificationsScreen(showScreenFn = null) {
                 const data = await globalThis.NyaitterClientInstance.notifications.markAllAsRead({ signal });
                 if (!isCurrent()) return;
                 (user.notice || []).forEach((notification) => { notification.read = true; });
-                user.notification_unread_count = Number(data?.notification_unread_count || 0);
-                user.nav_summary_fetched_recently = false;
+                setNotificationUnreadCount(user, Number(data?.notification_unread_count || 0));
                 void updateNavAndSidebars();
             } catch (error) {
                 if (isCurrent()) console.error('通知一覧表示後の既読化に失敗しました:', error);
@@ -202,8 +200,7 @@ export async function showNotificationsScreen(showScreenFn = null) {
                     }
                 }
                 user.notice = currentNotifications;
-                user.notification_unread_count = Number(payload.notification_unread_count || 0);
-                user.nav_summary_fetched_recently = false;
+                setNotificationUnreadCount(user, Number(payload.notification_unread_count || 0));
 
                 contentDiv.insertBefore(fragment, trigger);
                 offset += payload.notifications.length;
@@ -329,13 +326,11 @@ function openNotificationFilterModal(screenContext, showScreenFn) {
         emptyText: '',
     });
 
-    const previousOverflow = document.body.style.overflow;
     let closed = false;
     const close = () => {
         if (closed) return;
         closed = true;
         document.removeEventListener('keydown', onKeyDown, true);
-        document.body.style.overflow = previousOverflow;
         trackModalClose('notification-filter');
         modal.remove();
     };
@@ -369,12 +364,10 @@ function openNotificationFilterModal(screenContext, showScreenFn) {
     });
     screenContext?.addCleanup(() => {
         document.removeEventListener('keydown', onKeyDown, true);
-        document.body.style.overflow = previousOverflow;
         modal.remove();
     });
 
     document.body.append(modal);
-    document.body.style.overflow = 'hidden';
     trackModalOpen('notification-filter', close);
 }
 

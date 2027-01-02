@@ -23,7 +23,7 @@
             dmCrypto dmDock dmKeyCode dmModals dmText dmUnread dockGestures dockKeyboard editPost
             editor emojiPicker exploreTrendsState format hashtagSuggest hub hubEmoji i18n imageModal
             imageModalTransition joinedGroups markdownEditorShim mentionText modalAnimate modalHistory modernGlass
-            networkUsage notifications nyarkdown nyarkdownSpecial pagination pollModal pollView postActions
+            navUnreadCounts networkUsage notifications nyarkdown nyarkdownSpecial pagination pollModal pollView postActions
             postAttachments postMenu postModal postTranslation posts presence profilePageCache pullToRefresh pwa
             qrcode rankAvatar rankAvatarAttributes rankAvatarIntegration rankAvatarRuntime rankTypes realtime
             realtimeClient recommendedUsers replyControlOptions safeUrl scroll share sidebar sidebarDeferred

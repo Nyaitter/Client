@@ -1,7 +1,7 @@
 // ドックの縁だけ SVG で背面を曲げる。未対応環境の縁は CSS で描く。
 // 不透明なモーダルとその中の投稿欄には背面フィルターを付けない。
 
-const SELECTOR = '#left-nav';
+const DOCK_ID = 'left-nav';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 // 変位の強さの既定値（0〜100）。面ごとに CSS の --modern-glass-scale で変える。
 const DEFAULT_SCALE = 56;
@@ -30,8 +30,8 @@ function glassParams(radius, strength) {
 
 let svg = null;
 let mutationObserver = null;
+let dockTarget = null;
 let resizeObserver = null;
-let pending = null;
 let enabled = false;
 let counter = 0;
 let transparencyPreference = null;
@@ -198,11 +198,9 @@ function attach(element) {
     if (element.parentElement?.closest('[data-modern-glass]')) return;
     const rect = element.getBoundingClientRect();
     if (rect.width < 8 || rect.height < 8) {
-        pending?.add(element);
         resizeObserver?.observe(element);
         return;
     }
-    pending?.delete(element);
     const id = `modern-glass-${++counter}`;
     const width = rect.width;
     const height = rect.height;
@@ -301,21 +299,33 @@ function attach(element) {
 }
 
 function detach(element) {
+    resizeObserver?.unobserve(element);
     const id = element.dataset.modernGlass;
     if (!id) return;
-    pending?.delete(element);
     document.getElementById(id)?.remove();
     delete element.dataset.modernGlass;
     delete element.dataset.modernGlassSize;
     glassFilters.delete(element);
     element.style.backdropFilter = '';
     element.style.webkitBackdropFilter = '';
-    resizeObserver?.unobserve(element);
 }
 
-function scan(root = document) {
-    for (const element of root.querySelectorAll(SELECTOR)) attach(element);
-    if (root instanceof Element && root.matches?.(SELECTOR)) attach(root);
+// Only the dock shell can contain or replace the refraction target. A post,
+// reaction, message, or composer descendant cannot change that target.
+function syncDockTarget() {
+    mutationObserver.disconnect();
+    const next = document.getElementById(DOCK_ID);
+    if (next !== dockTarget) {
+        if (dockTarget) detach(dockTarget);
+        dockTarget = next;
+        if (dockTarget) attach(dockTarget);
+    }
+    const parent = dockTarget?.parentElement
+        || document.querySelector('#app-root > .app-container')
+        || document.getElementById('app-root') || document.body;
+    for (let node = parent; node && node !== document.documentElement; node = node.parentElement) {
+        mutationObserver.observe(node, { childList: true });
+    }
 }
 
 function mapNeedsRefresh(element, rect) {
@@ -328,9 +338,8 @@ function mapNeedsRefresh(element, rect) {
 function onResize(entries) {
     for (const entry of entries) {
         const element = entry.target;
-        if (!element.isConnected) {
-            pending?.delete(element);
-            resizeObserver?.unobserve(element);
+        if (element !== dockTarget || !element.isConnected) {
+            detach(element);
             continue;
         }
         if (!element.dataset.modernGlass) {
@@ -362,8 +371,8 @@ function stopRefraction() {
     mutationObserver = null;
     resizeObserver?.disconnect();
     resizeObserver = null;
-    pending = null;
-    for (const element of document.querySelectorAll('[data-modern-glass]')) detach(element);
+    if (dockTarget) detach(dockTarget);
+    dockTarget = null;
     svg?.remove();
     svg = null;
 }
@@ -375,20 +384,9 @@ function syncRefraction() {
         return;
     }
     if (resizeObserver) return;
-    pending = new Set();
     resizeObserver = new ResizeObserver(onResize);
-    scan();
-    mutationObserver = new MutationObserver((records) => {
-        for (const record of records) {
-            for (const node of record.addedNodes) {
-                if (node instanceof Element) scan(node);
-            }
-        }
-    });
-    mutationObserver.observe(document.body, {
-        childList: true,
-        subtree: true,
-    });
+    mutationObserver = new MutationObserver(syncDockTarget);
+    syncDockTarget();
 }
 
 export function setModernGlassEnabled(on) {

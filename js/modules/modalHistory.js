@@ -4,7 +4,6 @@
 // 画面遷移が続く場合は遷移側に任せ、履歴には触らない。
 const openModalStack = [];
 let modalTokenCounter = 0;
-let navigationEpoch = 0;
 let pendingModalBack = null;
 
 function currentModalState() {
@@ -16,8 +15,21 @@ function currentModalState() {
     }
 }
 
+function requestModalBack(pending) {
+    if (pendingModalBack !== pending) return;
+    if (location.href !== pending.href || currentModalState().token !== pending.token) {
+        pendingModalBack = null;
+        return;
+    }
+    pending.started = true;
+    try {
+        history.back();
+    } catch (_) {
+        if (pendingModalBack === pending) pendingModalBack = null;
+    }
+}
+
 window.addEventListener('popstate', () => {
-    navigationEpoch += 1;
     const { token } = currentModalState();
     const pending = pendingModalBack;
     pendingModalBack = null;
@@ -34,6 +46,17 @@ window.addEventListener('popstate', () => {
             return;
         } catch (_) {}
     }
+    // A parent explicitly closed while its child's asynchronous Back was
+    // pending is not a Forward/reopen. Consume that exact entry as well,
+    // without restoring the parent between the two traversals.
+    if (pending?.started && location.href === pending.href && pending.queued[0]?.token === token) {
+        pending.id = pending.queued.shift().id;
+        pending.token = token;
+        pending.reopened = false;
+        pendingModalBack = pending;
+        requestModalBack(pending);
+        return;
+    }
     while (openModalStack.length > 0) {
         const top = openModalStack[openModalStack.length - 1];
         if (top.token === token) break;
@@ -46,7 +69,9 @@ window.addEventListener('popstate', () => {
 export function restoreModalOnNavigation(id, open, signal) {
     const href = location.href;
     const restore = () => {
-        if (location.href === href && currentModalState().id === id) open();
+        const current = currentModalState();
+        if (location.href === href && current.id === id
+            && !(pendingModalBack?.token === current.token && pendingModalBack.href === href)) open();
     };
     window.addEventListener('popstate', restore, { signal });
     restore();
@@ -55,9 +80,10 @@ export function restoreModalOnNavigation(id, open, signal) {
 export function trackModalOpen(id, close, { reuse = false } = {}) {
     if (openModalStack.some((entry) => entry.id === id)) return;
     const current = currentModalState();
+    // Opening is a new intent; cancel a Back that has not been issued yet.
+    if (!pendingModalBack?.started) pendingModalBack = null;
     if (reuse && current.id === id && Number.isSafeInteger(current.token)) {
         // 閉じてすぐ開き直した場合、前回の back() を取り消す。
-        navigationEpoch += 1;
         if (pendingModalBack?.id === id && pendingModalBack.token === current.token && pendingModalBack.href === location.href)
             pendingModalBack.reopened = true;
         modalTokenCounter = Math.max(modalTokenCounter, current.token);
@@ -82,22 +108,25 @@ export function trackModalClose(id) {
     const wasTop = index === openModalStack.length - 1;
     openModalStack.splice(index, 1);
     if (!wasTop) return;
-    if (currentModalState().token !== entry.token) return;
+    const { token } = currentModalState();
     const href = location.href;
-    const epoch = navigationEpoch;
-    setTimeout(() => {
-        // 閉じた直後に画面遷移や別のモーダルの開閉があれば、履歴はそちらに任せる。
-        if (navigationEpoch !== epoch) return;
-        if (location.href !== href) return;
-        if (currentModalState().token !== entry.token) return;
-        const pending = { id, token: entry.token, href, reopened: false };
-        pendingModalBack = pending;
-        try {
-            history.back();
-        } catch (_) {
-            if (pendingModalBack === pending) pendingModalBack = null;
+    if (pendingModalBack?.token === token && pendingModalBack.href === href) {
+        if (token !== entry.token) {
+            pendingModalBack.queued.push(entry);
+            return;
         }
-    }, 100);
+        if (pendingModalBack.started) {
+            // Reopened and closed once more before the browser delivered the
+            // original Back. That navigation still owns the close intent.
+            pendingModalBack.reopened = false;
+            return;
+        }
+    }
+    if (token !== entry.token) return;
+    const pending = { id, token, href, queued: [] };
+    pendingModalBack = pending;
+    // Defer to an immediately following screen navigation or explicit reopen.
+    setTimeout(() => requestModalBack(pending), 100);
 }
 
 // モーダルからの遷移先でその履歴を置き換え、戻ると元の画面に戻れるようにする。

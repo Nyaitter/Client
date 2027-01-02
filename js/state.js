@@ -6,7 +6,6 @@ export const state = {
     realtimeReconnectAttempts: 0,
     realtimeShouldReconnect: false,
     realtimeAuthKey: null,
-    realtimeSummaryFreshTimer: null,
     currentTimelineTab: 'foryou',
     replyingTo: null,
     quotingPost: null,
@@ -52,9 +51,6 @@ export const setRealtimeShouldReconnect = (val) => { state.realtimeShouldReconne
 
 export const getRealtimeAuthKey = () => state.realtimeAuthKey;
 export const setRealtimeAuthKey = (val) => { state.realtimeAuthKey = val; return val; };
-
-export const getRealtimeSummaryFreshTimer = () => state.realtimeSummaryFreshTimer;
-export const setRealtimeSummaryFreshTimer = (val) => { state.realtimeSummaryFreshTimer = val; return val; };
 
 export const getCurrentTimelineTab = () => state.currentTimelineTab;
 export const setCurrentTimelineTab = (val) => { state.currentTimelineTab = val; return val; };
