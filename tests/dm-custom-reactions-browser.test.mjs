@@ -20,7 +20,8 @@ async function setup(engine, mobile) {
     const peer = {id:534,name:'Friend'};
     const message = (id, uid, content, delta) => ({id,type:'user',userid:uid,content,created_at:new Date(Date.now()-delta).toISOString(),reactions:[],reaction_version:0});
     const room = {id:'demo',member:[17,534],is_accepted:true,unread_count:0,post:[
-        message('sent',534,'普通のメッセージ',120000), message('own',17,'自分のメッセージ',60000)
+        { ...message('related',534,'普通のメッセージです',180000), reactions:[{emoji:SET,users:[534,135]}] },
+        { ...message('sent',534,'普通のメッセージ',120000), reactions:[{emoji:'👍',users:[17]},{emoji:'😂',users:[534]}] }, message('own',17,'自分のメッセージ',60000)
     ]};
     const requests=[], lookups=[];
     let socket, pendingPocket;
@@ -60,7 +61,7 @@ async function setup(engine, mobile) {
 }
 
 for (const engine of ['chromium',...(process.env.NYAITTER_WEBKIT_PATH?['webkit']:[])]) {
-    for(const mobile of [true,false]) test(engine+' '+(mobile?'mobile light':'desktop dark')+' DM shared menu, actual picker and arbitrary reaction lifecycle', {timeout:90000},async t=>{
+    for(const mobile of [true,false]) test(engine+' '+(mobile?'mobile light':'desktop dark')+' DM shared menu, actual picker and related custom reaction lifecycle', {timeout:90000},async t=>{
         const c=await setup(engine,mobile);t.after(c.close);
         const {page}=c;
         const row=page.locator('[data-role="list"] [data-msg-id="sent"]');
@@ -90,7 +91,7 @@ for (const engine of ['chromium',...(process.env.NYAITTER_WEBKIT_PATH?['webkit']
             await open();
             await menu.locator('[data-msg-action="reaction-picker"]').click();
             await picker.waitFor();
-            assert.equal(await picker.locator('[data-picker-tab="unicode"]').count(),1);
+            assert.equal(await picker.locator('[data-picker-tab="unicode"]').count(),0);
             const bounds=await menu.evaluate(el=>{
                 const r=el.getBoundingClientRect(),v=window.visualViewport;
                 return [r.left>=(v?.offsetLeft||0)-1,r.top>=(v?.offsetTop||0)-1,r.right<=(v?.width||innerWidth)+(v?.offsetLeft||0)+1,
@@ -105,8 +106,11 @@ for (const engine of ['chromium',...(process.env.NYAITTER_WEBKIT_PATH?['webkit']
         await open();
         const css=await menu.evaluate(el=>({shared:el.classList.contains('nui-menu-surface'),transition:getComputedStyle(el).transitionProperty,actions:[...el.querySelectorAll(':scope > button')].map(b=>b.dataset.msgAction),quick:el.querySelectorAll('.mcs-msg-menu-emoji button').length}));
         assert.equal(css.shared,true);assert.match(css.transition,/opacity/);assert.match(css.transition,/transform/);
-        assert.equal(css.quick,7);assert.ok(css.actions.includes('reply')&&css.actions.includes('copy')&&!css.actions.includes('edit'));
+        assert.equal(css.quick,6);assert.ok(css.actions.includes('reply')&&css.actions.includes('copy')&&!css.actions.includes('edit'));
         assert.ok(await menu.locator('.mcs-msg-emoji-btn').first().evaluate(el=>el.offsetWidth>=32),'adding the picker does not shrink each quick target');
+        const suggestions = await menu.locator('.mcs-msg-emoji-btn[data-emoji]').evaluateAll(all=>all.map(el=>el.dataset.emoji));
+        assert.deepEqual(suggestions,[SET,'_good_','_like_','_smile_','_tmt_']);
+        assert.equal(await row.locator('.mcs-msg-reaction.is-legacy[data-emoji="😂"]').evaluate(el=>el.tagName),'SPAN');
         const frames=await menu.evaluate(el=>new Promise(resolve=>{
             // Close is measured separately below; this waits for a settled surface.
             const values=[];let n=0;
@@ -120,15 +124,11 @@ for (const engine of ['chromium',...(process.env.NYAITTER_WEBKIT_PATH?['webkit']
         assert.equal(await trigger.evaluate(el=>document.activeElement===el),true);
         await openPicker();
         if(process.env.NYAITTER_DM_TEST_SCREENSHOTS) await page.screenshot({path:process.env.NYAITTER_DM_TEST_SCREENSHOTS+'/'+engine+'-'+(mobile?'mobile-light':'desktop-dark')+'-picker.png'});
-        await picker.locator('[data-picker-tab="unicode"]').click();
-        const input=picker.locator('.emoji-panel-unicode-form input'), submit=picker.locator('.emoji-panel-unicode-form button');
-        await input.fill('not emoji');assert.equal(await submit.isDisabled(),true);
-        assert.equal(c.requests.length,0);
-        await input.fill('👩🏽‍💻');assert.equal(await submit.isDisabled(),false);
-        await submit.click();await waitRequest('POST','👩🏽‍💻');
-        await exactChip('👩🏽‍💻').waitFor();assert.equal(await exactChip('👩🏽‍💻').getAttribute('aria-pressed'),'true');
-        await menu.waitFor({state:'hidden'});
-        await exactChip('👩🏽‍💻').click();await waitRequest('DELETE','👩🏽‍💻');await exactChip('👩🏽‍💻').waitFor({state:'detached'});
+        await close();
+        // Legacy local reaction stays removable; someone else's Unicode chip cannot create a new one.
+        assert.equal(await exactChip('👍').evaluate(el=>el.tagName),'BUTTON');
+        await exactChip('👍').click();await waitRequest('DELETE','👍');await exactChip('👍').waitFor({state:'detached'});
+        await exactChip('😂').click();assert.equal(c.requests.filter(r=>r.method==='POST'&&r.emoji==='😂').length,0);
         await openPicker();
         await picker.locator('[data-picker-tab="nemoji"]').click();
         await picker.locator('[data-value="_good_"]').click();
@@ -140,14 +140,14 @@ for (const engine of ['chromium',...(process.env.NYAITTER_WEBKIT_PATH?['webkit']
         await picker.locator('[data-value='+JSON.stringify(SET)+']').click();await waitRequest('POST',SET);
         await exactChip(SET).waitFor();assert.equal(await exactChip(SET).locator('img,svg').count(),1);
         await menu.waitFor({state:'hidden'});
-        const msg=c.room.post[0];
+        const msg=c.room.post.find(message=>message.id==='sent');
         msg.reactions.push({emoji:REMOTE,users:[534]});msg.reaction_version++;
         c.socket.send(JSON.stringify({type:'dm_message_reaction',dm_id:'demo',message_id:'sent',reaction_version:msg.reaction_version,reactions:msg.reactions}));
         await exactChip(REMOTE).waitFor();await waitUntil(()=>c.lookups.includes('another-set'));
         await exactChip(REMOTE).locator('img,svg').waitFor();
         assert.equal(await exactChip(REMOTE).getAttribute('aria-pressed'),'false');
-        await open();await menu.locator('[data-msg-action="reaction-toggle"][data-emoji="👍"]').click();
-        await waitRequest('POST','👍');await exactChip('👍').waitFor();await menu.waitFor({state:'hidden'});
+        await open();await menu.locator('[data-msg-action="reaction-toggle"][data-emoji="_like_"]').click();
+        await waitRequest('POST','_like_');await exactChip('_like_').waitFor();await menu.waitFor({state:'hidden'});
         const own=page.locator('[data-role="list"] [data-msg-id="own"] .mcs-msg-more');
         await own.click();await menu.locator('[data-msg-action="edit"]').waitFor();
         assert.equal(await menu.locator('[data-msg-action="delete"]').count(),1);
@@ -164,17 +164,17 @@ for (const engine of ['chromium',...(process.env.NYAITTER_WEBKIT_PATH?['webkit']
         const trigger=page.locator('[data-role="list"] [data-msg-id="sent"] .mcs-msg-more');
         await trigger.click();
         await page.locator('.mcs-msg-menu [data-msg-action="reaction-picker"]').click();
-        const menu=page.locator('.mcs-msg-menu:visible'), input=menu.locator('.emoji-panel-unicode-form input');
-        await input.waitFor(); await input.fill('🫠');
+        const menu=page.locator('.mcs-msg-menu:visible'), tab=menu.locator('[data-picker-tab="nemoji"]');
+        await tab.waitFor(); await tab.click();
         await page.setViewportSize({width:390,height:300});
         await page.waitForFunction(()=>{
             const m=document.querySelector('.mcs-msg-menu.is-visible'), r=m?.getBoundingClientRect(), v=window.visualViewport;
             return r&&r.top>=v.offsetTop-1&&r.bottom<=v.offsetTop+v.height+1;
         });
-        assert.equal(await input.inputValue(),'🫠');
+        assert.equal(await tab.getAttribute('aria-selected'),'true');
         if(process.env.NYAITTER_DM_TEST_SCREENSHOTS) await page.screenshot({path:process.env.NYAITTER_DM_TEST_SCREENSHOTS+'/'+engine+'-short-picker.png'});
-        await menu.locator('.emoji-panel-unicode-form button').click();
-        await waitUntil(()=>c.requests.some(r=>r.method==='POST'&&r.emoji==='🫠'&&r.id==='sent'));
+        await menu.locator('[data-value="_tmt_"]').click();
+        await waitUntil(()=>c.requests.some(r=>r.method==='POST'&&r.emoji==='_tmt_'&&r.id==='sent'));
         assert.deepEqual(c.errors,[]);
     });
     test(engine+' closes an abandoned asynchronous picker without changing any message', {timeout:60000},async t=>{

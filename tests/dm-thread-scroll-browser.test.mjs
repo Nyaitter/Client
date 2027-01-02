@@ -359,7 +359,10 @@ for (const [engine, mobile] of [['webkit', true], ['webkit', false], ['chromium'
         }, {once:true}));
         await input.tap();
         await page.waitForFunction(()=>Number.isFinite(window.__dmFocusFont),null,{timeout:5000});
-        const after = await input.evaluate(el => ({
+        // The first focus upgrades the plain textarea to the lazy Nyarkdown
+        // editor; measure the actual new active input, not a detached textarea.
+        await page.waitForFunction(()=>!document.querySelector('.mcs-msg-editor')?.classList.contains('is-plain-textarea'));
+        const after = await page.locator('.mcs-msg-editor [data-role="input"]').evaluate(el => ({
             focusFont: window.__dmFocusFont,
             font: parseFloat(getComputedStyle(el).fontSize),
             viewport: visualViewport.scale,

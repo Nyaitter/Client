@@ -173,3 +173,25 @@ test('DM display uses the common four digit ID without changing handle-only labe
     assert.equal(threadIdentity({member:[17,534,55]},{currentUserId:17}).title,'#0534, #0055');
     assert.deepEqual(threadIdentity({member:[17,534]},{currentUserId:17}).memberIds,[17,534]);
 });
+
+test('DM quick reactions prioritize related locally available text and custom frequency, then general defaults', async () => {
+    const { rankReactionSuggestions, isCustomReaction } = await import('../js/modules/mcs/message/reactions.js');
+    const mk = (content, emoji, n=1, created_at='2027-01-01T00:00:00Z') => ({
+        content, created_at, reactions: [{ emoji, users: Array.from({length:n},(_,i)=>i+1) }],
+    });
+    const target = mk('今日はライブに行く！', '👍');
+    const related = mk('ライブに行く予定だよ', '_smile_', 2);
+    const related2 = { ...mk('', '_fixture-set:party_', 3), e2e:{data:'unrelated ciphertext'}, _plaintext:'今日はライブに行く' };
+    const unreadable = { ...mk('今日はライブに行く', '_bad_', 100), e2e:{data:'secret'} };
+    const unrelated = mk('関係無い話', '_good_', 50);
+    const messages = [related, related2, unreadable, unrelated, target];
+    assert.deepEqual(rankReactionSuggestions(target,messages).slice(0,2), ['_fixture-set:party_', '_smile_']);
+    assert.ok(rankReactionSuggestions(target,messages).every(isCustomReaction));
+    assert.deepEqual(rankReactionSuggestions({content:'x'}, []), ['_good_', '_like_', '_smile_', '_tmt_']);
+    const older = mk('今日はライブに行く', '_danger_', 100);
+    const bounded = [older, target, ...Array.from({length:100},()=>({content:'other',reactions:[]}))];
+    // Nearby prior message remains eligible even if it is outside the most recent window.
+    assert.equal(rankReactionSuggestions(target,bounded)[0], '_danger_');
+    const deleted = {...mk('今日はライブに行く', '_danger_', 100),deleted:true};
+    assert.ok(!rankReactionSuggestions(target,[target,deleted]).includes('_danger_'));
+});

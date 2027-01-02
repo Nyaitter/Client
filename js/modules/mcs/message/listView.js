@@ -22,6 +22,7 @@ import {
 } from './util.js';
 
 import { resolveDmRoomAvatar } from './roomAvatar.js';
+import { createDmActionMenu } from './actionMenu.js';
 
 export function mountThreadList(host, {
     api = null,
@@ -279,15 +280,35 @@ export function mountThreadList(host, {
             .then((mod) => mod?.openDmManageModal?.(String(dmId)))
             .catch(() => {});
     };
+    let contextDmId = null;
+    const roomMenu = createDmActionMenu({
+        className: 'mcs-msg-roommenu', label: t('dm.manage'),
+        onAction(item) {
+            const id = contextDmId;
+            roomMenu.close({ restoreFocus: true });
+            if (item.dataset.roomAction === 'open') onOpen?.(id);
+            else openManageFor(id);
+        },
+    });
+    const openRoomMenu = item => {
+        const anchor = item?.querySelector('[data-msg-room-menu]');
+        if (!anchor) return;
+        if (roomMenu.isOpen() && roomMenu.getAnchor() === anchor) {
+            roomMenu.close({ restoreFocus: true });
+            return;
+        }
+        contextDmId = item.dataset.dmId;
+        const action = (key, icon, label) => `<button type="button" role="menuitem" data-room-action="${key}"><span class="menu-item-icon" aria-hidden="true">${icon}</span><span class="menu-item-label">${escapeHTML(label)}</span></button>`;
+        roomMenu.open(anchor, action('open', ICONS.dm, t('nav.dm')) + action('manage', ICONS.settings, t('dm.manage_title')));
+    };
     const handleListPointerDown = (event) => {
         if (event.pointerType === 'mouse') return;
         dragStart = { id: event.pointerId, x: event.clientX, y: event.clientY };
         if (event.pointerType === 'touch' || event.pointerType === 'pen') {
             cancelLongPress();
             const item = event.target.closest?.('.mcs-thread-item');
-            if (item && item.dataset.dmId != null) {
-                const dmId = item.dataset.dmId;
-                longPressInfo = { id: event.pointerId, x: event.clientX, y: event.clientY, dmId };
+            if (item && item.dataset.dmId != null && !event.target.closest?.('button')) {
+                longPressInfo = { id: event.pointerId, x: event.clientX, y: event.clientY, item };
                 longPressTimer = setTimeout(() => {
                     if (!longPressInfo) return;
                     const info = longPressInfo;
@@ -295,7 +316,7 @@ export function mountThreadList(host, {
                     if (Date.now() - longPressFiredAt < 900) return;
                     longPressFiredAt = Date.now();
                     suppressClickUntil = Date.now() + 700;
-                    openManageFor(info.dmId);
+                    openRoomMenu(info.item);
                 }, 480);
             }
         }
@@ -323,7 +344,7 @@ export function mountThreadList(host, {
         if (Date.now() - longPressFiredAt < 900) return;
         longPressFiredAt = Date.now();
         suppressClickUntil = Date.now() + 700;
-        openManageFor(item.dataset.dmId);
+        openRoomMenu(item);
     };
     const handleListClick = (event) => {
         if (Date.now() < suppressClickUntil) {
@@ -331,8 +352,13 @@ export function mountThreadList(host, {
             event.stopPropagation();
             return;
         }
-        const manage = event.target.closest?.('[data-action="open-dm-manage"]');
-        if (manage) return; // グローバル側の DM 管理モーダルに任せる
+        const manage = event.target.closest?.('[data-msg-room-menu]');
+        if (manage) {
+            event.preventDefault();
+            event.stopPropagation();
+            openRoomMenu(manage.closest('.mcs-thread-item'));
+            return;
+        }
         const item = event.target.closest?.('.mcs-thread-item');
         if (!item) return;
         const dmId = item.dataset.dmId;
@@ -368,6 +394,9 @@ export function mountThreadList(host, {
 
     return {
         render,
+        closeContextMenu() { roomMenu.close({ immediate: true }); },
+        scrollPosition() { return listEl.scrollTop; },
+        restoreScrollPosition(top) { listEl.scrollTop = top; },
         async loadMore() {
             hasMore = true;
             await loadMore();
@@ -491,6 +520,7 @@ export function mountThreadList(host, {
         destroy() {
             if (destroyed) return;
             destroyed = true;
+            roomMenu.close({ immediate: true });
             observer?.disconnect();
             observer = null;
             clearTimeout(searchTimer);
