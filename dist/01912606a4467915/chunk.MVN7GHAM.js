@@ -1,0 +1,2 @@
+import{a as t}from"./chunk.KLEQWVUH.js";import{b as m}from"./chunk.BYYR3BAE.js";import{a as r}from"./chunk.YD6VWIJH.js";var i=new URL("emoji/",r);function a(e){return`${i.href}${encodeURIComponent(e)}.${t[e]||"svg"}`}function f(e){if(typeof e!="string")return null;let o=/^_([A-Za-z0-9_-]{1,80})_$/.exec(e);if(o&&Object.hasOwn(t,o[1]))return{url:a(o[1]),name:o[1],format:t[o[1]]||"svg"};let n=/^_([A-Za-z0-9_-]{1,40}):([A-Za-z0-9_-]{1,40})_$/.exec(e);return n?m(`${n[1]}:${n[2]}`):null}export{a,f as b};
+//# sourceMappingURL=chunk.MVN7GHAM.js.map

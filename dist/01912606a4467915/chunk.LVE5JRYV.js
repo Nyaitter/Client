@@ -1,0 +1,2 @@
+import{a as o}from"./chunk.LZBJYT3P.js";var i=0,r=0;typeof document<"u"&&document.addEventListener("current-user-change",()=>{i++,r++});function d(){return{notification:i,dm:r}}function c(n,t){if(!n||n!==o())return!1;let e=Number(n.notification_unread_count||0)!==t;return n.notification_unread_count=t,i++,e}function f(n,t){if(!n||n!==o())return!1;let e=Number(n.unreadDmTotal??n.dm_unread_count??0)!==t;return n.unreadDmTotal=t,r++,e}export{d as a,c as b,f as c};
+//# sourceMappingURL=chunk.LVE5JRYV.js.map
