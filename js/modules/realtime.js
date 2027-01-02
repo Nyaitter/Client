@@ -3,6 +3,7 @@ import { insertNotification } from '../utils/notificationList.js';
 import { lazyModule } from '../utils/lazyModule.js';
 import { postTextWithoutUrlAttachments } from '../utils/urlAttachment.js';
 import { postEditEchoes } from './postEditEcho.js';
+import { withRequestTimeout } from '../utils/requestTimeout.js';
 // Keep call events in arrival order, including disconnects while the module loads.
 let callsModulePromise;
 function loadCallsModule() {
@@ -35,6 +36,7 @@ import { t } from './i18n.js';
 import { trackRealtimeUsage } from './networkUsage.js';
 import { loadStylesheet } from './stylesheets.js';
 import { applyDmUnreadEvent } from './dmUnread.js';
+import { getNavUnreadRevisions, setNotificationUnreadCount, setDmUnreadTotal } from './navUnreadCounts.js';
 import { emitDmEvent } from './mcs/message/bridge.js';
 import {
     getCurrentUser,
@@ -50,8 +52,6 @@ import {
     setRealtimeShouldReconnect,
     getRealtimeAuthKey,
     setRealtimeAuthKey,
-    getRealtimeSummaryFreshTimer,
-    setRealtimeSummaryFreshTimer,
 } from '../state.js';
 import { showToast, showAppAlert } from '../utils/helpers.js';
 import { tryOpenQuickSpaceDetail } from './quickspaceBridge.js';
@@ -171,6 +171,7 @@ function ensurePostVisibilityTracking() {
             if (document.body.contains(element) || !observed.delete(element)) return;
             postVisibilityObserver.unobserve(element);
             unregisterDisplayedPostElement(element);
+            loadPostsModule.current?.releaseRealtimePostMetrics(element);
             if (visiblePostSubscriptions.setVisible(element, false)) changed = true;
         };
         for (const mutation of mutations) {
@@ -182,49 +183,77 @@ function ensurePostVisibilityTracking() {
     postDomObserver.observe(document.body, { childList: true, subtree: true });
 }
 
-export function markRealtimeSummaryFresh() {
-    const user = getCurrentUser();
-    if (!user) return;
-    user.nav_summary_fetched_recently = true;
-    if (getRealtimeSummaryFreshTimer()) {
-        clearTimeout(getRealtimeSummaryFreshTimer());
-    }
-    setRealtimeSummaryFreshTimer(
-        setTimeout(() => {
-            if (getCurrentUser()) {
-                getCurrentUser().nav_summary_fetched_recently = false;
-            }
-        }, 10000),
-    );
-}
+const SUMMARY_FALLBACK_INTERVAL_MS = 10_000;
+const SUMMARY_REQUEST_TIMEOUT_MS = 10_000;
+const STABLE_CONNECTION_MS = 25_000;
+let summaryRequest = null;
+let lastSummaryAttempt = null;
+let reconnectDueAt = 0;
+let resumeListenersBound = false;
 
-export async function refreshNavSummaryFallback() {
+// 接続回復後の集計は、接続前の応答では代用しない。失敗中の再取得は
+// 同じ利用者の1件にまとめ、再試行のたびに集計を重ねない。
+export async function refreshNavSummaryFallback({ afterOpen = false } = {}) {
     const user = getCurrentUser();
-    if (!user) return;
-    let summary = null;
-    try {
-        summary = await globalThis.NyaitterClientInstance.ui.getSummary();
-    } catch {
+    const client = globalThis.NyaitterClientInstance;
+    if (!user || navigator.onLine === false
+        || document.documentElement.dataset.guestAccess !== 'ready'
+        || document.documentElement.dataset.offlineSession === 'true') return;
+    const ownerId = String(user.id);
+    if (summaryRequest?.ownerId === ownerId && summaryRequest.client === client) {
+        if (afterOpen) summaryRequest.afterOpen = true;
         return;
     }
-    if (!summary || !getCurrentUser()) return;
-    getCurrentUser().notification_unread_count = Number(
-        summary.notification_unread_count || 0,
-    );
-    getCurrentUser().unreadDmTotal = Number(summary.dm_unread_count || 0);
-    markRealtimeSummaryFresh();
-    await updateNavAndSidebars();
+    const now = Date.now();
+    if (!afterOpen && lastSummaryAttempt?.ownerId === ownerId && lastSummaryAttempt.client === client
+        && now - lastSummaryAttempt.at < SUMMARY_FALLBACK_INTERVAL_MS) return;
+    const request = { ownerId, client, afterOpen: false };
+    summaryRequest = request;
+    lastSummaryAttempt = { ownerId, client, at: now };
+    const stillOwned = () => summaryRequest === request && String(getCurrentUser()?.id) === ownerId
+        && client === globalThis.NyaitterClientInstance;
+    const started = getNavUnreadRevisions();
+    try {
+        const summary = await withRequestTimeout(SUMMARY_REQUEST_TIMEOUT_MS, signal =>
+            client.request('GET', '/ui/summary', { signal }));
+        if (!stillOwned() || !summary) return;
+        const currentUser = getCurrentUser();
+        const current = getNavUnreadRevisions();
+        const notification = Number(summary.notification_unread_count);
+        const dm = Number(summary.dm_unread_count);
+        let changed = false;
+        if (started.notification === current.notification
+            && Number.isSafeInteger(notification) && notification >= 0) {
+            changed = setNotificationUnreadCount(currentUser, notification);
+        }
+        if (started.dm === current.dm && Number.isSafeInteger(dm) && dm >= 0) {
+            changed = setDmUnreadTotal(currentUser, dm) || changed;
+        }
+        if (changed) void updateNavAndSidebars({ badgesOnly: true });
+    } catch (_) {
+        // 次の接続試行で再取得する。
+    } finally {
+        if (summaryRequest === request) {
+            const refresh = request.afterOpen && stillOwned()
+                && getRealtimeChannel()?.readyState === WebSocket.OPEN;
+            summaryRequest = null;
+            if (refresh) void refreshNavSummaryFallback({ afterOpen: true });
+        }
+    }
+}
+
+function clearReconnectTimer() {
+    if (getRealtimeReconnectTimer()) clearTimeout(getRealtimeReconnectTimer());
+    setRealtimeReconnectTimer(null);
+    reconnectDueAt = 0;
 }
 
 export function clearRealtimeTimers() {
-    if (getRealtimeReconnectTimer()) {
-        clearTimeout(getRealtimeReconnectTimer());
-    }
-    if (getRealtimePingTimer()) {
-        clearInterval(getRealtimePingTimer());
-    }
-    setRealtimeReconnectTimer(null);
+    clearReconnectTimer();
+    if (getRealtimePingTimer()) clearInterval(getRealtimePingTimer());
     setRealtimePingTimer(null);
+    if (presenceActivityTimer) clearInterval(presenceActivityTimer);
+    presenceActivityTimer = null;
 }
 
 export function stopRealtimeConnection() {
@@ -234,6 +263,9 @@ export function stopRealtimeConnection() {
     void import('./mcs/call/incomingCall.js').then(module => module.dismissIncomingCall());
     setRealtimeShouldReconnect(false);
     clearRealtimeTimers();
+    setRealtimeReconnectAttempts(0);
+    summaryRequest = null;
+    lastSummaryAttempt = null;
     const socket = getRealtimeChannel();
     setRealtimeChannel(null);
     setRealtimeAuthKey(null);
@@ -254,7 +286,7 @@ export function stopRealtimeConnection() {
 }
 
 export function scheduleRealtimeReconnect() {
-    if (isDataSaverEnabled()) return;
+    if (isDataSaverEnabled() || navigator.onLine === false) return;
     if (
         !getRealtimeShouldReconnect() ||
         (!getCurrentUser() && !guestRealtime) ||
@@ -266,9 +298,10 @@ export function scheduleRealtimeReconnect() {
     setRealtimeReconnectAttempts(
         Math.min(getRealtimeReconnectAttempts() + 1, 5),
     );
+    reconnectDueAt = Date.now() + delay;
     setRealtimeReconnectTimer(
         setTimeout(() => {
-            setRealtimeReconnectTimer(null);
+            clearReconnectTimer();
             connectRealtimeSocket(guestRealtime);
         }, delay),
     );
@@ -367,13 +400,9 @@ function handleNotificationNewEvent(event, user, notifications) {
         }
     }
     const nextUnreadCount = Number(
-        event.unread_count || user.notification_unread_count || 0,
+        event.unread_count ?? user.notification_unread_count ?? 0,
     );
-    if (Number(user.notification_unread_count || 0) !== nextUnreadCount) {
-        user.notification_unread_count = nextUnreadCount;
-        changed = true;
-    }
-    markRealtimeSummaryFresh();
+    changed = setNotificationUnreadCount(user, nextUnreadCount) || changed;
     if (changed) void updateNavAndSidebars({ badgesOnly: true });
 }
 
@@ -381,9 +410,7 @@ function handleNotificationUnreadCountEvent(event, user) {
     // 切替前に積まれた未読数は、切替先の利用者には入れない。
     if (Number(user?.id) !== Number(getCurrentUser()?.id)) return;
     const nextUnreadCount = Number(event.unread_count || 0);
-    const changed = Number(user.notification_unread_count || 0) !== nextUnreadCount;
-    user.notification_unread_count = nextUnreadCount;
-    markRealtimeSummaryFresh();
+    const changed = setNotificationUnreadCount(user, nextUnreadCount);
     if (changed) void updateNavAndSidebars({ badgesOnly: true });
 }
 
@@ -502,7 +529,6 @@ export function handleRealtimeEvent(event) {
     if (event.type === 'dm_unread_count') {
         const changed = applyDmUnreadEvent(event);
         emitDmEvent(event);
-        markRealtimeSummaryFresh();
         if (changed) void updateNavAndSidebars({ badgesOnly: true });
     } else if ([
         'dm_message', 'dm_message_edited', 'dm_message_deleted', 'dm_typing', 'dm_message_reaction', 'dm_read',
@@ -517,7 +543,8 @@ export function connectRealtimeSocket(guestMode = guestRealtime) {
         stopRealtimeConnection();
         return;
     }
-    if (!getRealtimeShouldReconnect() || (!getCurrentUser() && !guestMode)) return;
+    if (!getRealtimeShouldReconnect() || (!getCurrentUser() && !guestMode)
+        || navigator.onLine === false) return;
     const authKey = guestMode ? 'guest' : 'cookie';
     if (
         getRealtimeChannel() &&
@@ -531,21 +558,23 @@ export function connectRealtimeSocket(guestMode = guestRealtime) {
     setRealtimeShouldReconnect(true);
 
     if (!apiWebSocketUrl) return;
+    clearReconnectTimer();
     const socket = new WebSocket(apiWebSocketUrl('/realtime'));
+    let openedAt = null;
     trackRealtimeUsage(socket);
     setRealtimeChannel(socket);
     setRealtimeAuthKey(authKey);
 
     socket.onopen = () => {
         if (getRealtimeChannel() !== socket) return;
-        setRealtimeReconnectAttempts(0);
+        openedAt = Date.now();
         if (realtimeInterrupted) {
             realtimeInterrupted = false;
             notifyCallConnection('callConnectionRestored');
             if (!guestMode) emitDmEvent({ type: 'dm_reconnected' });
         }
         if (!guestMode) {
-            void refreshNavSummaryFallback();
+            void refreshNavSummaryFallback({ afterOpen: true });
             ensurePostVisibilityTracking();
             sendPostSubscriptions();
             resendTimelineSubscription();
@@ -589,12 +618,13 @@ export function connectRealtimeSocket(guestMode = guestRealtime) {
         notifyCallConnection('callConnectionInterrupted');
         setRealtimeChannel(null);
         setRealtimeAuthKey(null);
-        if (getRealtimePingTimer()) clearInterval(getRealtimePingTimer());
-        setRealtimePingTimer(null);
-        if (presenceActivityTimer) clearInterval(presenceActivityTimer);
-        presenceActivityTimer = null;
+        clearRealtimeTimers();
+        // 開いてすぐ切れる接続で、指数バックオフを毎回1秒へ戻さない。
+        if (openedAt !== null && Date.now() - openedAt >= STABLE_CONNECTION_MS) {
+            setRealtimeReconnectAttempts(0);
+        }
         if (!isDataSaverEnabled()) {
-            if (!guestMode) refreshNavSummaryFallback();
+            if (!guestMode) void refreshNavSummaryFallback();
             scheduleRealtimeReconnect();
         }
     };
@@ -626,6 +656,7 @@ export function waitForRealtimeOpen(timeoutMs = 8000) {
 }
 
 export function connectGuestRealtime() {
+    bindRealtimeResume();
     guestRealtime = true;
     setRealtimeShouldReconnect(true);
     const current = getRealtimeChannel();
@@ -648,13 +679,37 @@ export function stopGuestRealtime() {
     if (guestRealtime) stopRealtimeConnection();
 }
 
+function resumeRealtime({ networkRestored = false } = {}) {
+    if (!getRealtimeShouldReconnect() || isDataSaverEnabled()
+        || navigator.onLine === false) return;
+    if (getRealtimeReconnectTimer()) {
+        if (!networkRestored && Date.now() < reconnectDueAt) return;
+        clearReconnectTimer();
+    }
+    connectRealtimeSocket(guestRealtime);
+}
+
+function bindRealtimeResume() {
+    if (resumeListenersBound) return;
+    resumeListenersBound = true;
+    window.addEventListener('online', () => resumeRealtime({ networkRestored: true }));
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') resumeRealtime();
+    });
+    window.addEventListener('pageshow', (event) => {
+        if (event.persisted) resumeRealtime();
+    });
+}
+
 export function subscribeToChanges() {
     if (isDataSaverEnabled()) {
-        stopRealtimeConnection();
+        if (getRealtimeShouldReconnect() || getRealtimeChannel()) stopRealtimeConnection();
         return;
     }
+    bindRealtimeResume();
     setRealtimeShouldReconnect(true);
-    connectRealtimeSocket();
+    // 画面移動は接続を始めるきっかけにはなっても、再接続の待機を破らない。
+    if (!getRealtimeReconnectTimer()) connectRealtimeSocket();
 }
 
 export function unsubscribeFromChanges() {

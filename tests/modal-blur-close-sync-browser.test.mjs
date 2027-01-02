@@ -117,6 +117,8 @@ test('Closing a modal releases its backdrop blur together with the close animati
     });
 
     assert.equal(result.opened.hitInModal, true, 'open modal receives hits');
+    assert.equal(result.opened.htmlOverflow, 'hidden', 'root locks document scroll');
+    assert.equal(result.opened.bodyOverflow, 'clip', 'body does not become a sticky scroll container');
     assert.ok(blurPx(result.opened.blur) > 6, 'open modal blurs the background');
 
     const closing = result.frames.filter((frame) => frame.cls.includes('modal-animate-leave') && frame.display !== 'none');
@@ -126,7 +128,7 @@ test('Closing a modal releases its backdrop blur together with the close animati
         assert.equal(frame.pe, 'none', 'backdrop ignores hits while closing: ' + frame.at);
         assert.equal(frame.peContent, 'none', 'modal content ignores hits while closing: ' + frame.at);
         assert.equal(frame.hitInModal, false, 'hits pass through to the page while closing: ' + frame.at);
-        assert.notEqual(frame.bodyOverflow, 'hidden', 'body scroll lock is released when closing starts: ' + frame.at);
+        assert.ok(!['hidden', 'clip'].includes(frame.bodyOverflow), 'body clipping is released when closing starts: ' + frame.at);
         assert.notEqual(frame.htmlOverflow, 'hidden', 'root scroll lock is released when closing starts: ' + frame.at);
     }
 
@@ -232,15 +234,18 @@ test('Closing a stacked dialog keeps the modal underneath locked and blurred', {
             dialogCls: dialog.className,
             dialogPe: getComputedStyle(dialog).pointerEvents,
             bodyOverflow: getComputedStyle(document.body).overflow,
+            rootOverflow: getComputedStyle(document.documentElement).overflow,
             postCls: document.getElementById('post-modal').className,
         };
         await wait(800);
-        return { mid, bodyAfter: getComputedStyle(document.body).overflow, postAfter: document.getElementById('post-modal').className };
+        return { mid, bodyAfter: getComputedStyle(document.body).overflow, rootAfter: getComputedStyle(document.documentElement).overflow, postAfter: document.getElementById('post-modal').className };
     });
     assert.ok(result.mid.dialogCls.includes('modal-animate-leave'));
     assert.equal(result.mid.dialogPe, 'none');
-    assert.equal(result.mid.bodyOverflow, 'hidden', 'underlying open modal keeps the scroll lock');
-    assert.equal(result.bodyAfter, 'hidden');
+    assert.equal(result.mid.rootOverflow, 'hidden', 'underlying open modal keeps the scroll lock');
+    assert.equal(result.mid.bodyOverflow, 'clip');
+    assert.equal(result.rootAfter, 'hidden');
+    assert.equal(result.bodyAfter, 'clip');
     assert.ok(!result.postAfter.includes('hidden'));
 });
 

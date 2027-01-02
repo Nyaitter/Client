@@ -527,7 +527,6 @@ export function bindAdvancedSearch(header, context, options = {}) {
         };
         const clearButton = modal.querySelector('[data-action="clear"]');
         const errorEl = modal.querySelector('.advanced-search-error');
-        const previousOverflow = document.body.style.overflow;
 
         const hasActiveValues = () => {
             const values = state.values;
@@ -1069,7 +1068,6 @@ export function bindAdvancedSearch(header, context, options = {}) {
             if (editor) closeEditor({ history: false });
             trackModalClose(modalId);
             document.removeEventListener('keydown', onKeyDown, true);
-            document.body.style.overflow = previousOverflow;
             modal.remove();
             closeModal = null;
             if (button.isConnected) button.focus({ preventScroll: true });
@@ -1094,7 +1092,6 @@ export function bindAdvancedSearch(header, context, options = {}) {
         trackModalOpen(modalId, close, { reuse: true });
         document.addEventListener('keydown', onKeyDown, true);
         document.body.append(modal);
-        document.body.style.overflow = 'hidden';
         sheet.focus({ preventScroll: true });
     };
     button.addEventListener('click', open);

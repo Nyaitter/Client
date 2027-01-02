@@ -1,3 +1,4 @@
+import { watchTransientInput } from '../utils/transientInput.js';
 // モバイルの下部メニュー（ドック）のジェスチャ。
 //   左スワイプ: 診断ファイルを保存
 //   上スワイプ: ドックがその場で縦に広がり、ポストエディタになる
@@ -25,9 +26,11 @@ let nav = null;
 let bound = false;
 let composerOpen = false;
 let sheetGesture = null;
+let unwatchSheet = null;
 let sheetRestoreTimer = null;
 let suppressSheetClick = false;
 let sidebarGesture = null;
+let unwatchSidebar = null;
 
 const prefersReducedMotion = () =>
     typeof window.matchMedia === 'function' &&
@@ -405,6 +408,7 @@ function onSheetTouchStart(event) {
         start: performance.now(), target, action: null, textHold,
         expand: onGrab || !scroller || scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1,
         close: onGrab || !scroller || scroller.scrollTop <= 1 };
+    unwatchSheet = watchTransientInput(() => endSheetGesture({ type: 'touchcancel', immediate: true }));
 }
 
 function setSheetTrackingPose(pose) {
@@ -474,7 +478,7 @@ function onSheetTouchMove(event) {
         if (Math.abs(dx) * 1.2 >= Math.abs(dy) || !sheetGesture[action]
             || sheetHasTextSelection(sheetGesture.target)
             || (sheetGesture.textHold && performance.now() - sheetGesture.start > 450)) {
-            sheetGesture = null;
+            endSheetGesture({ type: 'touchcancel' });
             return;
         }
         sheetGesture.action = action;
@@ -497,11 +501,27 @@ function endSheetGesture(event) {
     const drag = sheetGesture;
     if (!drag) return;
     sheetGesture = null;
+    unwatchSheet?.();
+    unwatchSheet = null;
     if (!nav || !drag.action) return;
     const finished = event?.type !== 'touchcancel' && !event?.touches?.length
         && event?.changedTouches?.[0]?.identifier === drag.id;
     suppressDockClick();
     suppressSheetClick = true;
+    if (event?.immediate) {
+        clearTimeout(sheetRestoreTimer);
+        if (drag.from && composerOpen) {
+            ++dockTransitionToken;
+            sheetExpandedPose = null;
+            clearDockMorphStyles();
+            document.documentElement.classList.remove('modern-dock-composer-animating', 'modern-dock-composer-tracking');
+            finishDockGlassMorph(nav, true);
+        } else {
+            nav.style.transform = '';
+            nav.style.transition = '';
+        }
+        return;
+    }
     if (finished && drag.action === 'expand' && drag.dy <= -EXPAND_DISTANCE) {
         void expandComposerFromDock();
         return;
@@ -577,7 +597,8 @@ async function expandComposerFromDock() {
 // ---------------------------------------------------------------------------
 
 function onSidebarTouchStart(event) {
-    if (!document.body.classList.contains('mobile-sidebar-open')) return;
+    endSidebarGesture({ type: 'touchcancel' });
+    if (!document.body.classList.contains('mobile-sidebar-open') || event.touches.length !== 1) return;
     const overlay = getSidebarOverlay();
     if (!overlay) return;
     const target = event.target;
@@ -586,18 +607,23 @@ function onSidebarTouchStart(event) {
     if (!touch) return;
     const scroller = findScroller(target, overlay);
     if (scroller && scroller.scrollTop > 0) return;
-    sidebarGesture = { y: touch.clientY, dy: 0, locked: false };
+    sidebarGesture = { id: touch.identifier, y: touch.clientY, dy: 0, locked: false, overlay };
+    unwatchSidebar = watchTransientInput(() => endSidebarGesture({ type: 'touchcancel' }));
 }
 
 function onSidebarTouchMove(event) {
     if (!sidebarGesture) return;
     const touch = event.touches[0];
-    if (!touch) return;
+    if (event.touches.length !== 1 || touch?.identifier !== sidebarGesture.id
+        || !sidebarGesture.overlay.isConnected || !document.body.classList.contains('mobile-sidebar-open')) {
+        endSidebarGesture({ type: 'touchcancel' });
+        return;
+    }
     const dy = touch.clientY - sidebarGesture.y;
     if (!sidebarGesture.locked) {
         if (Math.abs(dy) < 8) return;
         if (dy < 0) {
-            sidebarGesture = null;
+            endSidebarGesture({ type: 'touchcancel' });
             return;
         }
         sidebarGesture.locked = true;
@@ -606,11 +632,16 @@ function onSidebarTouchMove(event) {
     sidebarGesture.dy = dy;
 }
 
-function endSidebarGesture() {
-    if (!sidebarGesture) return;
-    const { dy } = sidebarGesture;
+function endSidebarGesture(event) {
+    const gesture = sidebarGesture;
+    if (!gesture) return;
     sidebarGesture = null;
-    if (dy >= CLOSE_DISTANCE) void hooks.closeSidebar?.();
+    unwatchSidebar?.();
+    unwatchSidebar = null;
+    const finished = event?.type === 'touchend' && !event.touches?.length
+        && event.changedTouches?.[0]?.identifier === gesture.id
+        && gesture.overlay.isConnected && document.body.classList.contains('mobile-sidebar-open');
+    if (finished && gesture.dy >= CLOSE_DISTANCE) void hooks.closeSidebar?.();
 }
 
 // ---------------------------------------------------------------------------
@@ -653,7 +684,7 @@ export function setupDockGestures(overrides = {}) {
     window.matchMedia(MOBILE_QUERY).addEventListener('change', () => {
         // 幅をまたいだら、引いたままの状態を戻す。
         endSheetGesture({ type: 'touchcancel' });
-        endSidebarGesture();
+        endSidebarGesture({ type: 'touchcancel' });
         nav?.style.setProperty('--dock-drag', '0px');
         if (composerOpen) void closeComposerFromDock();
     });

@@ -1147,40 +1147,13 @@ export async function renderPost(post, author, options = {}) {
                 postEl.dataset.clampContent = '1';
                 clampEl.dataset.postSizeTarget = 'clamp';
                 // 切り取られていないポストに開閉ボタンを置かない。溢れたときに作る。
-                let toggleBtn = null;
-                const ensureToggleBtn = () => {
-                    if (!toggleBtn?.isConnected) toggleBtn = getPostClampButton(clampEl);
-                    return toggleBtn;
-                };
-
-                postEl.__finalizeImagesRoot = targetEl;
+                postEl.__finalizeImagesRoot = clampEl;
                 postEl.__clampTargetEl = clampEl;
-                postEl.__hideClampToggle = () => toggleBtn?.classList.remove('is-visible');
                 postEl.__finalizeSize = () => {
-                    if (clampEl.querySelector('.attachment-item-video')) {
-                        delete clampEl.dataset.postSizeTarget;
-                        clampEl.classList.remove('post-content-expanded');
-                        if (toggleBtn) {
-                            toggleBtn.classList.remove('is-visible', 'expanded');
-                            toggleBtn.setAttribute('aria-expanded', 'false');
-                            toggleBtn.textContent = t('post.show_more');
-                        }
-                        return;
+                    if (!clampEl.dataset.postSizeTarget && !clampEl.querySelector('.attachment-item-video')) {
+                        clampEl.dataset.postSizeTarget = 'clamp';
                     }
-                    clampEl.dataset.postSizeTarget = 'clamp';
-                    if (clampEl.classList.contains('post-content-expanded')) {
-                        ensureToggleBtn().classList.add('is-visible');
-                        return;
-                    }
-                    const scrollHeight = clampEl.scrollHeight || 0;
-                    const clientHeight = clampEl.clientHeight || 0;
-                    const clampLimit = Number.parseFloat(window.getComputedStyle(clampEl).maxHeight);
-
-                    const isOverflowing = (Number.isFinite(clampLimit) && scrollHeight > clampLimit + 1) ||
-                                          (clientHeight > 0 && scrollHeight > clientHeight + 1);
-
-                    if (isOverflowing) ensureToggleBtn().classList.add('is-visible');
-                    else toggleBtn?.classList.remove('is-visible');
+                    applyMeasuredClamp(clampEl, measurePostClamp(clampEl));
                 };
             }
         }
@@ -1257,7 +1230,6 @@ function settlePostSize(postEl) {
         delete postEl.__clampTargetEl.__clampPostEl;
         clampSizeTargets.delete(postEl);
         delete postEl.__clampTargetEl;
-        delete postEl.__hideClampToggle;
     }
     stopWatchingPostSize(postEl);
 }
@@ -1284,6 +1256,7 @@ function watchClampPostSize(postEl) {
                 clampMeasureFrame = null;
                 const pending = [...queuedClampEntries.values()];
                 queuedClampEntries.clear();
+                const measurements = [];
                 for (const entry of pending) {
                     const target = entry.target.__clampPostEl;
                     if (!target || typeof target.__finalizeSize !== 'function') {
@@ -1298,13 +1271,12 @@ function watchClampPostSize(postEl) {
                     }
                     // 非表示の間は大きさが取れない。表示された時点で届く分で判定する。
                     if (entry.contentRect.width === 0 || entry.contentRect.height === 0) continue;
-                    const clampLimit = Number.parseFloat(window.getComputedStyle(entry.target).maxHeight);
-                    if (Number.isFinite(clampLimit) && entry.contentRect.height < clampLimit - 1) {
-                        target.__hideClampToggle?.();
-                    } else {
-                        target.__finalizeSize();
-                    }
-                    if (!hasUnsettledPostImages(target)) settlePostSize(target);
+                    measurements.push([target, measurePostClamp(entry.target, entry.contentRect.height), hasUnsettledPostImages(target)]);
+                }
+                // 一覧のレイアウトは全ポストの計測後に一度だけ更新する。
+                for (const [target, result, hasImages] of measurements) {
+                    applyMeasuredClamp(target.__clampTargetEl, result);
+                    if (!hasImages) settlePostSize(target);
                     else watchPostSize(target);
                 }
             });
@@ -1317,10 +1289,35 @@ function watchClampPostSize(postEl) {
 }
 
 
-function getPostClampButton(target) {
+function measurePostClamp(target, contentHeight = Infinity) {
+    if (target.querySelector('.attachment-item-video')) return null;
+    if (target.classList.contains('post-content-expanded')) return true;
+    const limit = Number.parseFloat(getComputedStyle(target).maxHeight);
+    if (contentHeight < limit - 1) return false;
+    const height = target.clientHeight;
+    const scrollHeight = target.scrollHeight;
+    return scrollHeight > limit + 1 || (height > 0 && scrollHeight > height + 1);
+}
+
+function applyMeasuredClamp(target, value) {
+    const button = getPostClampButton(target, value === true);
+    if (value === null) {
+        delete target.dataset.postSizeTarget;
+        target.classList.remove('post-content-expanded');
+        if (button) {
+            button.classList.remove('expanded');
+            button.setAttribute('aria-expanded', 'false');
+            button.textContent = t('post.show_more');
+        }
+    }
+    button?.classList.toggle('is-visible', value === true);
+}
+
+function getPostClampButton(target, create = true) {
     const body = target.parentElement?.matches('.post-body') ? target.parentElement : target;
     const existing = body.nextElementSibling;
     if (existing?.matches('.post-clamp-toggle')) return existing;
+    if (!create) return null;
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'post-clamp-toggle';
@@ -1610,6 +1607,10 @@ const loadPostActions = lazyModule(() => import('./postActions.js'));
 export const copyPost = lazyAction(loadPostActions, 'copyPost');
 
 export const pinPost = lazyAction(loadPostActions, 'pinPost');
+
+export function releaseRealtimePostMetrics(element) {
+    loadPostActions.current?.releaseRealtimePostMetrics(element);
+}
 
 export function applyRealtimePostMetrics(...args) {
     void dispatchLazy(loadPostActions, 'applyRealtimePostMetrics', ...args);

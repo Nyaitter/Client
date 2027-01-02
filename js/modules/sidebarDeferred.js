@@ -17,8 +17,8 @@ import {
     getUserDisplayId,
     matchesMedia,
 } from '../utils/helpers.js';
-import { detachPanelToViewport, positionPanelInViewport, restoreDetachedPanel, restoreDetachedPanelsIn, syncNavIndicator } from './sidebar.js';
-import { createSidebarOverflowMotion } from './sidebarOverflowMotion.js';
+import { restoreDetachedPanel, restoreDetachedPanelsIn, syncNavIndicator } from './sidebar.js';
+import { createSidebarOverflowMotion, positionPanelInViewport, detachPanelToViewport } from './sidebarOverflowMotion.js';
 import '../iconsExtra.js';
 
 function getSafeWidgetUrl(value) {
@@ -38,7 +38,16 @@ let lastRecommendationsViewer = null;
 
 const sidebarHidden = window.matchMedia?.('(max-width: 880px)');
 
-export async function loadRightSidebar() {
+function resumeRightSidebar() {
+    if (!sidebarHidden?.matches && !document.hidden
+        && document.documentElement.dataset.guestAccess === 'ready') {
+        void loadRightSidebar({ retryRecommendations: true });
+    }
+}
+window.addEventListener('online', resumeRightSidebar);
+document.addEventListener('visibilitychange', resumeRightSidebar);
+
+export async function loadRightSidebar({ retryRecommendations = false } = {}) {
     const viewer = getCurrentUser()?.id ?? null;
     if (viewer !== lastRecommendationsViewer) {
         lastRecommendationsViewer = viewer;
@@ -70,7 +79,7 @@ export async function loadRightSidebar() {
         }
     }
 
-    const data = await loadRecommendedUsers().catch(() => []);
+    const data = await loadRecommendedUsers({ background: true, retry: retryRecommendations }).catch(() => []);
     if (data === null || viewer !== (getCurrentUser()?.id ?? null)) return;
     const widgetLinks = globalThis.NyaitterClientConfig?.widgetLinks;
     const linkItems = Array.isArray(widgetLinks) ? widgetLinks : [];
@@ -131,7 +140,7 @@ export async function loadRightSidebar() {
                     await window.handleFollowToggle(userId, button);
                     if (userIdListIncludes(getCurrentUser()?.follow, userId)) {
                         setRecommendedUsersCache(null);
-                        void loadRightSidebar();
+                        void loadRightSidebar({ retryRecommendations: true });
                     }
                 };
             });

@@ -77,6 +77,37 @@ function browserHint() {
     return { os, engine, family: identity?.[0] || 'other', major: identity && Number(identity[1].exec(ua)[1]) };
 }
 
+// Only fixed chrome is inspected. Keep hit-test categories and flags, never
+// selectors, URLs, identifiers, text, event payloads or arbitrary attributes.
+function dockInputSnapshot() {
+    const nav = document.getElementById('left-nav');
+    if (!nav) return { present: false };
+    const root = document.documentElement;
+    const style = getComputedStyle(nav);
+    const candidates = [...document.querySelectorAll('.modal-overlay:not(.hidden):not([hidden]):not(.modal-animate-leave)')];
+    const items = [...nav.querySelectorAll('#nav-menu-top > a.nav-item')].filter(item => item.getClientRects().length)
+        .map((item, index) => {
+            const r = item.getBoundingClientRect();
+            const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+            return { index, pointerEvents: getComputedStyle(item).pointerEvents, inert: Boolean(item.closest('[inert]')),
+                hit: !hit ? 'none' : item.contains(hit) ? 'item' : nav.contains(hit) ? 'dock' :
+                    hit.closest('dialog, .modal-overlay, #mobile-sidebar-overlay') ? 'modal' : 'outside' };
+        });
+    return {
+        present: true, pointerEvents: style.pointerEvents, visibility: style.visibility,
+        inert: Boolean(nav.closest('[inert]')), hiddenDocument: document.hidden,
+        guestReady: root.dataset.guestAccess === 'ready', offline: root.dataset.offlineSession === 'true',
+        drawerOpen: document.body.classList.contains('mobile-sidebar-open'),
+        holding: Boolean(nav.querySelector('#nav-menu-top.nav-pill-holding')),
+        composerOpen: root.classList.contains('modern-dock-composer-open'),
+        composerAnimating: root.classList.contains('modern-dock-composer-animating'),
+        composerClosing: root.classList.contains('modern-dock-composer-closing'),
+        dragging: root.classList.contains('modern-dock-dragging') || root.classList.contains('modern-dock-composer-tracking'),
+        modalGateCount: candidates.length, visibleModalCount: candidates.filter(el => el.getClientRects().length).length,
+        nativeDialogsOpen: document.querySelectorAll('dialog[open]').length, items,
+    };
+}
+
 function diagnostics(time) {
     const viewport = window.visualViewport;
     const navigation = performance.getEntriesByType('navigation')[0];
@@ -90,6 +121,7 @@ function diagnostics(time) {
     return {
         format: 1, browserHint: browserHint(), captured: time.toISOString(), versionMirror: version(), uptimeMs: Math.round(performance.now()),
         screen: pick(document.body.dataset.activeScreen, [...screens]) || 'other',
+        dockInput: dockInputSnapshot(),
         viewport: {
             width: innerWidth, height: innerHeight, dpr: devicePixelRatio, scrollX, scrollY,
             visualWidth: viewport?.width, visualHeight: viewport?.height, scale: viewport?.scale,

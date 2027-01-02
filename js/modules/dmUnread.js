@@ -1,4 +1,5 @@
 import { getCurrentUser, getDmUnreadCounts } from '../state.js';
+import { setDmUnreadTotal } from './navUnreadCounts.js';
 
 const changes = new EventTarget();
 let revision = 0;
@@ -9,8 +10,8 @@ export function applyThreadRead(targetDmId, nextCount) {
     const previous = Number(counts.get(String(targetDmId)) || 0);
     counts.set(String(targetDmId), nextCount);
     const user = getCurrentUser();
-    if (user && previous !== nextCount) {
-        user.unreadDmTotal = Math.max(0, Number(user.unreadDmTotal || 0) - previous + nextCount);
+    if (user) {
+        setDmUnreadTotal(user, Math.max(0, Number(unreadTotal() || 0) - previous + nextCount));
     }
 }
 
@@ -35,9 +36,8 @@ document.addEventListener('current-user-change', () => {
 export function applyDmUnreadEvent(event) {
     const total = Number(event.unread_count);
     if (!Number.isSafeInteger(total) || total < 0) return false;
-    const changed = total !== unreadTotal();
     revision++;
-    getCurrentUser().unreadDmTotal = total;
+    const changed = setDmUnreadTotal(getCurrentUser(), total);
     const counts = getDmUnreadCounts();
     if (event.dm_id == null) counts.clear();
     else counts.delete(String(event.dm_id));

@@ -48,6 +48,7 @@ import {
     hidePost,
     removePostFromTimeline,
     renderPost,
+    setActionCount,
     setActionCountAnimated,
 } from './posts.js';
 import { removeOfflineTimelinePost } from './offlineTimeline.js';
@@ -134,7 +135,7 @@ function actionCountSpan(button) {
 }
 
 const metricSpanCache = new WeakMap();
-function applyMetricPatchToElement(element, patch) {
+function applyMetricPatchToElement(element, patch, animate = true) {
     let spans = metricSpanCache.get(element);
     if (!spans) {
         spans = {};
@@ -147,7 +148,8 @@ function applyMetricPatchToElement(element, patch) {
         }
         const span = spans[key];
         if (!span) continue;
-        setActionCountAnimated(span, patch[key]);
+        if (animate) setActionCountAnimated(span, patch[key]);
+        else setActionCount(span, patch[key]);
     }
 }
 
@@ -155,6 +157,7 @@ function ensureMetricObserver() {
     if (metricObserver || typeof IntersectionObserver === 'undefined') return metricObserver;
     metricObserver = new IntersectionObserver((entries) => {
         for (const entry of entries) {
+            if (!entry.target.isConnected || !metricElementNear.has(entry.target)) continue;
             metricElementNear.set(entry.target, entry.isIntersecting);
             if (!entry.isIntersecting) continue;
             const pending = pendingMetricPatches.get(entry.target);
@@ -165,6 +168,17 @@ function ensureMetricObserver() {
         }
     }, { rootMargin: '480px 0px' });
     return metricObserver;
+}
+
+export function releaseRealtimePostMetrics(element) {
+    if (!metricElementNear.delete(element)) return;
+    metricObserver?.unobserve(element);
+    const pending = pendingMetricPatches.get(element);
+    if (pending) {
+        pendingMetricPatches.delete(element);
+        // タブのキャッシュへ戻る場合も、最新の数値をアニメーションなしで残す。
+        applyMetricPatchToElement(element, pending, false);
+    }
 }
 
 export function applyRealtimePostMetrics(event) {

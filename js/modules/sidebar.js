@@ -1,3 +1,4 @@
+import { watchTransientInput } from '../utils/transientInput.js';
 import { lazyModule } from '../utils/lazyModule.js';
 import { openMobileSidebar, preloadMobileSidebar } from './mobileSidebarLoader.js';
 import { DOM } from '../dom.js';
@@ -276,9 +277,10 @@ export function bindHoldableNav(menu) {
     };
     // タッチのドラッグは、離した後にクリックを生まない。次のクリック
     // だけではフラグが消えず、次のタップを 1 回分食うため、時間でも消す。
-    const armSuppress = () => {
+    const armSuppress = ({ interrupted = false } = {}) => {
+        clearSuppress();
         suppressNextClick = true;
-        if (suppressTimer) clearTimeout(suppressTimer);
+        if (interrupted) return;
         suppressTimer = window.setTimeout(() => {
             suppressNextClick = false;
             suppressTimer = null;
@@ -288,9 +290,10 @@ export function bindHoldableNav(menu) {
     menu.addEventListener('pointerdown', (event) => {
         // 新しい指の動きが始まるときは、前のドラッグの抑制は終わりである。
         // ドラッグ直後のクリックは、pointerdown より先に届くため消えない。
+        if (drag) interruptHold();
         clearSuppress();
         menu.classList.remove('nav-pill-holding');
-        if (prefersReducedMotion() || event.button !== 0) return;
+        if (prefersReducedMotion() || event.button !== 0 || event.isPrimary === false) return;
         const item = event.target.closest('a.nav-item');
         if (!item || item.classList.contains('nav-item-post')) return;
         const indicator = menu.querySelector(':scope > .nav-active-indicator');
@@ -307,9 +310,22 @@ export function bindHoldableNav(menu) {
             moved: false,
             armed: false,
             timer: null,
+            lifetime: new AbortController(),
+            unwatch: null,
         };
-        // 長押しが成立したら掴む。指が動いたら下の pointermove で外す。
         const current = drag;
+        current.unwatch = watchTransientInput(interruptHold);
+        const { signal } = current.lifetime;
+        window.addEventListener('pointerup', event => {
+            if (drag === current && event.pointerId === current.pointerId && !menu.contains(event.target)) interruptHold();
+        }, { capture: true, signal });
+        window.addEventListener('pointercancel', event => {
+            if (drag === current && event.pointerId === current.pointerId && !menu.contains(event.target)) interruptHold();
+        }, { capture: true, signal });
+        window.addEventListener('pointerdown', event => {
+            if (drag === current && !menu.contains(event.target)) interruptHold();
+        }, { capture: true, signal });
+        // 長押しが成立したら掴む。指が動いたら下の pointermove で外す。
         drag.timer = window.setTimeout(() => {
             if (drag !== current || current.moved) return;
             current.armed = true;
@@ -339,23 +355,53 @@ export function bindHoldableNav(menu) {
     });
 
     // 掴んだ見た目（少し持ち上がったピル）を元へ戻す。
-    const resetArmedVisual = () => {
+    const resetArmedVisual = ({ immediate = false } = {}) => {
         menu.classList.remove('nav-pill-holding');
         const indicator = menu.querySelector(':scope > .nav-active-indicator');
         if (!indicator) return;
-        indicator.style.transition = 'transform 0.16s ease-out, border-radius 0.16s ease-out';
+        indicator.style.transition = immediate ? '' : 'transform 0.16s ease-out, border-radius 0.16s ease-out';
         clearLiquidTransform(indicator);
-        window.setTimeout(() => {
+        if (!immediate) window.setTimeout(() => {
             if (indicator.isConnected) indicator.style.transition = '';
         }, 180);
     };
 
-    const releaseHold = () => {
-        if (!drag) return;
-        if (drag.timer) clearTimeout(drag.timer);
+    // Retire ownership before releasing capture, since lostpointercapture may
+    // be delivered as part of that release.
+    const takeDrag = () => {
+        const current = drag;
+        if (!current) return null;
         drag = null;
+        if (current.timer) clearTimeout(current.timer);
+        current.unwatch?.();
+        current.lifetime.abort();
+        if (menu.hasPointerCapture(current.pointerId)) {
+            try { menu.releasePointerCapture(current.pointerId); } catch (_) {}
+        }
+        return current;
+    };
+
+    const releaseHold = () => {
+        if (!takeDrag()) return;
         resetArmedVisual();
     };
+
+    function interruptHold() {
+        const current = takeDrag();
+        if (!current) return;
+        armSuppress({ interrupted: true });
+        if (current.armed || current.moved) {
+            const indicator = menu.querySelector(':scope > .nav-active-indicator');
+            if (indicator) {
+                clearLiquidTimers(indicator);
+                const active = menu.querySelector(':scope > a.nav-item.active');
+                if (active) setNavIndicatorRect(indicator, navRectInMenu(menu, active));
+            }
+            resetArmedVisual({ immediate: true });
+        } else {
+            menu.classList.remove('nav-pill-holding');
+        }
+    }
 
     menu.addEventListener('pointermove', (event) => {
         if (!drag || event.pointerId !== drag.pointerId) return;
@@ -371,7 +417,7 @@ export function bindHoldableNav(menu) {
         if (!drag.moved && Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) < HOLD_DRAG_PX) return;
         const indicator = menu.querySelector(':scope > .nav-active-indicator');
         if (!indicator) {
-            drag = null;
+            interruptHold();
             return;
         }
         if (!drag.moved) {
@@ -405,7 +451,7 @@ export function bindHoldableNav(menu) {
         const wasDrag = drag.moved;
         const fingerX = drag.fingerX;
         const fingerY = drag.fingerY;
-        drag = null;
+        takeDrag();
         menu.classList.remove('nav-pill-holding');
         if (!wasDrag) {
             // 長押ししたまま離した。掴んだ見た目だけ戻す。
@@ -455,8 +501,7 @@ export function bindHoldableNav(menu) {
         if (!drag || event.pointerId !== drag.pointerId) return;
         const wasDrag = drag.moved;
         const from = drag.from;
-        if (drag.timer) clearTimeout(drag.timer);
-        drag = null;
+        takeDrag();
         menu.classList.remove('nav-pill-holding');
         if (!wasDrag) {
             resetArmedVisual();
@@ -477,10 +522,13 @@ export function bindHoldableNav(menu) {
 
     menu.addEventListener('pointerup', finishDrag);
     menu.addEventListener('pointercancel', cancelDrag);
+    menu.addEventListener('lostpointercapture', event => {
+        if (event.target === menu && drag?.pointerId === event.pointerId && !menu.hasPointerCapture(event.pointerId)) interruptHold();
+    });
     menu.addEventListener(
         'click',
         (event) => {
-            if (!suppressNextClick) return;
+            if (event.detail === 0 || !suppressNextClick) return;
             clearSuppress();
             event.stopPropagation();
             event.preventDefault();
@@ -495,17 +543,8 @@ export function bindHoldableNav(menu) {
 
 // ガラスの内側にあると position:fixed の座標がずれるため、一時的に外へ移す。
 // 閉じたときは元の位置へ戻す。
-const detachedPanelHomes = new Map();
+export const detachedPanelHomes = new Map();
 
-export function detachPanelToViewport(panel, container = document.body) {
-    if (!panel || detachedPanelHomes.has(panel)) return;
-    detachedPanelHomes.set(panel, {
-        parent: panel.parentNode,
-        nextSibling: panel.nextSibling,
-    });
-    panel.classList.add('nav-overflow-panel-detached');
-    container.appendChild(panel);
-}
 
 export function restoreDetachedPanel(panel) {
     const home = detachedPanelHomes.get(panel);
@@ -532,75 +571,6 @@ export function restoreDetachedPanelsIn(root) {
     }
 }
 
-// パネルを切替ボタンのそばに置き、画面内に収める。配置は一度置いて
-// から実測で確かめ、はみ出しがあれば直す。倍率や座標系の違いに
-// 依存しない。
-export function positionPanelInViewport(panel, toggle) {
-    if (!panel || !toggle || panel.classList.contains('hidden')) return;
-    const edgeMargin = 8;
-    const gap = 6;
-    const viewport = window.visualViewport;
-    const viewScale = viewport?.scale || 1;
-    const viewWidth = viewport?.width || window.innerWidth;
-    const viewHeight = viewport?.height || window.innerHeight;
-    const toggleRect = toggle.getBoundingClientRect();
-    const panelWidth = Math.min(240, Math.max(0, viewWidth - edgeMargin * 2));
-    panel.style.width = `${panelWidth}px`;
-    panel.style.maxHeight = `${Math.max(0, viewHeight - edgeMargin * 2)}px`;
-    const rect = panel.getBoundingClientRect();
-    let top = toggleRect.bottom + gap;
-    const postButton = toggle.closest('#left-nav, #mobile-sidebar-overlay')?.querySelector('.nav-item-post');
-    const postRect = postButton?.getBoundingClientRect();
-    const coversPost = postRect && top < postRect.bottom && top + rect.height > postRect.top;
-    if (top + rect.height > viewHeight - edgeMargin || coversPost) {
-        top = toggleRect.top - rect.height - gap;
-    }
-    top = Math.max(edgeMargin, Math.min(top, viewHeight - rect.height - edgeMargin));
-    const left = Math.max(
-        edgeMargin,
-        Math.min(toggleRect.left, viewWidth - rect.width - edgeMargin),
-    );
-    panel.style.top = `${top}px`;
-    panel.style.left = `${left}px`;
-    // パネルの枠と内側余白のぶん、項目のアイコンが切替ボタンより右へずれる。
-    // 切替ボタンのアイコン位置へ寄せて、サイドバーの縦軸に揃える。
-    const toggleIcon = toggle.querySelector('.nav-item-icon-container') || toggle.querySelector('svg');
-    const panelIcon = panel.querySelector('.nav-item-icon-container') || panel.querySelector('svg');
-    if (toggleIcon && panelIcon) {
-        const shiftX = toggleIcon.getBoundingClientRect().left - panelIcon.getBoundingClientRect().left;
-        if (shiftX) {
-            const currentLeft = Number.parseFloat(panel.style.left) || 0;
-            panel.style.left = `${currentLeft + shiftX}px`;
-        }
-    }
-    for (let i = 0; i < 2; i++) {
-        const placed = panel.getBoundingClientRect();
-        const overflowRight = placed.right - viewWidth + edgeMargin;
-        const overflowBottom = placed.bottom - viewHeight + edgeMargin;
-        // 軸合わせで左余白が 8px を下回っても、画面外へは出さない。
-        const overflowLeft = 0 - placed.left;
-        const overflowTop = edgeMargin - placed.top;
-        if (
-            overflowRight <= 0 && overflowBottom <= 0 &&
-            overflowLeft <= 0 && overflowTop <= 0
-        ) {
-            break;
-        }
-        const currentTop = Number.parseFloat(panel.style.top) || 0;
-        const currentLeft = Number.parseFloat(panel.style.left) || 0;
-        const shift = viewScale;
-        if (overflowRight > 0) {
-            panel.style.left = `${currentLeft - overflowRight / shift}px`;
-        } else if (overflowLeft > 0) {
-            panel.style.left = `${currentLeft + overflowLeft / shift}px`;
-        }
-        if (overflowBottom > 0) {
-            panel.style.top = `${currentTop - overflowBottom / shift}px`;
-        } else if (overflowTop > 0) {
-            panel.style.top = `${currentTop + overflowTop / shift}px`;
-        }
-    }
-}
 
 function placeNavIndicator(menu, rect) {
     let indicator = menu.querySelector(':scope > .nav-active-indicator');
@@ -748,17 +718,17 @@ window.addEventListener('resize', () => {
 const loadSidebarDeferred = lazyModule(() => import('./sidebarDeferred.js'));
 const rightSidebarHidden = window.matchMedia?.('(max-width: 880px)');
 rightSidebarHidden?.addEventListener?.('change', ({ matches }) => {
-    if (!matches) void loadRightSidebar();
+    if (!matches) void loadRightSidebar({ retryRecommendations: true });
 });
 window.matchMedia?.('(max-width: 544px)')?.addEventListener?.('change', ({ matches }) => {
     if (!matches && !loadSidebarDeferred.current && lastNavStructureKey !== null) setupSidebarOverflowMenu();
 });
 
-export async function loadRightSidebar() {
+export async function loadRightSidebar(options) {
     // Do not load a desktop-only sidebar on an initial narrow viewport.
     if (rightSidebarHidden?.matches && !loadSidebarDeferred.current) return;
     const module = loadSidebarDeferred.current || (await loadSidebarDeferred());
-    return module.loadRightSidebar();
+    return module.loadRightSidebar(options);
 }
 
 export function setupSidebarOverflowMenu(options) {
