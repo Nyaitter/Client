@@ -7,6 +7,7 @@ import { t } from '../../i18n.js';
 import { getCurrentUser, getRealtimeChannel } from '../../../state.js';
 import { bindDmTypingInput, createDmTypingSender, createDmTypingReceiver, normalizeDmRealtimeSend } from '../../dmTyping.js';
 import { openImageModal, openVideoModal } from '../../../dom.js';
+import { registerVideoPreviewSource } from '../../videoPreview.js';
 import { unlockAudio } from '../sound/engine.js';
 import { ICONS } from '../../../icons.js';
 import {
@@ -84,6 +85,7 @@ import {
     getInitial,
     truncate,
     attachmentKind,
+    sanitizeMediaUrl,
     formatBytes,
     fallbackMarkdown,
     safeStorage,
@@ -140,6 +142,7 @@ export function mountThread(host, {
     const attUrls = new Map();
     const attLoading = new Set();
     const attFailed = new Set();
+    let autoMediaLoading = false;
 
     let latestOwnKey = null;
     let editingKey = '';
@@ -495,6 +498,11 @@ export function mountThread(host, {
     };
 
     const attKeyOf = (msgKey, att) => `${msgKey}:${att?.id ?? att?._localId ?? ''}`;
+    const autoLoadMedia = () => {
+        const viewer = getCurrentUser();
+        return !Boolean((Number(viewer?.id) === meId ? viewer : currentUser)?.settings?.data_saver);
+    };
+
 
     const attachmentVMs = (message, key) => {
         const list = Array.isArray(message.attachments) ? message.attachments : [];
@@ -530,7 +538,8 @@ export function mountThread(host, {
                 } else if (attUrls.has(attKey)) {
                     url = attUrls.get(attKey);
                     state = 'ready';
-                } else if (attLoading.has(attKey)) {
+                } else if (attLoading.has(attKey) ||
+                    ((kind === 'video' || kind === 'audio') && autoLoadMedia() && !attFailed.has(attKey))) {
                     state = 'loading';
                 }
             } else {
@@ -764,6 +773,7 @@ export function mountThread(host, {
             bottomSpacer.style.height = '0px';
             lastWindowSignature = '';
             updateTopStatus();
+            listEl.dispatchEvent(new Event('video-source-change'));
             return;
         }
         const viewportHeight = scroller.clientHeight || 600;
@@ -824,6 +834,8 @@ export function mountThread(host, {
             : '';
         updateTopStatus();
         hydrateRendered();
+        autoLoadVisibleMedia();
+        listEl.dispatchEvent(new Event('video-source-change'));
         if (editingKey) {
             const editInput = listEl.querySelector('[data-role="edit-input"]');
             if (editInput && document.activeElement !== editInput) {
@@ -941,6 +953,31 @@ export function mountThread(host, {
         }
     }
 
+    // Encrypted media requires the complete authenticated file before it can
+    // be played. Start at most one automatic download of visible media, never
+    // all of the virtual window or an arbitrary attached document.
+    function autoLoadVisibleMedia() {
+        if (destroyed || !surfaceVisible || !isCurrent() || autoMediaLoading || !autoLoadMedia()
+            || typeof api?.decryptAttachment !== 'function') return;
+        const viewport = scroller.getBoundingClientRect();
+        for (const node of listEl.querySelectorAll('.mcs-msg-att[data-kind="video"], .mcs-msg-att[data-kind="audio"]')) {
+            const row = node.closest('.mcs-msg-row');
+            const rowKey = row?.dataset.key;
+            const rect = node.getBoundingClientRect();
+            if (!rowKey || rect.bottom <= viewport.top || rect.top >= viewport.bottom) continue;
+            const { attachment } = messageAndAttachmentByKey(rowKey, node.dataset.attId);
+            if (!attachment?.e2e) continue;
+            const key = attKeyOf(rowKey, attachment);
+            if (!attMeta.has(key) || attUrls.has(key) || attLoading.has(key) || attFailed.has(key)) continue;
+            autoMediaLoading = true;
+            void loadEncryptedAttachment(key, attachment, { silent: true }).finally(() => {
+                autoMediaLoading = false;
+                if (!destroyed && surfaceVisible) scheduleRender();
+            });
+            return;
+        }
+    }
+
     function messageAndAttachmentByKey(rowKey, attId) {
         const message = state.items.find((item) => messageKey(item) === String(rowKey));
         if (!message) return {};
@@ -966,7 +1003,8 @@ export function mountThread(host, {
             })
             .catch((error) => {
                 if (destroyed || isAbortError(error)) return null;
-                if (!silent) attFailed.add(attKey);
+                // Failed automatic reads must not retry on every render.
+                attFailed.add(attKey);
                 if (!silent) handlers.onToast?.(t('post.attachment_download_failed'));
                 return null;
             })
@@ -1948,7 +1986,25 @@ export function mountThread(host, {
         }
         if (action === 'open-video') {
             const video = actionTarget.parentElement?.querySelector('video');
-            if (video) openVideoModal(video, actionTarget);
+            if (video) {
+                const attId = actionTarget.dataset.attId;
+                const src = video.getAttribute('src');
+                registerVideoPreviewSource(video, {
+                    root: listEl,
+                    valid: () => {
+                        if (destroyed || !surfaceVisible || !isCurrent()) return false;
+                        const { message } = messageAndAttachmentByKey(rowKey, attId);
+                        if (!message || message.deleted || message.deleted_at) return false;
+                        const item = attachmentVMs(message, rowKey).find(item => item.id === attId);
+                        return item?.kind === 'video' && sanitizeMediaUrl(item.url) === src;
+                    },
+                    locate: () => Array.from(listEl.querySelectorAll('.mcs-msg-att-video-wrap video')).find(candidate =>
+                        candidate.closest('.mcs-msg-row')?.dataset.key === rowKey
+                        && candidate.closest('[data-att-id]')?.dataset.attId === attId
+                        && candidate.getAttribute('src') === src),
+                });
+                openVideoModal(video, actionTarget);
+            }
             return;
         }
         if (action === 'download-attachment') {
@@ -2058,7 +2114,7 @@ export function mountThread(host, {
                 overscan: 8,
             });
             const nextSignature = `${nextWin.start}:${nextWin.end}:${nextWin.topPad}:${nextWin.bottomPad}:${stickBottom ? 1 : 0}:${state.items.length}`;
-            if (nextSignature === lastWindowSignature) return;
+            if (nextSignature === lastWindowSignature) { autoLoadVisibleMedia(); return; }
             renderWindow();
         };
         if (typeof requestAnimationFrame === 'function') requestAnimationFrame(run);
@@ -2503,6 +2559,7 @@ export function mountThread(host, {
             const next = Boolean(show);
             if (surfaceVisible === next || destroyed) return;
             surfaceVisible = next;
+            listEl.dispatchEvent(new Event('video-source-change'));
             if (!next) {
                 clearTimeout(readTimer);
                 readTimer = null;
@@ -2556,6 +2613,7 @@ export function mountThread(host, {
             typingCleanupAllowed = allowNetworkCleanup;
             clearTyping();
             destroyed = true;
+            listEl.dispatchEvent(new Event('video-source-change'));
             typingInputBinding?.abort();
             lifetime.abort();
             callController?.abort();

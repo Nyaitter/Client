@@ -10,9 +10,10 @@ const VERSION='a'.repeat(40), REPO='fixture/client';
 const sourceHtml=readFileSync(join(ROOT,'index.html'),'utf8');
 const HTTP_CSP="default-src 'self'; script-src 'self' https:; style-src 'self' 'unsafe-inline' https:; connect-src 'self' https:; img-src 'self' data: https:;";
 const shellHref=sourceHtml.match(/id="shell-styles" href="\.\/([^"]+)"/)[1];
+const moduleHref=sourceHtml.match(/id="boot-module" src="\.\/([^"]+)"/)[1];
 const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.webmanifest':'application/manifest+json','.svg':'image/svg+xml'};
 async function serve(t){
-    let unavailable=false,shellMissing=false,codeMissing=false,offline503=false;
+    let unavailable=false,shellMissing=false,codeMissing=false,offline503=false,bootFailures=0,retryScenario=false;
     const requests=[];let origin;
     const server=createServer((req,res)=>{
         const u=new URL(req.url,'http://localhost');const f=u.pathname.replace(/^\/app\//,'');
@@ -26,17 +27,27 @@ async function serve(t){
         if(f==='seed')return write(sourceHtml.replace(/<script type="module" id="boot-module"[^>]*><\/script>/,''),200,'text/html');
         if(f===''||f==='index.html')return write(sourceHtml,200,'text/html');
         if(f===shellHref&&shellMissing)return write('missing shell',404);
+        if(f===moduleHref && bootFailures>0){bootFailures--;return write('temporary code unavailable',503);}
         if(codeMissing&&(/^(?:dist\/|boot-globals\.|client-version-entry\.js)/.test(f)))return write('missing code',404);
         if(f==='sw.js')return write(readFileSync(join(ROOT,'sw.js'),'utf8').replace("'https://cdn.nyaitter.jp'",JSON.stringify(origin+'/cdn')),200,'text/javascript');
         if(f==='manifest.json')return write(JSON.stringify({client_nap:REPO,api_url:origin+'/app/fixture-api/'}),200,'application/json');
-        if(f.startsWith('fixture-api/'))return write('{}',200,'application/json');
+        if(f.startsWith('fixture-api/')){
+            const api=f.slice('fixture-api/'.length);
+            const payloads={
+                status:{client_limits:{},client_config:{}},
+                'auth/me':{user:null},
+                'auth/providers':{providers:[],guestBrowsingAllowed:true},
+                'posts/page':{posts:[],context:{users:[]},has_more:false}
+            };
+            return write(JSON.stringify(retryScenario?(payloads[api]||{}):{}),200,'application/json');
+        }
         if(f==='config.js')return write(readFileSync(join(ROOT,f),'utf8'),200,'text/javascript');
         try{return write(readFileSync(join(ROOT,f)),200,mime[extname(f)]||'application/octet-stream');}
         catch{return write('missing',404);}
     });
     server.listen(0,'127.0.0.1');await once(server,'listening');origin='http://127.0.0.1:'+server.address().port;
     t.after(()=>{server.closeAllConnections();server.close()});
-    return {origin,requests,blockCode:()=>{codeMissing=true;shellMissing=true;},blockShell:()=>{shellMissing=true;},offline:(v=true,http503=false)=>{unavailable=v;offline503=http503}};
+    return {origin,requests,failStartup:(count=1)=>{retryScenario=true;bootFailures=count;},blockCode:()=>{codeMissing=true;shellMissing=true;},blockShell:()=>{shellMissing=true;},offline:(v=true,http503=false)=>{unavailable=v;offline503=http503}};
 }
 async function browserPage(t,engine,origin,theme){
     const base=process.env.NYAITTER_BROWSER_DEPS;
@@ -125,4 +136,26 @@ for(const engine of ['chromium','webkit'])test(engine+' only shell missing: keep
     if(process.env.NYAITTER_BOOT_EVIDENCE_DIR)await page.screenshot({path:join(process.env.NYAITTER_BOOT_EVIDENCE_DIR,engine+'-shell-error.png')});
     await page.locator('#mainjs-error-close').click();
     await page.locator('#mainjs-error-dialog').waitFor({state:'hidden'});
+});
+
+for(const engine of ['chromium','webkit'])test(engine+' one transient startup asset error recovers normally; persistent failure stops after one retry',{timeout:60000},async t=>{
+    const srv=await serve(t),page=await browserPage(t,engine,srv.origin,'light');
+    srv.failStartup(1);
+    await page.goto(srv.origin+'/app/',{waitUntil:'commit'});
+    await page.waitForFunction(()=>document.querySelector('#loading-overlay')?.classList.contains('hidden'),null,{timeout:20000});
+    assert.equal(srv.requests.filter(r=>r.url==='/app/'+moduleHref).length,2);
+    assert.equal(await page.locator('#boot-retry-btn').isVisible(),false);
+    // New tab has a fresh session guard; a persistent failure gets exactly two attempts.
+    const other=await browserPage(t,engine,srv.origin,'light');
+    await other.addInitScript(()=>{try{localStorage.setItem('nyaitter-boot-accent','#87dcd1')}catch{}});
+    srv.failStartup(5);
+    const prior=srv.requests.filter(r=>r.url==='/app/').length;
+    await other.goto(srv.origin+'/app/',{waitUntil:'commit'});
+    await other.locator('#boot-retry-btn').waitFor({state:'visible',timeout:20000});
+    assert.equal(await other.locator('#loading-overlay').getAttribute('data-failed'),'true');
+    await other.waitForTimeout(300);
+    assert.equal(srv.requests.filter(r=>r.url==='/app/').length-prior,2,'one reload, regardless of browser-internal resource retries');
+    assert.equal(await other.locator('#boot-retry-btn').evaluate(b=>getComputedStyle(b).backgroundColor),'rgb(135, 220, 209)');
+    const color=await other.locator('#boot-error-details').evaluate(b=>getComputedStyle(b).backgroundColor);
+    assert.equal(color,'rgb(135, 220, 209)');
 });

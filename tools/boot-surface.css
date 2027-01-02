@@ -7,7 +7,6 @@
     --boot-border: var(--l-border-color, #eff3f4);
     --boot-spin-track: var(--l-spin, rgba(0,0,0,.1));
     --boot-accent: var(--primary-color, #ff9900);
-    --boot-primary: color-mix(in srgb, var(--boot-accent), #000 35%);
     --boot-font: var(--nui-font, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif);
 }
 :root[data-theme="dark"] {
@@ -61,7 +60,7 @@ body.boot-offline { margin: 0; background: var(--boot-surface); }
 :is(#loading-overlay, .boot-offline, #mainjs-error-dialog) :is(.boot-retry,.boot-wait-link) {
     box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center;
     min-height: 44px; max-width: 100%; padding: .6rem 1.2rem; border-radius: 9999px;
-    background: var(--boot-primary, #a85e00); color: #fff; border: 1px solid transparent;
+    background: var(--boot-accent, #ff9900); color: #fff; border: 1px solid transparent;
     cursor: pointer; font: 700 .9rem var(--boot-font);
     text-decoration: none; text-align: center; overflow-wrap: anywhere;
 }

@@ -143,6 +143,8 @@ function attachmentsHTML(vm, ctx) {
                 media = kind === 'video'
                     ? `<div class="attachment-item-video mcs-msg-att-video-wrap"><video class="mcs-msg-att-video" src="${escapeAttr(url)}" controls playsinline preload="metadata" aria-label="${escapeAttr(rawName)}"></video><button type="button" class="attachment-video-enlarge" data-media-control data-msg-action="open-video" data-att-id="${id}" aria-label="${escapeAttr(t('video.enlarge'))}" title="${escapeAttr(t('video.enlarge'))}">${ICONS.callExpand}</button></div>`
                     : `<audio class="mcs-msg-att-audio" src="${escapeAttr(url)}" controls preload="metadata"></audio>`;
+            } else if (attachment.state === 'loading') {
+                media = `<div class="mcs-msg-att-placeholder">${createLoadingIndicator(true).outerHTML}</div>`;
             } else {
                 media = `<button type="button" class="mcs-msg-att-load" data-msg-action="load-media" data-att-id="${id}" data-kind="${kind}">${ICONS.preview || ICONS.attachment}<span>${escapeHTML(t('dm.attachment_load'))}</span></button>`;
             }
@@ -315,7 +317,24 @@ export function updateMessageRow(node, vm, ctx) {
     node.className = messageRowClass(vm);
     node.dataset.msgId = String(vm.id);
     node.dataset.sig = vm.sig;
-    node.innerHTML = messageRowInner(vm, ctx);
+    const html = messageRowInner(vm, ctx);
+    const previews = node.querySelectorAll('.mcs-msg-att-video-wrap > .attachment-video-placeholder');
+    if (!previews.length) {
+        node.innerHTML = html;
+        return;
+    }
+    const template = document.createElement('template');
+    template.innerHTML = html;
+    // Keep the live preview's original slot while unrelated row fields change.
+    for (const placeholder of previews) {
+        const wrap = placeholder.parentElement;
+        const id = wrap.parentElement.dataset.attId;
+        const replacement = [...template.content.querySelectorAll('.mcs-msg-att-video-wrap')]
+            .find(candidate => candidate.parentElement.dataset.attId === id);
+        if (replacement?.querySelector('video')?.getAttribute('src')
+            === placeholder.dataset.previewSrc) replacement.replaceWith(wrap);
+    }
+    node.replaceChildren(template.content);
 }
 
 // Same bubble markup as received messages, but no persisted message ID or actions.

@@ -109,6 +109,7 @@ export function applyColorTheme(settings = {}) {
     }
     const themeColor = document.querySelector('meta[name="theme-color"]');
     if (themeColor) themeColor.content = palette.primary_color;
+    try { localStorage.setItem('nyaitter-boot-accent', palette.primary_color); } catch {}
     return { colorTheme, palette };
 }
 

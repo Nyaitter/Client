@@ -1,5 +1,10 @@
 import { getCurrentUser } from '../state.js';
 
+// A virtualized surface can survive the disappearance of its rendered row.
+const sources = new WeakMap();
+export function registerVideoPreviewSource(video, source) {
+    sources.set(video, source);
+}
 const unavailable = '.hidden, [hidden], .attachment-item-masked';
 
 export function canPreviewVideo(video, opener) {
@@ -19,9 +24,12 @@ export function moveVideoToPreview(video, opener, frame, onInvalid) {
     const client = globalThis.NyaitterClientInstance;
     const href = location.href;
     const lifetime = new AbortController();
+    const source = sources.get(video);
+    sources.delete(video);
     const slotParent = video.parentElement;
     const placeholder = document.createElement('div');
     placeholder.className = 'attachment-video-placeholder';
+    placeholder.dataset.previewSrc = video.getAttribute('src') || '';
     placeholder.setAttribute('aria-hidden', 'true');
     placeholder.style.width = `${video.offsetWidth}px`;
     placeholder.style.aspectRatio = `${video.offsetWidth} / ${video.offsetHeight}`;
@@ -46,8 +54,10 @@ export function moveVideoToPreview(video, opener, frame, onInvalid) {
         && client === globalThis.NyaitterClientInstance;
     const canRestore = () => sameOwner() && placeholder.parentElement === slotParent
         && opener.parentElement === slotParent;
-    const valid = () => canRestore() && href === location.href && placeholder.isConnected
-        && !placeholder.closest(unavailable) && opener.isConnected && !opener.closest(unavailable);
+    const valid = () => sameOwner() && href === location.href && (source
+        ? source.valid()
+        : canRestore() && placeholder.isConnected && !placeholder.closest(unavailable)
+            && opener.isConnected && !opener.closest(unavailable));
     const chain = () => {
         const nodes = [];
         for (let node = slotParent; node; node = node.parentElement) nodes.push(node);
@@ -62,26 +72,30 @@ export function moveVideoToPreview(video, opener, frame, onInvalid) {
         for (const node of current) observer.observe(node, { childList: true, attributes: true, attributeFilter: ['class', 'hidden'] });
     };
     const check = () => {
-        if (!valid()) onInvalid({ navigation: href !== location.href, discard: !canRestore() });
+        if (!valid()) onInvalid({ navigation: href !== location.href, discard: source ? !source.valid() || !sameOwner() : !canRestore() });
         else observe();
     };
     const observer = new MutationObserver(check);
     observe();
+    source?.root.addEventListener('video-source-change', check, { signal: lifetime.signal });
     window.addEventListener('hashchange', check, { capture: true, signal: lifetime.signal });
     document.addEventListener('current-user-change', check, { capture: true, signal: lifetime.signal });
 
     return { video, opener, valid, release({ discard = false } = {}) {
         observer.disconnect();
         lifetime.abort();
-        const restore = !discard && canRestore();
-        const playing = restore && valid() && !video.paused && !video.ended;
+        const target = !discard && sameOwner() && (source
+            ? source.valid() && (canRestore() && placeholder.isConnected ? placeholder : source.locate())
+            : canRestore() && placeholder);
+        const playing = target && valid() && !video.paused && !video.ended;
         if (document.fullscreenElement === video) void document.exitFullscreen().catch(() => {});
         if (video.webkitDisplayingFullscreen) video.webkitExitFullscreen?.();
         video.classList.remove('video-preview-player');
         frame.style.removeProperty('--video-preview-ratio');
-        if (restore) {
+        if (target) {
             if (!playing) video.pause();
-            placeholder.replaceWith(video);
+            if (target !== placeholder) placeholder.remove();
+            target.replaceWith(video);
             resumePlayback(video, playing);
         } else {
             placeholder.remove();

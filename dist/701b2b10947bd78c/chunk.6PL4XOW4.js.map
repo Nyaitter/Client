@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["../../js/utils/presentationSnapshot.js"],
+  "sourcesContent": ["// A visual transition copy is not a second live component. Its existing\n// decorations are a static snapshot and it must never acquire focus or\n// enroll duplicate interactive/runtime observers.\nexport function markPresentationSnapshot(element) {\n    element.dataset.presentationSnapshot = '';\n    element.setAttribute('aria-hidden', 'true');\n    element.inert = true;\n}\n\nexport function isPresentationSnapshot(element) {\n    return Boolean(element?.closest?.('[data-presentation-snapshot]'));\n}\n"],
+  "mappings": "AAGO,SAASA,EAAyBC,EAAS,CAC9CA,EAAQ,QAAQ,qBAAuB,GACvCA,EAAQ,aAAa,cAAe,MAAM,EAC1CA,EAAQ,MAAQ,EACpB,CAEO,SAASC,EAAuBD,EAAS,CAC5C,MAAO,EAAQA,GAAS,UAAU,8BAA8B,CACpE",
+  "names": ["markPresentationSnapshot", "element", "isPresentationSnapshot"]
+}

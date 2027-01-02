@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["../../js/utils/uiSwitch.js"],
+  "sourcesContent": ["import { toggleTrack } from './uiControls.js';\n\nexport function attachSwitch(label, input) {\n    label.classList.add('nui-toggle');\n    input.classList.add('nui-toggle-input');\n    input.setAttribute('role', 'switch');\n    label.append(input);\n    input.insertAdjacentHTML('afterend', toggleTrack);\n}\n"],
+  "mappings": "mCAEO,SAASA,EAAaC,EAAOC,EAAO,CACvCD,EAAM,UAAU,IAAI,YAAY,EAChCC,EAAM,UAAU,IAAI,kBAAkB,EACtCA,EAAM,aAAa,OAAQ,QAAQ,EACnCD,EAAM,OAAOC,CAAK,EAClBA,EAAM,mBAAmB,WAAYC,CAAW,CACpD",
+  "names": ["attachSwitch", "label", "input", "toggleTrack"]
+}
