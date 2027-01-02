@@ -443,9 +443,9 @@ function bindNotificationSwipe(notice, main) {
         const dy = release.clientY - y;
         if (Math.abs(dx) <= Math.abs(dy)) return;
         const notificationId = notice.dataset.notificationId;
-        if (dx >= NOTIFICATION_SWIPE_THRESHOLD) {
+        if (dx <= -NOTIFICATION_SWIPE_THRESHOLD) {
             void markNotificationItemAsRead(notificationId, notice);
-        } else if (dx <= -NOTIFICATION_SWIPE_THRESHOLD) {
+        } else if (dx >= NOTIFICATION_SWIPE_THRESHOLD) {
             void deleteNotificationItem(notificationId, notice);
         }
     }

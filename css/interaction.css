@@ -477,17 +477,17 @@ body[data-active-screen='dm-screen'] #content-area,
 }
 
 .notification-swipe-bg-read {
-    justify-content: flex-start;
+    justify-content: flex-end;
     background-color: var(--primary-color);
 }
 
 .notification-swipe-bg-delete {
-    justify-content: flex-end;
+    justify-content: flex-start;
     background-color: var(--nui-danger, var(--like-color));
 }
 
-.notification-item.notification-swipe-right .notification-swipe-bg-read,
-.notification-item.notification-swipe-left .notification-swipe-bg-delete {
+.notification-item.notification-swipe-left .notification-swipe-bg-read,
+.notification-item.notification-swipe-right .notification-swipe-bg-delete {
     opacity: 1;
 }
 
