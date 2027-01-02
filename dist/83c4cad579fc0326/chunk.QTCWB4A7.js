@@ -1,0 +1,3 @@
+function c(t){let e=document.createElement("div"),o=t.dataset.markdownPlaceholder??t.getAttribute("placeholder")??"";e.id=t.id,e.className=t.className,Array.from(t.attributes).forEach(r=>{["id","class","rows","placeholder"].includes(r.name)||e.setAttribute(r.name,r.value)}),e.contentEditable="true",e.setAttribute("role","textbox"),e.setAttribute("aria-multiline","true"),e.spellcheck=t.spellcheck,e.dataset.markdownPlaceholder=o,e.dataset.placeholder=o,e.dataset.directContentEditor="true",e.textContent=String(t.value??"").replace(/\r\n?/g,`
+`);let l=t.closest(".markdown-textarea-editor");return t.replaceWith(e),l?.querySelector(".markdown-editor-paint")?.remove(),e}export{c as a};
+//# sourceMappingURL=chunk.QTCWB4A7.js.map

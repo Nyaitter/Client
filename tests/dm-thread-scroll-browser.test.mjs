@@ -87,17 +87,7 @@ await waitReady();
 globalThis.__harnessReady = true;
 `;
 
-test('DM会話: 新着・更新で勝手に最下部へ飛ばず、最下部にいるときだけ追従する', { skip: !deps, timeout: 120_000 }, async (t) => {
-    const { chromium } = await import(pathToFileURL(join(deps, 'playwright-core/index.mjs')));
-    const browser = await chromium.launch({
-        executablePath: chromiumPath,
-        args: ['--no-sandbox', '--disable-dev-shm-usage'],
-    });
-    t.after(() => browser.close());
-    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
-    const page = await context.newPage();
-    const errors = [];
-    page.on('pageerror', (error) => { errors.push(error.message); t.diagnostic('pageerror: ' + (error.stack || error.message)); });
+async function routeThreadFixture(page) {
     await page.route('**/*', async (route) => {
         const url = new URL(route.request().url());
         if (url.origin !== origin) return route.abort();
@@ -110,6 +100,20 @@ test('DM会話: 新着・更新で勝手に最下部へ飛ばず、最下部に�
         const contentType = url.pathname.endsWith('.css') ? 'text/css' : url.pathname.endsWith('.json') ? 'application/json' : 'text/javascript';
         return route.fulfill({ contentType, body });
     });
+}
+
+test('DM会話: 新着・更新で勝手に最下部へ飛ばず、最下部にいるときだけ追従する', { skip: !deps, timeout: 120_000 }, async (t) => {
+    const { chromium } = await import(pathToFileURL(join(deps, 'playwright-core/index.mjs')));
+    const browser = await chromium.launch({
+        executablePath: chromiumPath,
+        args: ['--no-sandbox', '--disable-dev-shm-usage'],
+    });
+    t.after(() => browser.close());
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', (error) => { errors.push(error.message); t.diagnostic('pageerror: ' + (error.stack || error.message)); });
+    await routeThreadFixture(page);
     await page.goto(origin + '?holdInitial');
     const loading = page.locator('.mcs-msg-topstatus > .spinner');
     await loading.waitFor({ state: 'visible' });
@@ -259,18 +263,7 @@ test('メッセージ行の … ボタンは吹き出し本体の縦中央に揃
     t.after(() => browser.close());
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
     const page = await context.newPage();
-    await page.route('**/*', async (route) => {
-        const url = new URL(route.request().url());
-        if (url.origin !== origin) return route.abort();
-        if (url.pathname === '/') return route.fulfill({ contentType: 'text/html', body: fixture });
-        if (url.pathname === '/fixture.mjs') return route.fulfill({ contentType: 'text/javascript', body: script });
-        if (!/^\/(?:css\/[a-zA-Z0-9_.-]+\.css|js\/[a-zA-Z0-9_./-]+\.js|langs\/ja\.json)$/.test(url.pathname)) {
-            return route.fulfill({ status: 404, body: '' });
-        }
-        const body = await readFile(new URL('..' + url.pathname, import.meta.url));
-        const contentType = url.pathname.endsWith('.css') ? 'text/css' : url.pathname.endsWith('.json') ? 'application/json' : 'text/javascript';
-        return route.fulfill({ contentType, body });
-    });
+    await routeThreadFixture(page);
     await page.goto(origin);
     await page.waitForFunction(() => globalThis.__harnessReady, null, { timeout: 30_000 });
     // 画面内のすべての行（自分・相手、既読あり/なし、1行/複数行）を順に確認する。
@@ -311,3 +304,59 @@ test('メッセージ行の … ボタンは吹き出し本体の縦中央に揃
     const received = results.filter((item) => !item.own);
     assert.ok(received.length > 0, 'received messages were measured');
 });
+
+for (const [engine, mobile] of [['webkit', true], ['webkit', false], ['chromium', true]]) {
+    test(`DM editor focus uses readable WebKit touch input without changing desktop/Chromium: ${engine} mobile=${mobile}`, {
+        skip: !deps || (engine === 'webkit' && !process.env.NYAITTER_WEBKIT_PATH),
+        timeout: 60_000,
+    }, async t => {
+        const {[engine]: browserType} = await import(pathToFileURL(join(deps, 'playwright-core/index.mjs')));
+        const browser = await browserType.launch(engine === 'webkit'
+            ? {executablePath: process.env.NYAITTER_WEBKIT_PATH}
+            : {executablePath: chromiumPath, args: ['--no-sandbox', '--disable-dev-shm-usage']});
+        t.after(() => browser.close());
+        const context = await browser.newContext({viewport: mobile ? {width:390,height:844} : {width:1100,height:800}, isMobile:mobile, hasTouch:mobile, deviceScaleFactor:2});
+        const page = await context.newPage();
+        await routeThreadFixture(page);
+        await page.goto(origin);
+        await page.waitForFunction(() => globalThis.__harnessReady);
+        const input = page.locator('.mcs-msg-composer textarea[data-role="input"]');
+        await input.waitFor();
+        const before = await input.evaluate(el => ({
+            font: parseFloat(getComputedStyle(el).fontSize),
+            viewport: visualViewport.scale,
+            width: el.getBoundingClientRect().width,
+            send: document.querySelector('.mcs-msg-send').getBoundingClientRect().right,
+            viewWidth: document.documentElement.clientWidth,
+            scrollWidth: document.documentElement.scrollWidth,
+        }));
+        console.log('DM input before focus', engine, mobile, before);
+        if (!mobile) {
+            // Negative control for the CSS media gate, independent of desktop focus handling.
+            assert.ok(Math.abs(before.font - 12.16) < .1, 'desktop typography must stay unchanged');
+            return;
+        }
+        await input.evaluate(el=>el.addEventListener('focus',()=> {
+            window.__dmFocusFont = parseFloat(getComputedStyle(el).fontSize);
+        }, {once:true}));
+        await input.tap();
+        await page.waitForFunction(()=>Number.isFinite(window.__dmFocusFont),null,{timeout:5000});
+        const after = await input.evaluate(el => ({
+            focusFont: window.__dmFocusFont,
+            font: parseFloat(getComputedStyle(el).fontSize),
+            viewport: visualViewport.scale,
+            send: document.querySelector('.mcs-msg-send').getBoundingClientRect().right,
+            viewWidth: document.documentElement.clientWidth,
+            scrollWidth: document.documentElement.scrollWidth,
+            meta: document.querySelector('meta[name=viewport]').content,
+        }));
+        console.log('DM input after focus', engine, mobile, after);
+        assert.equal(after.focusFont, before.font, 'minimum font size is active at the focus event');
+        assert.equal(after.font, before.font, 'minimum applies before focus, no font jump');
+        if (engine === 'webkit' && mobile) assert.ok(before.font >= 16, `focus auto-zoom risk: ${before.font}px`);
+        else assert.ok(Math.abs(before.font - 12.16) < .1, 'non-WebKit typography must stay unchanged');
+        assert.equal(after.viewport, before.viewport);
+        assert.ok(after.send <= after.viewWidth + 1 && after.scrollWidth <= before.scrollWidth + 1, JSON.stringify(after));
+        assert.ok(!/maximum-scale|user-scalable/i.test(after.meta), 'manual zoom remains available');
+    });
+}
