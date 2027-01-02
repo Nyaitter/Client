@@ -113,7 +113,13 @@ export async function showMessageScreen(dmId = null, showScreenFn = null) {
         clearMessageCaches();
     }
     const epoch = ++screenEpoch;
-    showScreenCompat('dm-screen', showScreenFn);
+    const isSplitView = () => typeof window.matchMedia !== 'function'
+        || !window.matchMedia('(max-width: 900px)').matches;
+    // The list and room share the same screen element on mobile. Keep the
+    // outgoing view steady during the key check, then use the ordinary route
+    // activation when we can mount the destination in the same render turn.
+    const deferActivation = !isSplitView() && document.body.dataset.activeScreen === 'dm-screen';
+    if (!deferActivation) showScreenCompat('dm-screen', showScreenFn);
     const content = DOM.dmContent;
     const header = DOM.pageHeaderMain;
     const hash = window.location.hash;
@@ -121,13 +127,13 @@ export async function showMessageScreen(dmId = null, showScreenFn = null) {
     const bootEvents = [];
     let mounted = false;
     // 同じ画面のまま切り替えるとき、前の後片付けは外して新しい1件だけ残す。
-    activeScreenCleanup?.();
-    activeScreenCleanup = null;
-    activeScreenCleanup = onScreenCleanup(() => {
+    const cleanup = () => {
         if (epoch !== screenEpoch) return;
         screenEpoch += 1;
         destroyActiveApp();
-    });
+    };
+    activeScreenCleanup?.();
+    activeScreenCleanup = onScreenCleanup(cleanup);
     activeUnsubscribe?.();
     activeUnsubscribe = subscribeDmEvents((event) => {
         if (!isCurrent()) return;
@@ -143,6 +149,15 @@ export async function showMessageScreen(dmId = null, showScreenFn = null) {
     }
     // 連続で別スレッドへ切り替えたとき、古い呼び出しの結果では描画しない。
     if (!isCurrent()) return;
+    if (deferActivation) {
+        // Until now the cleanup belonged to the outgoing context, so leaving
+        // DM during the key check still invalidates this request. Transfer it
+        // before the shared activation aborts that context.
+        activeScreenCleanup?.();
+        const context = showScreenCompat('dm-screen', showScreenFn);
+        activeScreenCleanup = onScreenCleanup(cleanup);
+        if (!context) return; // superseded router generation
+    }
     if (keyState === 'setup' || keyState === 'unlock' || keyState === 'locked') {
         // 鍵の確認を待つあいだは今の一覧と会話を出したままにし、待ち終えてから
         // 入れ替える。切り替えのたびに一覧が消えて空白になるのを防ぐ。
@@ -208,11 +223,8 @@ export async function showMessageScreen(dmId = null, showScreenFn = null) {
     // 左右に分かれる幅（2ペイン）では、一覧ペインをDOMごと残したまま
     // 右の会話だけを差し替える。スクロール位置・検索語・タブ・フォーカスが
     // そのまま保たれる。幅が狭いときは従来どおり組み直す。
-    const splitView = typeof window.matchMedia === 'function'
-        ? !window.matchMedia('(max-width: 900px)').matches
-        : true;
     const renderMarkdown = (text) => renderNyarkDown(text, getAllUsersCache(), { allowMarkdown: true });
-    const reusable = splitView && activeApp && activeAppOwner === ownerId
+    const reusable = isSplitView() && activeApp && activeAppOwner === ownerId
         && Boolean(content?.querySelector('.mcs-msg-app'));
 
     if (reusable) {
